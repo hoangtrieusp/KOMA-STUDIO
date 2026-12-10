@@ -1,3 +1,33 @@
+-- Ensure RFC 9562 uuidv7() exists on PostgreSQL 17 (uses native uuidv7() on PG 18+)
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE p.proname = 'uuidv7' AND p.pronargs = 0
+  ) THEN
+    CREATE FUNCTION public.uuidv7() RETURNS uuid
+    LANGUAGE plpgsql
+    VOLATILE
+    SET search_path = public, extensions
+    AS $fn$
+    DECLARE
+      ts_ms bigint := floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint;
+      rnd bytea := extensions.gen_random_bytes(10);
+      b bytea := substring(int8send(ts_ms) FROM 3 FOR 6) || rnd;
+    BEGIN
+      b := set_byte(b, 6, (get_byte(b, 6) & 15) | 112); -- version 7
+      b := set_byte(b, 8, (get_byte(b, 8) & 63) | 128); -- variant RFC 9562
+      RETURN encode(b, 'hex')::uuid;
+    END;
+    $fn$;
+  END IF;
+END;
+$$;
+
 -- KOMA STUDIO — 25 SSOT Tables (PostgreSQL 18 / Supabase Free)
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
