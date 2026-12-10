@@ -49,10 +49,22 @@ function repoGuard() {
   if (totalMb > 25) {
     throw new Error(`TRACKED_TREE_OVER_25MB: ${totalMb.toFixed(2)} MB`);
   }
-  console.log(`REPO_GUARD_OK: ${files.length} files, ${totalMb.toFixed(2)} MB tracked (limit 25 MB)`);
+  const objOut = execSync("git count-objects -v", { cwd: ROOT }).toString("utf8");
+  const sizeKb = Number((objOut.match(/^size:\s*(\d+)/m) || [0, 0])[1]);
+  const packKb = Number((objOut.match(/^size-pack:\s*(\d+)/m) || [0, 0])[1]);
+  const gitObjMb = (sizeKb + packKb) / 1024;
+  if (gitObjMb > 28) {
+    throw new Error(`GIT_OBJECTS_OVER_28MB: ${gitObjMb.toFixed(2)} MB`);
+  }
+  console.log(
+    `REPO_GUARD_OK: ${files.length} files, ${totalMb.toFixed(2)} MB tracked (limit 25 MB), ${gitObjMb.toFixed(2)} MB git objects (limit 28 MB)`,
+  );
 }
 
 function setupLocal() {
+  if (process.platform === "darwin" && !fs.existsSync("/opt/homebrew/opt/libomp/lib/libomp.dylib")) {
+    console.warn("WARN: macOS Apple Silicon may need `brew install libomp` for LightGBM.");
+  }
   run("uv sync --all-packages --group data --group dev");
   run(`${NPM} ci`);
   syncWasm();

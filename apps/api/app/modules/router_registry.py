@@ -1,40 +1,24 @@
-from fastapi import APIRouter, HTTPException
-from koma_contracts import ErrorCode, ErrorEnvelope, VndAmount
-from pydantic import BaseModel
+from fastapi import APIRouter
 
-
-class ModulePingResponse(BaseModel):
-    module: str
-    status: str = "skeleton_ready"
-    sample_price_vnd: VndAmount = 15000
-
-
-def _build_stub_router(name: str, prefix: str) -> APIRouter:
-    router = APIRouter(prefix=prefix, tags=[name])
-
-    @router.get(
-        "/ping", response_model=ModulePingResponse, responses={503: {"model": ErrorEnvelope}}
-    )
-    async def _ping() -> ModulePingResponse:
-        if name == "ai_inference":
-            raise HTTPException(status_code=503, detail=ErrorCode.MODEL_NOT_LOADED.value)
-        return ModulePingResponse(module=name)
-
-    return router
-
+from app.modules.admin_ops.router import router as admin_ops_router
+from app.modules.ai_inference.router import router as ai_inference_router
+from app.modules.analytics_bi.router import router as analytics_bi_router
+from app.modules.auth.router import router as auth_router
+from app.modules.catalog.router import router as catalog_router
+from app.modules.inventory.router import router as inventory_router
+from app.modules.orders.router import router as orders_router
+from app.modules.payments.router import router as payments_router
+from app.modules.pos.router import router as pos_router
+from app.modules.reviews_cms.router import router as reviews_cms_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
-_MODULES = (
-    ("auth", "/auth"),
-    ("catalog", "/catalog"),
-    ("inventory", "/inventory"),
-    ("orders", "/orders"),
-    ("pos", "/pos"),
-    ("payments", "/payments"),
-    ("reviews_cms", "/reviews-cms"),
-    ("ai_inference", "/ai"),
-    ("analytics_bi", "/analytics"),
-    ("admin_ops", "/admin"),
-)
-for _name, _prefix in _MODULES:
-    api_v1_router.include_router(_build_stub_router(_name, _prefix))
+api_v1_router.include_router(auth_router)
+api_v1_router.include_router(catalog_router)
+api_v1_router.include_router(inventory_router)
+api_v1_router.include_router(orders_router)
+api_v1_router.include_router(pos_router)
+api_v1_router.include_router(payments_router)
+api_v1_router.include_router(reviews_cms_router)
+api_v1_router.include_router(ai_inference_router)
+api_v1_router.include_router(analytics_bi_router)
+api_v1_router.include_router(admin_ops_router)

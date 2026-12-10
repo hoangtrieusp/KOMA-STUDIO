@@ -16,7 +16,6 @@
 
 # Scoped raw/processed media & CSV
 local_artifacts/**
-!local_artifacts/.gitignore
 !local_artifacts/**/.gitkeep
 scripts/**/data/**
 

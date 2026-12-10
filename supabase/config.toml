@@ -1,0 +1,10 @@
+# KOMA STUDIO — Supabase reference config (PostgreSQL 18)
+# NOTE: Migrations are executed via `node scripts/dev-ops.mjs db-migrate-pre-data`
+# over Supavisor IPv4 Session Pooler (:5432), NOT via `supabase db push`.
+project_id = "koma-studio"
+
+[db]
+major_version = 18
+
+[storage]
+file_size_limit = "5MiB"

@@ -12,7 +12,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ping */
-        get: operations["admin_ops__ping"];
+        get: operations["admin_ops_ping"];
         put?: never;
         post?: never;
         delete?: never;
@@ -29,7 +29,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ping */
-        get: operations["ai_inference__ping"];
+        get: operations["ai_inference_ping"];
         put?: never;
         post?: never;
         delete?: never;
@@ -46,7 +46,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ping */
-        get: operations["analytics_bi__ping"];
+        get: operations["analytics_bi_ping"];
         put?: never;
         post?: never;
         delete?: never;
@@ -63,7 +63,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ping */
-        get: operations["auth__ping"];
+        get: operations["auth_ping"];
         put?: never;
         post?: never;
         delete?: never;
@@ -80,7 +80,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ping */
-        get: operations["catalog__ping"];
+        get: operations["catalog_ping"];
         put?: never;
         post?: never;
         delete?: never;
@@ -97,7 +97,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ping */
-        get: operations["inventory__ping"];
+        get: operations["inventory_ping"];
         put?: never;
         post?: never;
         delete?: never;
@@ -114,7 +114,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ping */
-        get: operations["orders__ping"];
+        get: operations["orders_ping"];
         put?: never;
         post?: never;
         delete?: never;
@@ -131,7 +131,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ping */
-        get: operations["payments__ping"];
+        get: operations["payments_ping"];
         put?: never;
         post?: never;
         delete?: never;
@@ -148,7 +148,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ping */
-        get: operations["pos__ping"];
+        get: operations["pos_ping"];
         put?: never;
         post?: never;
         delete?: never;
@@ -165,7 +165,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ping */
-        get: operations["reviews_cms__ping"];
+        get: operations["reviews_cms_ping"];
         put?: never;
         post?: never;
         delete?: never;
@@ -401,7 +401,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    admin_ops__ping: {
+    admin_ops_ping: {
         parameters: {
             query?: never;
             header?: never;
@@ -430,7 +430,7 @@ export interface operations {
             };
         };
     };
-    ai_inference__ping: {
+    ai_inference_ping: {
         parameters: {
             query?: never;
             header?: never;
@@ -459,7 +459,7 @@ export interface operations {
             };
         };
     };
-    analytics_bi__ping: {
+    analytics_bi_ping: {
         parameters: {
             query?: never;
             header?: never;
@@ -488,7 +488,7 @@ export interface operations {
             };
         };
     };
-    auth__ping: {
+    auth_ping: {
         parameters: {
             query?: never;
             header?: never;
@@ -517,7 +517,7 @@ export interface operations {
             };
         };
     };
-    catalog__ping: {
+    catalog_ping: {
         parameters: {
             query?: never;
             header?: never;
@@ -546,7 +546,7 @@ export interface operations {
             };
         };
     };
-    inventory__ping: {
+    inventory_ping: {
         parameters: {
             query?: never;
             header?: never;
@@ -575,7 +575,7 @@ export interface operations {
             };
         };
     };
-    orders__ping: {
+    orders_ping: {
         parameters: {
             query?: never;
             header?: never;
@@ -604,7 +604,7 @@ export interface operations {
             };
         };
     };
-    payments__ping: {
+    payments_ping: {
         parameters: {
             query?: never;
             header?: never;
@@ -633,7 +633,7 @@ export interface operations {
             };
         };
     };
-    pos__ping: {
+    pos_ping: {
         parameters: {
             query?: never;
             header?: never;
@@ -662,7 +662,7 @@ export interface operations {
             };
         };
     };
-    reviews_cms__ping: {
+    reviews_cms_ping: {
         parameters: {
             query?: never;
             header?: never;

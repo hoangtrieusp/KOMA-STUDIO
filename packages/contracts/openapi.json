@@ -479,7 +479,7 @@
   "paths": {
     "/api/v1/admin/ping": {
       "get": {
-        "operationId": "admin_ops__ping",
+        "operationId": "admin_ops_ping",
         "responses": {
           "200": {
             "content": {
@@ -502,7 +502,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": " Ping",
+        "summary": "Ping",
         "tags": [
           "admin_ops"
         ]
@@ -510,7 +510,7 @@
     },
     "/api/v1/ai/ping": {
       "get": {
-        "operationId": "ai_inference__ping",
+        "operationId": "ai_inference_ping",
         "responses": {
           "200": {
             "content": {
@@ -533,7 +533,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": " Ping",
+        "summary": "Ping",
         "tags": [
           "ai_inference"
         ]
@@ -541,7 +541,7 @@
     },
     "/api/v1/analytics/ping": {
       "get": {
-        "operationId": "analytics_bi__ping",
+        "operationId": "analytics_bi_ping",
         "responses": {
           "200": {
             "content": {
@@ -564,7 +564,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": " Ping",
+        "summary": "Ping",
         "tags": [
           "analytics_bi"
         ]
@@ -572,7 +572,7 @@
     },
     "/api/v1/auth/ping": {
       "get": {
-        "operationId": "auth__ping",
+        "operationId": "auth_ping",
         "responses": {
           "200": {
             "content": {
@@ -595,7 +595,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": " Ping",
+        "summary": "Ping",
         "tags": [
           "auth"
         ]
@@ -603,7 +603,7 @@
     },
     "/api/v1/catalog/ping": {
       "get": {
-        "operationId": "catalog__ping",
+        "operationId": "catalog_ping",
         "responses": {
           "200": {
             "content": {
@@ -626,7 +626,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": " Ping",
+        "summary": "Ping",
         "tags": [
           "catalog"
         ]
@@ -634,7 +634,7 @@
     },
     "/api/v1/inventory/ping": {
       "get": {
-        "operationId": "inventory__ping",
+        "operationId": "inventory_ping",
         "responses": {
           "200": {
             "content": {
@@ -657,7 +657,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": " Ping",
+        "summary": "Ping",
         "tags": [
           "inventory"
         ]
@@ -665,7 +665,7 @@
     },
     "/api/v1/orders/ping": {
       "get": {
-        "operationId": "orders__ping",
+        "operationId": "orders_ping",
         "responses": {
           "200": {
             "content": {
@@ -688,7 +688,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": " Ping",
+        "summary": "Ping",
         "tags": [
           "orders"
         ]
@@ -696,7 +696,7 @@
     },
     "/api/v1/payments/ping": {
       "get": {
-        "operationId": "payments__ping",
+        "operationId": "payments_ping",
         "responses": {
           "200": {
             "content": {
@@ -719,7 +719,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": " Ping",
+        "summary": "Ping",
         "tags": [
           "payments"
         ]
@@ -727,7 +727,7 @@
     },
     "/api/v1/pos/ping": {
       "get": {
-        "operationId": "pos__ping",
+        "operationId": "pos_ping",
         "responses": {
           "200": {
             "content": {
@@ -750,7 +750,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": " Ping",
+        "summary": "Ping",
         "tags": [
           "pos"
         ]
@@ -758,7 +758,7 @@
     },
     "/api/v1/reviews-cms/ping": {
       "get": {
-        "operationId": "reviews_cms__ping",
+        "operationId": "reviews_cms_ping",
         "responses": {
           "200": {
             "content": {
@@ -781,7 +781,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": " Ping",
+        "summary": "Ping",
         "tags": [
           "reviews_cms"
         ]
