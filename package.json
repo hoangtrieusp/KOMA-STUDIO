@@ -1,0 +1,24 @@
+{
+  "name": "koma-studio-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.18.0 <23.0.0"
+  },
+  "workspaces": [
+    "apps/web",
+    "packages/contracts"
+  ],
+  "scripts": {
+    "setup:local": "node scripts/dev-ops.mjs setup-local",
+    "sync:wasm": "node scripts/dev-ops.mjs sync-wasm",
+    "repo:guard": "node scripts/dev-ops.mjs repo-guard",
+    "db:migrate:pre": "node scripts/dev-ops.mjs db-migrate-pre-data",
+    "db:verify:pre": "node scripts/dev-ops.mjs db-verify-pre-data",
+    "contracts:gen": "uv run python scripts/contracts.py generate",
+    "contracts:check": "uv run python scripts/contracts.py check",
+    "web:typecheck": "npm --workspace=apps/web run typecheck",
+    "web:lint": "npm --workspace=apps/web run lint",
+    "web:build": "npm --workspace=apps/web run build"
+  }
+}

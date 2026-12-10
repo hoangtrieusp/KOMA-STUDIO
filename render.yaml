@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: koma-api
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerContext: .
+    dockerfilePath: apps/api/Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/contracts/**
+        - pyproject.toml
+        - uv.lock
+        - render.yaml
+    envVars:
+      - key: ALLOW_BOOT_WITHOUT_MODELS
+        value: "true"
+      - key: INTEGRATIONS_ENABLED
+        value: "false"
+      - key: PAYMENT_MODE
+        value: "MOCK_GATEWAY"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_SESSION
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: "koma-products"
+      - key: PII_HMAC_KEY
+        sync: false
+      - key: IP_HMAC_KEY
+        sync: false
+      - key: ADMIN_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

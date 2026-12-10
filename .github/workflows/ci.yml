@@ -1,0 +1,69 @@
+name: KOMA STUDIO CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  repo-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node scripts/dev-ops.mjs repo-guard
+
+  api-lint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --all-packages --group dev
+      - run: uv run ruff check apps/api packages/contracts scripts
+      - run: uv run ty check apps/api
+      - run: uv run pytest apps/api/tests
+
+  api-docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f apps/api/Dockerfile -t koma-api:ci .
+      - run: |
+          docker run -d --name koma-ci --memory=512m --cpus=0.5 -p 8000:8000 koma-api:ci
+          sleep 3
+          docker exec koma-ci grep -q libmimalloc /proc/1/maps
+          curl -sf http://127.0.0.1:8000/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8000/readyz?strict=true')" -eq 503
+          docker rm -f koma-ci
+
+  web-lint-build:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_API_URL: https://api.example.com
+      NEXT_PUBLIC_SUPABASE_URL: https://dummy.supabase.co
+      NEXT_PUBLIC_STORAGE_BUCKET: koma-products
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm --workspace=apps/web run typecheck
+      - run: npm --workspace=apps/web run lint
+      - run: npm --workspace=apps/web run build
+
+  contract-drift-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: uv sync --all-packages --group dev
+      - run: uv run python scripts/contracts.py check

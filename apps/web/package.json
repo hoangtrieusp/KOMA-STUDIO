@@ -1,0 +1,33 @@
+{
+  "name": "@koma/web",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.18.0 <23.0.0"
+  },
+  "scripts": {
+    "postinstall": "node ../../scripts/dev-ops.mjs sync-wasm",
+    "prebuild": "node ../../scripts/dev-ops.mjs sync-wasm",
+    "dev": "next dev --turbopack",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@koma/contracts": "0.1.0",
+    "next": "^16.2.5",
+    "openapi-fetch": "^0.13.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zxing-wasm": "^2.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.16.0",
+    "eslint-config-next": "^16.2.5",
+    "typescript": "^5.7.2"
+  }
+}

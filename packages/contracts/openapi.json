@@ -1,0 +1,855 @@
+{
+  "components": {
+    "schemas": {
+      "ErrorCode": {
+        "enum": [
+          "VALIDATION_ERROR",
+          "UNAUTHORIZED",
+          "FORBIDDEN_BRANCH_SCOPE",
+          "INSUFFICIENT_STOCK",
+          "IDEMPOTENCY_CONFLICT",
+          "IDEMPOTENCY_IN_PROGRESS",
+          "PAYMENT_ALREADY_SUCCEEDED",
+          "RATE_LIMITED",
+          "MODEL_NOT_LOADED",
+          "UPSTREAM_UNAVAILABLE",
+          "INTERNAL_ERROR"
+        ],
+        "title": "ErrorCode",
+        "type": "string"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "ErrorEnvelope": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "retry_after_sec": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After Sec"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "FulfillmentMethod": {
+        "enum": [
+          "DELIVERY",
+          "BOPIS",
+          "POS_TAKEAWAY"
+        ],
+        "title": "FulfillmentMethod",
+        "type": "string"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "properties": {
+          "cgroup_mb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cgroup Mb"
+          },
+          "rss_mb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rss Mb"
+          },
+          "status": {
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "KomaSseEvent": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "koma_stock",
+              "koma_orders",
+              "koma_alerts"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "data": {
+            "discriminator": {
+              "mapping": {
+                "order_status_changed": "#/components/schemas/OrderStatusChangedPayload",
+                "stock_updated": "#/components/schemas/StockUpdatedPayload",
+                "system_alert": "#/components/schemas/SystemAlertPayload"
+              },
+              "propertyName": "event_type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StockUpdatedPayload"
+              },
+              {
+                "$ref": "#/components/schemas/OrderStatusChangedPayload"
+              },
+              {
+                "$ref": "#/components/schemas/SystemAlertPayload"
+              }
+            ],
+            "title": "Data"
+          },
+          "emitted_at": {
+            "format": "date-time",
+            "title": "Emitted At",
+            "type": "string"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel",
+          "event_id",
+          "version",
+          "emitted_at",
+          "data"
+        ],
+        "title": "KomaSseEvent",
+        "type": "object"
+      },
+      "ModulePingResponse": {
+        "properties": {
+          "module": {
+            "title": "Module",
+            "type": "string"
+          },
+          "sample_price_vnd": {
+            "default": 15000,
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Sample Price Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "status": {
+            "default": "skeleton_ready",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "module"
+        ],
+        "title": "ModulePingResponse",
+        "type": "object"
+      },
+      "OrderChannel": {
+        "enum": [
+          "WEB",
+          "POS",
+          "SHOPEE",
+          "TIKTOK"
+        ],
+        "title": "OrderChannel",
+        "type": "string"
+      },
+      "OrderPaymentStatus": {
+        "enum": [
+          "UNPAID",
+          "UNPAID_COD",
+          "PARTIALLY_PAID",
+          "PAID",
+          "PARTIALLY_REFUNDED",
+          "REFUNDED"
+        ],
+        "title": "OrderPaymentStatus",
+        "type": "string"
+      },
+      "OrderStatus": {
+        "enum": [
+          "DRAFT",
+          "PENDING_PAYMENT",
+          "CONFIRMED",
+          "PACKING",
+          "READY_FOR_PICKUP",
+          "SHIPPING",
+          "DELIVERED",
+          "COMPLETED",
+          "CANCELLED",
+          "RETURN_REQUESTED",
+          "RETURNED"
+        ],
+        "title": "OrderStatus",
+        "type": "string"
+      },
+      "OrderStatusChangedPayload": {
+        "properties": {
+          "event_type": {
+            "const": "order_status_changed",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "order_id": {
+            "title": "Order Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          }
+        },
+        "required": [
+          "event_type",
+          "order_id",
+          "status"
+        ],
+        "title": "OrderStatusChangedPayload",
+        "type": "object"
+      },
+      "PaymentAttemptStatus": {
+        "enum": [
+          "INITIATED",
+          "PENDING",
+          "SUCCEEDED",
+          "FAILED",
+          "EXPIRED",
+          "CANCELLED",
+          "REFUNDED"
+        ],
+        "title": "PaymentAttemptStatus",
+        "type": "string"
+      },
+      "ReadyResponse": {
+        "properties": {
+          "db_connected": {
+            "title": "Db Connected",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "models": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "object"
+          },
+          "models_loaded": {
+            "title": "Models Loaded",
+            "type": "boolean"
+          },
+          "schema_ready": {
+            "title": "Schema Ready",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "db_connected",
+          "schema_ready",
+          "models_loaded",
+          "models"
+        ],
+        "title": "ReadyResponse",
+        "type": "object"
+      },
+      "StockUpdatedPayload": {
+        "properties": {
+          "available": {
+            "minimum": 0,
+            "title": "Available",
+            "type": "integer"
+          },
+          "event_type": {
+            "const": "stock_updated",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "string"
+          },
+          "warehouse_code": {
+            "$ref": "#/components/schemas/WarehouseCode"
+          }
+        },
+        "required": [
+          "event_type",
+          "variant_id",
+          "warehouse_code",
+          "available"
+        ],
+        "title": "StockUpdatedPayload",
+        "type": "object"
+      },
+      "SystemAlertPayload": {
+        "properties": {
+          "event_type": {
+            "const": "system_alert",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_type",
+          "severity",
+          "title"
+        ],
+        "title": "SystemAlertPayload",
+        "type": "object"
+      },
+      "UserRole": {
+        "enum": [
+          "CUSTOMER",
+          "POS_STAFF",
+          "STORE_MANAGER",
+          "SUPER_ADMIN"
+        ],
+        "title": "UserRole",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "WarehouseCode": {
+        "enum": [
+          "HUB-HCM",
+          "HCM-Q1",
+          "HCM-TD",
+          "HN-CG"
+        ],
+        "title": "WarehouseCode",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "title": "KOMA STUDIO API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/admin/ping": {
+      "get": {
+        "operationId": "admin_ops__ping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulePingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": " Ping",
+        "tags": [
+          "admin_ops"
+        ]
+      }
+    },
+    "/api/v1/ai/ping": {
+      "get": {
+        "operationId": "ai_inference__ping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulePingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": " Ping",
+        "tags": [
+          "ai_inference"
+        ]
+      }
+    },
+    "/api/v1/analytics/ping": {
+      "get": {
+        "operationId": "analytics_bi__ping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulePingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": " Ping",
+        "tags": [
+          "analytics_bi"
+        ]
+      }
+    },
+    "/api/v1/auth/ping": {
+      "get": {
+        "operationId": "auth__ping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulePingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": " Ping",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/catalog/ping": {
+      "get": {
+        "operationId": "catalog__ping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulePingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": " Ping",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/inventory/ping": {
+      "get": {
+        "operationId": "inventory__ping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulePingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": " Ping",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/orders/ping": {
+      "get": {
+        "operationId": "orders__ping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulePingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": " Ping",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/payments/ping": {
+      "get": {
+        "operationId": "payments__ping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulePingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": " Ping",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/pos/ping": {
+      "get": {
+        "operationId": "pos__ping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulePingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": " Ping",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/reviews-cms/ping": {
+      "get": {
+        "operationId": "reviews_cms__ping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulePingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": " Ping",
+        "tags": [
+          "reviews_cms"
+        ]
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "ops_healthz",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Healthz",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "ops_readyz",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "strict",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Strict",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Readyz",
+        "tags": [
+          "ops"
+        ]
+      }
+    }
+  }
+}

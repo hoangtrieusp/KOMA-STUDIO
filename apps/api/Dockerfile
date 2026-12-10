@@ -1,0 +1,31 @@
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS builder
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+COPY packages/contracts/python ./packages/contracts/python
+COPY apps/api ./apps/api
+RUN uv sync --frozen --no-dev --package koma-api
+
+FROM python:3.12-slim-bookworm AS runtime
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libmimalloc2.0 libgomp1 ca-certificates \
+    && ln -s "/usr/lib/$(uname -m)-linux-gnu/libmimalloc.so.2" /usr/lib/libmimalloc.so.2 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /app/.venv /app/.venv
+COPY --from=builder /app/packages/contracts/python /app/packages/contracts/python
+COPY --from=builder /app/apps/api /app/apps/api
+ENV PATH="/app/.venv/bin:$PATH" \
+    LD_PRELOAD=/usr/lib/libmimalloc.so.2 \
+    PYTHONMALLOC=malloc \
+    MIMALLOC_PURGE_DELAY=100 \
+    MIMALLOC_ALLOW_THP=0 \
+    MIMALLOC_ARENA_EAGER_COMMIT=0 \
+    MALLOC_ARENA_MAX=2 \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    NUMEXPR_NUM_THREADS=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app/apps/api
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--proxy-headers", "--forwarded-allow-ips=*", "--limit-concurrency", "64", "--timeout-keep-alive", "5"]

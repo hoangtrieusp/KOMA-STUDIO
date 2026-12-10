@@ -1,0 +1,47 @@
+import type { NextConfig } from "next";
+
+const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://*.supabase.co";
+const apiOrigin = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+
+const csp = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.payos.vn",
+  "style-src 'self' 'unsafe-inline'",
+  `connect-src 'self' ${supabaseOrigin} ${apiOrigin} https://payos.vn https://api-merchant.payos.vn`,
+  `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io`,
+  "frame-src 'self' https://pay.payos.vn https://next.payos.vn",
+  "form-action 'self' https://sandbox.vnpayment.vn https://pay.vnpay.vn",
+  "worker-src 'self' blob:",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const nextConfig: NextConfig = {
+  cacheComponents: true,
+  partialPrefetching: true,
+  transpilePackages: ["echarts", "zrender"],
+  images: {
+    loader: "custom",
+    loaderFile: "./src/lib/image-loader.ts",
+    imageSizes: [384],
+    deviceSizes: [768, 1200],
+  },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "Content-Security-Policy", value: csp },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+      {
+        source: "/wasm/:path*.wasm",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+    ];
+  },
+};
+
+export default nextConfig;

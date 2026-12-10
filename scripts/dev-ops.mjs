@@ -1,0 +1,71 @@
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
+const PY_ENV = { ...process.env, PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" };
+
+function run(cmd, cwd = ROOT) {
+  execSync(cmd, { cwd, stdio: "inherit", env: PY_ENV });
+}
+
+function syncWasm() {
+  const req = createRequire(import.meta.url);
+  const direct = path.join(ROOT, "node_modules", "zxing-wasm", "dist", "reader", "zxing_reader.wasm");
+  let src = direct;
+  if (!fs.existsSync(src)) {
+    const readerEntry = req.resolve("zxing-wasm/reader", {
+      paths: [ROOT, path.join(ROOT, "apps/web")],
+    });
+    src = path.join(path.dirname(readerEntry), "zxing_reader.wasm");
+  }
+  const destDir = path.join(ROOT, "apps/web/public/wasm");
+  fs.mkdirSync(destDir, { recursive: true });
+  const dest = path.join(destDir, "zxing_reader.wasm");
+  fs.cpSync(src, dest);
+  const kb = (fs.statSync(dest).size / 1024).toFixed(1);
+  console.log(`SYNC_WASM_OK: ${dest} (${kb} KB)`);
+}
+
+function repoGuard() {
+  const raw = execSync("git ls-files -z", { cwd: ROOT });
+  const files = raw.toString("utf8").split("\0").filter(Boolean);
+  let totalBytes = 0;
+  for (const rel of files) {
+    if (/(^|\/)\.env(\..+)?$/.test(rel) && !rel.endsWith(".env.example")) {
+      throw new Error(`FORBIDDEN_ENV_FILE_TRACKED: ${rel}`);
+    }
+    const full = path.join(ROOT, rel);
+    if (!fs.existsSync(full)) continue;
+    const size = fs.statSync(full).size;
+    totalBytes += size;
+    if (size > 2 * 1024 * 1024) {
+      throw new Error(`FILE_TOO_LARGE (>2MB): ${rel} (${(size / 1048576).toFixed(2)} MB)`);
+    }
+  }
+  const totalMb = totalBytes / 1048576;
+  if (totalMb > 25) {
+    throw new Error(`TRACKED_TREE_OVER_25MB: ${totalMb.toFixed(2)} MB`);
+  }
+  console.log(`REPO_GUARD_OK: ${files.length} files, ${totalMb.toFixed(2)} MB tracked (limit 25 MB)`);
+}
+
+function setupLocal() {
+  run("uv sync --all-packages --group data --group dev");
+  run(`${NPM} ci`);
+  syncWasm();
+  console.log("SETUP_LOCAL_OK");
+}
+
+const cmd = process.argv[2] || "";
+if (cmd === "sync-wasm") syncWasm();
+else if (cmd === "repo-guard") repoGuard();
+else if (cmd === "setup-local") setupLocal();
+else if (cmd === "db-migrate-pre-data") run("uv run python scripts/db_ops.py migrate-pre");
+else if (cmd === "db-verify-pre-data") run("uv run python scripts/db_ops.py verify-pre");
+else {
+  console.error("Usage: node scripts/dev-ops.mjs [setup-local|sync-wasm|repo-guard|db-migrate-pre-data|db-verify-pre-data]");
+  process.exit(1);
+}

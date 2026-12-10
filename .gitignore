@@ -1,0 +1,35 @@
+# Secrets & Env
+.env
+.env.*
+!.env.example
+
+# Heavy Data & AI Artifacts (Global)
+*.parquet
+*.onnx
+*.npz
+*.pt
+*.pth
+*.safetensors
+*.joblib
+*.sqlite
+*.duckdb
+
+# Scoped raw/processed media & CSV
+local_artifacts/**
+!local_artifacts/.gitignore
+!local_artifacts/**/.gitkeep
+scripts/**/data/**
+
+# Self-hosted WASM (auto-copied on postinstall/prebuild)
+apps/web/public/wasm/*.wasm
+
+# Tooling & Build
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+apps/web/.next/
+apps/web/out/
+*.tsbuildinfo
+next-env.d.ts
