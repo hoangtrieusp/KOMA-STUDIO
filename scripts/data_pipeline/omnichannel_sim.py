@@ -248,7 +248,7 @@ def generate_option_c2_tables(
     # 3. Users (Staff + Real H&M Customer Subgraph) & Consent Logs
     users_rows: list[dict[str, Any]] = []
     consent_rows: list[dict[str, Any]] = []
-    dummy_pw = "$argon2id$v=19$m=65536,t=3,p=4$komaStudioDemoSalt$komaStudioDemoHashPlaceholder"
+    dummy_pw = "!SEED_LOCKED_REQUIRE_RESET"
     branch_codes = ("HUB-HCM", "HCM-Q1", "HCM-TD", "HN-CG")
     staff_ids_by_branch: dict[str, list[str]] = defaultdict(list)
 

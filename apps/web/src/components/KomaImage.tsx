@@ -5,7 +5,7 @@ import { useState } from "react";
 
 const FALLBACK_SRC = "/images/placeholder-product.webp";
 
-export interface KomaImageProps extends Omit<ImageProps, "src" | "alt"> {
+export interface KomaImageProps extends Omit<ImageProps, "src" | "alt" | "width" | "height" | "fill"> {
   src: string;
   alt: string;
   containerClassName?: string;

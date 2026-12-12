@@ -798,6 +798,18 @@ BEGIN
             ADD CONSTRAINT chk_users_staff_branch
             CHECK (role NOT IN ('POS_STAFF', 'STORE_MANAGER') OR branch_id IS NOT NULL);
     END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_orders_channel') THEN
+        ALTER TABLE public.orders
+            ADD CONSTRAINT chk_orders_channel
+            CHECK (channel IN ('WEB', 'POS', 'SHOPEE', 'TIKTOK'));
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_orders_fulfillment_method') THEN
+        ALTER TABLE public.orders
+            ADD CONSTRAINT chk_orders_fulfillment_method
+            CHECK (fulfillment_method IN ('DELIVERY', 'BOPIS', 'POS_TAKEAWAY'));
+    END IF;
 END;
 $$;
 
@@ -1019,6 +1031,7 @@ AS $$
 DECLARE
     v_anon_tag TEXT := encode(extensions.digest(p_user_id::text || clock_timestamp()::text, 'sha256'), 'hex');
     v_prev_hash TEXT;
+    v_payload_json TEXT;
     v_event_hash TEXT;
     v_updated INTEGER;
 BEGIN
@@ -1057,11 +1070,21 @@ BEGIN
 
     SELECT COALESCE(
         (SELECT event_hash FROM public.audit_events ORDER BY created_at DESC, id DESC LIMIT 1),
-        'GENESIS'
+        repeat('0', 64)
     ) INTO v_prev_hash;
 
+    -- Exact canonical JSON matching Python json.dumps(..., sort_keys=True, ensure_ascii=False)
+    v_payload_json := format(
+        '{"anon_tag_prefix": "%s", "law": "91/2025/QH15"}',
+        left(v_anon_tag, 8)
+    );
+
     v_event_hash := encode(
-        extensions.digest(v_prev_hash || '|ANONYMIZE_USER|' || p_user_id::text || '|' || NOW()::text, 'sha256'),
+        extensions.digest(
+            v_prev_hash || '|' || p_user_id::text || '|USER_ANONYMIZED_PDPL_91_2025|user|'
+            || p_user_id::text || '|' || v_payload_json,
+            'sha256'
+        ),
         'hex'
     );
 
@@ -1073,7 +1096,7 @@ BEGIN
         'USER_ANONYMIZED_PDPL_91_2025',
         'user',
         p_user_id,
-        jsonb_build_object('law', '91/2025/QH15', 'anon_tag_prefix', left(v_anon_tag, 8)),
+        v_payload_json::jsonb,
         v_prev_hash,
         v_event_hash,
         NOW()
@@ -1081,18 +1104,18 @@ BEGIN
 END;
 $$;
 
--- Lock placeholder seed passwords so non-Argon2id hashes can never authenticate
+-- Lock placeholder seed passwords so non-Argon2id or demo placeholder hashes can never authenticate
 UPDATE public.users
 SET password_hash = '!SEED_LOCKED_REQUIRE_RESET'
-WHERE password_hash NOT LIKE '$argon2%'
-  AND password_hash NOT LIKE '!%';
+WHERE (password_hash NOT LIKE '$argon2%' AND password_hash NOT LIKE '!%')
+   OR password_hash LIKE '%Placeholder%';
 
 -- ============================================================================
 -- 10. RLS & Least-Privilege Grants Across All Tables & New RPCs
 -- ============================================================================
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role;
-REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_events FROM service_role;
+REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.audit_events FROM service_role;
 
 REVOKE ALL ON ALL TABLES IN SCHEMA ml_eval FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ml_eval TO service_role;

@@ -18,6 +18,17 @@ export class KomaApiError extends Error {
   }
 }
 
+export function toKomaApiError(response: Response, errorBody: unknown): KomaApiError {
+  const body = (errorBody ?? {}) as Partial<ErrorEnvelope>;
+  return new KomaApiError(
+    response.status,
+    typeof body.code === "string" ? body.code : "INTERNAL_ERROR",
+    typeof body.message === "string" ? body.message : `Request failed (${response.status})`,
+    typeof body.request_id === "string" ? body.request_id : undefined,
+    typeof body.retry_after_sec === "number" ? body.retry_after_sec : null,
+  );
+}
+
 const DEFAULT_TIMEOUT_MS = 15_000;
 const RETRYABLE_STATUSES = new Set([502, 503, 504]);
 
@@ -37,7 +48,7 @@ async function fetchWithRetryAndTimeout(input: Request): Promise<Response> {
         return response;
       }
     } catch (err) {
-      if (attempt === maxAttempts) {
+      if (req.signal?.aborted || attempt === maxAttempts) {
         throw err;
       }
     }
@@ -47,34 +58,12 @@ async function fetchWithRetryAndTimeout(input: Request): Promise<Response> {
   throw new Error("Unreachable fetch retry state");
 }
 
-const requestIdAndErrorMiddleware: Middleware = {
+const requestIdMiddleware: Middleware = {
   async onRequest({ request }) {
     if (!request.headers.has("X-Request-ID") && typeof crypto !== "undefined" && crypto.randomUUID) {
       request.headers.set("X-Request-ID", crypto.randomUUID());
     }
     return request;
-  },
-  async onResponse({ response }) {
-    if (!response.ok) {
-      const cloned = response.clone();
-      try {
-        const body = (await cloned.json()) as Partial<ErrorEnvelope>;
-        if (body && typeof body.code === "string" && typeof body.message === "string") {
-          throw new KomaApiError(
-            response.status,
-            body.code,
-            body.message,
-            body.request_id,
-            body.retry_after_sec,
-          );
-        }
-      } catch (err) {
-        if (err instanceof KomaApiError) {
-          throw err;
-        }
-      }
-    }
-    return response;
   },
 };
 
@@ -84,4 +73,4 @@ export const browserApi = createClient<paths>({
   fetch: fetchWithRetryAndTimeout,
 });
 
-browserApi.use(requestIdAndErrorMiddleware);
+browserApi.use(requestIdMiddleware);

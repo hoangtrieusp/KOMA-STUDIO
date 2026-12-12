@@ -116,14 +116,6 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         lifespan=lifespan if enable_lifespan else None,
         generate_unique_id_function=lambda r: f"{r.tags[0]}_{r.name}" if r.tags else r.name,
     )
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origin_list,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
     @app.middleware("http")
     async def _request_context_and_security_headers(
         request: Request,
@@ -134,6 +126,14 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         token = request_id_ctx.set(req_id)
         try:
             response = await call_next(request)
+        except Exception as exc:
+            logger.exception("Unhandled server exception (request_id=%s): %s", req_id, exc)
+            env = ErrorEnvelope(
+                code=ErrorCode.INTERNAL_ERROR,
+                message="Internal server error",
+                request_id=req_id,
+            )
+            response = JSONResponse(status_code=500, content=env.model_dump())
         finally:
             request_id_ctx.reset(token)
         response.headers["X-Request-ID"] = req_id
@@ -141,6 +141,16 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         return response
+
+    # Registered AFTER _request_context_and_security_headers so CORSMiddleware is OUTERMOST
+    # and attaches Access-Control-Allow-Origin even to 500 ErrorEnvelope responses.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     app.include_router(api_v1_router)
 

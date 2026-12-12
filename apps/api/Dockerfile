@@ -14,7 +14,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libmimalloc2.0 libgomp1 ca-certificates \
     && ln -s "/usr/lib/$(uname -m)-linux-gnu/libmimalloc.so.2" /usr/lib/libmimalloc.so.2 \
     && rm -rf /var/lib/apt/lists/* \
-    && adduser --disabled-password --gecos "" --uid 10001 appuser
+    && adduser --disabled-password --gecos "" --uid 10001 appuser \
+    && mkdir -p /app/local_artifacts \
+    && chown appuser:appuser /app/local_artifacts
 COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
 COPY --from=builder --chown=appuser:appuser /app/packages/contracts/python /app/packages/contracts/python
 COPY --from=builder --chown=appuser:appuser /app/packages/contracts/artifacts_manifest.json /app/packages/contracts/artifacts_manifest.json

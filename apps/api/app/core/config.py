@@ -42,6 +42,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_production_secrets(self) -> "Settings":
+        if "*" in self.cors_origin_list:
+            raise ValueError("CORS_ORIGINS cannot contain '*' when allow_credentials=True")
         if self.environment == "production":
             for field_name in ("pii_hmac_key", "ip_hmac_key", "admin_secret"):
                 val = getattr(self, field_name).get_secret_value()
@@ -49,9 +51,13 @@ class Settings(BaseSettings):
                     raise ValueError(
                         f"{field_name.upper()} must be a real >=32-char secret in production"
                     )
-            jwt_val = self.effective_jwt_secret
+            jwt_val = self.jwt_secret.get_secret_value() if self.jwt_secret is not None else ""
             if not jwt_val or jwt_val == _DUMMY_SECRET or len(jwt_val) < 32:
-                raise ValueError("JWT_SECRET must be a real >=32-char secret in production")
+                raise ValueError(
+                    "JWT_SECRET must be explicitly set to a real >=32-char secret in production"
+                )
+            if jwt_val == self.admin_secret.get_secret_value():
+                raise ValueError("JWT_SECRET must be distinct from ADMIN_SECRET in production")
         return self
 
     @property
@@ -62,7 +68,7 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
 
 @lru_cache(maxsize=1)

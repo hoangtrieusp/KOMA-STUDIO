@@ -4,10 +4,10 @@
 - **Database Engine:** Supabase PostgreSQL 17.12 (`ap-southeast-1`), `pgvector 0.8.2`, `pg_cron 1.6.4`, `pg_trgm`, `unaccent`, migrations `001..008`.
 - **Data Seed Contract:** `Option C2 Smart Hybrid | seed=42 | 2025-06-20 -> 2026-12-11 (540d) | 300 SP / 1,684 SKU / 51,384 orders`
 - **Data Invariants Gate:** `18/18 PASS` operational invariants + `8/8 GREEN` statistical fidelity gates.
-- **Supabase Free-Tier Usage:** `~128 MB / 500 MB` DB (`< 235 MB` target), `97.21 MB / 1,024 MB` Storage (`2,211` WebP objects).
+- **Supabase Free-Tier Usage:** `~139.3 MB / 500 MB` DB (`< 235 MB` target), `97.21 MB / 1,024 MB` Storage (`2,211` WebP objects).
 
 ## Setup-to-Handoff Gate (10/10 PASS)
-- [x] 1. `uv sync --group data --group dev` & `npm ci` (`Node >= 20.19 < 25`)
+- [x] 1. `uv sync --all-packages --group data --group dev` & `npm ci` (`Node >= 20.19 < 25`)
 - [x] 2. `npm run preflight` (verifies `scripts/.env`, `apps/api/.env`, `apps/web/.env.local`, `PII_HMAC_KEY` & `IP_HMAC_KEY`)
 - [x] 3. `npm run db:migrate:all` (applies `001..008` in deterministic order)
 - [x] 4. `npm run contracts:gen` & `npm run contracts:check`

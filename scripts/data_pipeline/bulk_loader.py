@@ -335,11 +335,20 @@ def _copy_parquet(
 def bulk_load_supabase(env: PipelineEnv) -> dict[str, int]:
     loaded: dict[str, int] = {}
     truncate_targets: list[psql.Composable] = [
+        psql.SQL("public.anomaly_alerts"),
+        psql.SQL("public.refresh_tokens"),
+        psql.SQL("public.stock_transfer_items"),
+        psql.SQL("public.return_exchange_items"),
+        psql.SQL("public.voucher_redemptions"),
+        psql.SQL("public.ai_insights"),
+    ]
+    truncate_targets.extend(
         psql.SQL("{}.{}").format(psql.Identifier(s), psql.Identifier(t))
         for s, t, _ in reversed(LOAD_ORDER)
-    ]
-    truncate_targets.append(psql.SQL("public.ai_insights"))
-    truncate_stmt = psql.SQL("TRUNCATE TABLE {}").format(psql.SQL(", ").join(truncate_targets))
+    )
+    truncate_stmt = psql.SQL("TRUNCATE TABLE {} CASCADE").format(
+        psql.SQL(", ").join(truncate_targets)
+    )
 
     with psycopg.connect(env.dsn_session, autocommit=False) as conn:
         with conn.cursor() as cur:
