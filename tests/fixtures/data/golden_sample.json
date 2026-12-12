@@ -5,10 +5,10 @@
   "window_end": "2026-12-11",
   "products_count": 300,
   "variants_count": 1684,
-  "orders_count": 51496,
-  "reviews_count": 6725,
+  "orders_count": 51497,
+  "reviews_count": 6706,
   "anomalies_count": 530,
-  "hard_negatives_count": 209,
+  "hard_negatives_count": 208,
   "demo_spu": "KOMA-DEMO-15K",
   "sample_product": {
     "id": "01978c5a-f260-706c-8cb9-c18a8fadc1a6",

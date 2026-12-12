@@ -37,6 +37,9 @@ function repoGuard() {
     if (/(^|\/)\.env(\..+)?$/.test(rel) && !rel.endsWith(".env.example")) {
       throw new Error(`FORBIDDEN_ENV_FILE_TRACKED: ${rel}`);
     }
+    if (/\.(pem|key|p12|pfx)$/i.test(rel)) {
+      throw new Error(`FORBIDDEN_SECRET_KEY_TRACKED: ${rel}`);
+    }
     const full = path.join(ROOT, rel);
     if (!fs.existsSync(full)) continue;
     const size = fs.statSync(full).size;

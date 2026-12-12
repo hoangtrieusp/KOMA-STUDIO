@@ -2,8 +2,8 @@
 
 ## 1. Current Verified Baseline (Option C2)
 - **Database**: Supabase PostgreSQL 17.12 (`ap-southeast-1`), `pgvector 0.8.2`, `pg_cron 1.6.4`, `pg_trgm`, `unaccent`.
-- **Dataset**: 300 active products (`1,684` variants, `733` color-linked WebP images / `2,211` tier files), `51,384` omnichannel orders across `540` days (`2025-06-20` to `2026-12-11`), `11,753` users, `6,842` reviews.
-- **Free-Tier Budgets ($0/month)**: Supabase `< 500 MB` DB (currently ~139.3 MB) / `< 1 GB` Storage (~97.2 MB) / `5 GB` Cached Egress; Render Free `512 MB` RAM (`max_rss_mb = 380`); Vercel Hobby; Git repo `< 25 MB`.
+- **Dataset**: 300 active products (`1,684` variants, `733` color-linked WebP images / `2,211` tier files), `51,497` omnichannel orders across `540` days (`2025-06-20` to `2026-12-11`), `11,753` users, `6,706` unique reviews.
+- **Free-Tier Budgets ($0/month)**: Supabase `< 500 MB` DB (currently ~146.1 MB) / `< 1 GB` Storage (~97.2 MB) / `5 GB` Cached Egress; Render Free `512 MB` RAM (`max_rss_mb = 380`); Vercel Hobby; Git repo `< 25 MB`.
 
 ## 2. File Ownership Matrix (Avoid Merge Conflicts)
 | Role | Primary Ownership | Must NOT edit directly without SV1 review |

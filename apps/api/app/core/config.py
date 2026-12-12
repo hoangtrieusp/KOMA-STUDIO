@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     def _validate_production_secrets(self) -> "Settings":
         if "*" in self.cors_origin_list:
             raise ValueError("CORS_ORIGINS cannot contain '*' when allow_credentials=True")
-        if self.environment == "production":
+        if self.environment in ("staging", "production"):
             for field_name in ("pii_hmac_key", "ip_hmac_key", "admin_secret"):
                 val = getattr(self, field_name).get_secret_value()
                 if not val or val == _DUMMY_SECRET or len(val) < 32:

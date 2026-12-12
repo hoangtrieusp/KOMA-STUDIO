@@ -38,8 +38,12 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
-        source: "/api/backend/:path*",
-        destination: `${internalApiBase}/:path*`,
+        source: "/api/backend/api/v1/:path*",
+        destination: `${internalApiBase}/api/v1/:path*`,
+      },
+      {
+        source: "/api/backend/healthz",
+        destination: `${internalApiBase}/healthz`,
       },
     ];
   },

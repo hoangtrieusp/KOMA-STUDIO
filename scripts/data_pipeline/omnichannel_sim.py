@@ -572,16 +572,45 @@ def generate_option_c2_tables(
         _ip_subnet_hmac(f"113.99.{10 + c}.0/24", env.ip_hmac_key) for c in range(6)
     ]
     cod_ring_cluster_addr = [
-        "Hẻm 18 Cộng Hòa, P.4, Q. Tân Bình, TP.HCM",
-        "Hẻm 42 Quang Trung, P.10, Q. Gò Vấp, TP.HCM",
-        "Số 95 Kha Vạn Cân, P. Linh Tây, TP. Thủ Đức, TP.HCM",
-        "Hẻm 27 Nguyễn Thị Thập, P. Tân Quy, Q.7, TP.HCM",
-        "Ngõ 68 Cầu Giấy, P. Quan Hoa, Q. Cầu Giấy, Hà Nội",
-        "Ngõ 112 Xuân Thủy, P. Dịch Vọng Hậu, Q. Cầu Giấy, Hà Nội",
+        "Số 18 Cộng Hòa, Q. Tân Bình, TP.HCM",
+        "Số 42 Quang Trung, Q. Gò Vấp, TP.HCM",
+        "Số 95 Kha Vạn Cân, TP. Thủ Đức, TP.HCM",
+        "Số 27 Nguyễn Thị Thập, Q.7, TP.HCM",
+        "Số 68 Cầu Giấy, Q. Cầu Giấy, Hà Nội",
+        "Số 112 Xuân Thủy, Q. Cầu Giấy, Hà Nội",
     ]
     cod_ring_cluster_of: dict[str, int] = {
         cid: idx % 6 for idx, cid in enumerate(cod_ring_list)
     }
+
+    # 15 legitimate shared office/dormitory hubs (address + corporate NAT subnet)
+    # so shared IP/address alone cannot shortcut cod_refusal_ring without refusal behavior
+    shared_legit_hubs = [
+        (
+            f"Số {100 + h * 15} {st}, {'Hà Nội' if h >= 10 else 'TP.HCM'}",
+            _ip_subnet_hmac(f"113.88.{20 + h}.0/24", env.ip_hmac_key),
+        )
+        for h, st in enumerate(
+            (
+                "Nguyễn Trãi, Q.1",
+                "Lê Văn Sỹ, Q.3",
+                "Điện Biên Phủ, Q. Bình Thạnh",
+                "Võ Văn Ngân, TP. Thủ Đức",
+                "Nguyễn Thị Thập, Q.7",
+                "Phan Xích Long, Q. Phú Nhuận",
+                "Trường Chinh, Q. Tân Bình",
+                "Cách Mạng Tháng 8, Q.10",
+                "Lê Văn Việt, TP. Thủ Đức",
+                "Nguyễn Đình Chiểu, Q.3",
+                "Trần Duy Hưng, Q. Cầu Giấy",
+                "Xuân Thủy, Q. Cầu Giấy",
+                "Nguyễn Chí Thanh, Q. Đống Đa",
+                "Kim Mã, Q. Ba Đình",
+                "Phố Huế, Q. Hai Bà Trưng",
+            )
+        )
+    ]
+    shared_legit_ip_map: dict[str, str] = {}
 
     # Realistic deterministic VN customer addresses & recipients (eliminates 2-string collapse)
     hcm_streets = (
@@ -620,13 +649,19 @@ def generate_option_c2_tables(
     cust_address_map: dict[str, str] = {}
     cust_recipient_map: dict[str, str] = {}
     for c_idx, cid in enumerate(unique_hm_customers):
-        house_no = 12 + (c_idx * 17) % 380
-        if cust_home_branch[cid] == "HN-CG":
-            st = hn_streets[c_idx % len(hn_streets)]
-            cust_address_map[cid] = f"Số {house_no} {st}, Hà Nội"
+        if cid not in cod_ring_users and c_idx % 20 == 0:
+            hub_idx = (c_idx // 20) % len(shared_legit_hubs)
+            hub_addr, hub_ip = shared_legit_hubs[hub_idx]
+            cust_address_map[cid] = hub_addr
+            shared_legit_ip_map[cid] = hub_ip
         else:
-            st = hcm_streets[c_idx % len(hcm_streets)]
-            cust_address_map[cid] = f"Số {house_no} {st}, TP.HCM"
+            house_no = 12 + (c_idx * 17) % 380
+            if cust_home_branch[cid] == "HN-CG":
+                st = hn_streets[c_idx % len(hn_streets)]
+                cust_address_map[cid] = f"Số {house_no} {st}, Hà Nội"
+            else:
+                st = hcm_streets[c_idx % len(hcm_streets)]
+                cust_address_map[cid] = f"Số {house_no} {st}, TP.HCM"
         cust_recipient_map[cid] = (
             f"{vn_last_names[c_idx % len(vn_last_names)]} "
             f"{vn_first_names[(c_idx // len(vn_last_names)) % len(vn_first_names)]}"
@@ -718,6 +753,11 @@ def generate_option_c2_tables(
                         )
                     # Slow-drift shrinkage anomaly injection paced evenly across train/val/test
                     shrink = 0
+                    benign_notes = (
+                        "Kiểm đếm thiếu nhẹ khi nhập kho chi nhánh",
+                        "Chênh lệch kiểm đếm định kỳ khi nhận kiện",
+                        "Sai lệch biên bản giao nhận đã đối soát",
+                    )
                     if (
                         vid in slow_drift_variants
                         and day_idx >= 14
@@ -731,26 +771,48 @@ def generate_option_c2_tables(
                     ):
                         shrink = rng.choice((1, 2))
                         anomaly_by_split["slow_drift"][day_split_name] += 1
+                        disc_id = uuidv7_deterministic(rep_dt, rng)
                         discrepancies_rows.append(
                             {
-                                "id": uuidv7_deterministic(rep_dt, rng),
+                                "id": disc_id,
                                 "transfer_id": tid,
                                 "variant_id": vid,
                                 "qty_diff": -shrink,
-                                "note": "Kiểm đếm thiếu nhẹ khi nhập kho chi nhánh",
+                                "note": rng.choice(benign_notes),
                                 "created_at": rep_dt.isoformat(),
                             }
                         )
                         anomaly_gt_rows.append(
                             {
                                 "id": uuidv7_deterministic(rep_dt, rng),
-                                "entity_type": "stock_transfer",
-                                "entity_id": tid,
+                                "entity_type": "transfer_discrepancy",
+                                "entity_id": disc_id,
                                 "anomaly_type": "slow_drift_shrinkage",
                                 "is_anomaly": True,
                                 "is_hard_negative": False,
                                 "severity": "high",
-                                "metadata": json.dumps({"variant_id": vid, "shrink_qty": shrink}),
+                                "metadata": json.dumps(
+                                    {
+                                        "transfer_id": tid,
+                                        "variant_id": vid,
+                                        "shrink_qty": shrink,
+                                    }
+                                ),
+                                "created_at": rep_dt.isoformat(),
+                            }
+                        )
+                    elif vid not in slow_drift_set and rng.random() < 0.012:
+                        # Benign ±1 counting variance on normal transfers so presence in
+                        # transfer_discrepancies is not a trivial AUC=1.000 shortcut
+                        benign_diff = rng.choice((-1, 1))
+                        shrink = -benign_diff
+                        discrepancies_rows.append(
+                            {
+                                "id": uuidv7_deterministic(rep_dt, rng),
+                                "transfer_id": tid,
+                                "variant_id": vid,
+                                "qty_diff": benign_diff,
+                                "note": rng.choice(benign_notes),
                                 "created_at": rep_dt.isoformat(),
                             }
                         )
@@ -899,6 +961,7 @@ def generate_option_c2_tables(
                 anomaly_by_split["contextual_pos"][split_name] += 1
             elif (
                 channel == OrderChannel.WEB.value
+                and fulfillment == FulfillmentMethod.DELIVERY.value
                 and _pace_allows(
                     anomaly_by_split["voucher_split"][split_name],
                     anomaly_split_caps[split_name],
@@ -995,6 +1058,7 @@ def generate_option_c2_tables(
             )
             is_legit_web_cancel = (
                 not is_cod_ring_hit
+                and anomaly_type is None
                 and channel == OrderChannel.WEB.value
                 and fulfillment == FulfillmentMethod.DELIVERY.value
                 and rng.random() < 0.012
@@ -1002,6 +1066,7 @@ def generate_option_c2_tables(
             is_bopis_noshow = (
                 not is_cod_ring_hit
                 and not is_legit_web_cancel
+                and anomaly_type is None
                 and fulfillment == FulfillmentMethod.BOPIS.value
                 and rng.random() < 0.10
             )
@@ -1026,8 +1091,12 @@ def generate_option_c2_tables(
                 ship_addr: str | None = cod_ring_cluster_addr[ring_cid]
                 ship_recip: str | None = cust_recipient_map[hm_cid]
             elif channel != OrderChannel.POS.value:
-                ip_h = _ip_subnet_hmac(
-                    f"113.{order_seq % 200}.{(order_seq // 200) % 200}.0/24", env.ip_hmac_key
+                ip_h = shared_legit_ip_map.get(
+                    hm_cid,
+                    _ip_subnet_hmac(
+                        f"113.{order_seq % 200}.{(order_seq // 200) % 200}.0/24",
+                        env.ip_hmac_key,
+                    ),
                 )
                 ship_addr = cust_address_map[hm_cid]
                 ship_recip = cust_recipient_map[hm_cid]
@@ -1344,18 +1413,23 @@ def generate_option_c2_tables(
                 if anomaly_type == "voucher_splitting_race":
                     burst_v, _burst_orig_q = items_list[0]
                     burst_vid = burst_v["id"]
+                    burst_unit_price = int(burst_v["sale_price"])
+                    burst_qty = max(1, int(math.ceil(335_000 / max(1, burst_unit_price))))
                     burst_ts = ts + timedelta(seconds=rng.randint(15, 75))
                     burst_avail = inv_on_hand.get((burst_vid, wid), 0) - inv_reserved.get(
                         (burst_vid, wid), 0
                     )
-                    if burst_avail < 3:
-                        inv_on_hand[(burst_vid, wid)] = inv_on_hand.get((burst_vid, wid), 0) + 20
+                    if burst_avail < burst_qty + 2:
+                        replenish_qty = max(20, burst_qty + 10)
+                        inv_on_hand[(burst_vid, wid)] = (
+                            inv_on_hand.get((burst_vid, wid), 0) + replenish_qty
+                        )
                         inv_ledger_rows.append(
                             {
                                 "id": uuidv7_deterministic(burst_ts - timedelta(seconds=10), rng),
                                 "variant_id": burst_vid,
                                 "warehouse_id": wid,
-                                "delta_on_hand": 20,
+                                "delta_on_hand": replenish_qty,
                                 "delta_reserved": 0,
                                 "reason": "AUTO_REPLENISH",
                                 "ref_id": None,
@@ -1365,7 +1439,7 @@ def generate_option_c2_tables(
                     order_seq += 1
                     payos_code += 1
                     burst_oid = uuidv7_deterministic(burst_ts, rng)
-                    burst_sub = int(burst_v["sale_price"])
+                    burst_sub = burst_unit_price * burst_qty
                     burst_disc = min(50_000, burst_sub)
                     burst_ship = 0 if burst_sub >= 500_000 else 30_000
                     burst_total = burst_sub - burst_disc + burst_ship
@@ -1427,21 +1501,21 @@ def generate_option_c2_tables(
                             "id": uuidv7_deterministic(burst_ts, rng),
                             "order_id": burst_oid,
                             "variant_id": burst_vid,
-                            "qty": 1,
-                            "unit_price": burst_sub,
+                            "qty": burst_qty,
+                            "unit_price": burst_unit_price,
                             "unit_cost": int(burst_v["unit_cost"]),
                             "vat_rate": 0.08,
                             "vat_amount": burst_vat,
                             "voucher_discount_allocated": burst_disc,
                         }
                     )
-                    inv_on_hand[(burst_vid, wid)] -= 1
+                    inv_on_hand[(burst_vid, wid)] -= burst_qty
                     inv_ledger_rows.append(
                         {
                             "id": uuidv7_deterministic(burst_ts, rng),
                             "variant_id": burst_vid,
                             "warehouse_id": wid,
-                            "delta_on_hand": -1,
+                            "delta_on_hand": -burst_qty,
                             "delta_reserved": 0,
                             "reason": "ORDER_FULFILLED",
                             "ref_id": burst_oid,

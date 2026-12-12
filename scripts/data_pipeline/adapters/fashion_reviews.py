@@ -27,7 +27,12 @@ STRONG_NEG_RE = re.compile(
 )
 NEGATED_DISAPPOINT_RE = re.compile(r"không\s+thất\s+vọng", re.IGNORECASE)
 STAR_LEAK_RE = re.compile(
-    r"(?:\b[1-5]\s*sao\b|\b[1-5]\s*[*★]+|\b[1-5]\s*/\s*5\b|\b(?:năm|bốn|ba|hai|một)\s+sao\b)",
+    r"(?:\b(?:[1-5]|10)\s*sao\b|\b(?:[1-5]|10)\s*[*★⭐🌟]+|\b[1-5]\s*/\s*5\b|\b10\s*/\s*10\b|"
+    r"[★⭐🌟]+|\b(?:mười|năm|bốn|ba|hai|một)\s+sao\b)",
+    re.IGNORECASE,
+)
+COMPETITOR_BRAND_RE = re.compile(
+    r"\b(?:coolmate|elise|nike|adidas|uniqlo|zara|canifa|yody|routine|ivymoda)\b",
     re.IGNORECASE,
 )
 
@@ -119,6 +124,7 @@ def product_category_to_review_group(category_slug: str) -> str:
 
 def sanitize_review_text(raw_text: str) -> str:
     cleaned = STAR_LEAK_RE.sub("", raw_text)
+    cleaned = COMPETITOR_BRAND_RE.sub("KOMA", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,.-")
     return cleaned
 

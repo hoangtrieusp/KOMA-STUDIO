@@ -60,13 +60,17 @@ def run_8_fidelity_gates() -> dict[str, Any]:
     )
 
     # Gate 2: Basket Size KS Test (D <= 0.05 Green, <= 0.10 Yellow)
+    rng_sample = np.random.default_rng(DATA_SEED)
     sim_baskets = (
         items_ext.group_by("order_id")
         .agg(pl.col("qty").sum().alias("bs"))
         .sort("order_id")["bs"]
-        .to_list()
+        .to_numpy()
+        .copy()
     )
-    real_baskets = baseline["basket_size_sample"]
+    real_baskets = np.asarray(baseline["basket_size_sample"], dtype=np.float64).copy()
+    rng_sample.shuffle(sim_baskets)
+    rng_sample.shuffle(real_baskets)
     ks_stat = float(ks_2samp(sim_baskets[:25_000], real_baskets[:25_000]).statistic)
     g2_status = "GREEN" if ks_stat <= 0.05 else ("YELLOW" if ks_stat <= 0.10 else "RED")
     gates.append(

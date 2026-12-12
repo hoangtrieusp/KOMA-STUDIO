@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from koma_contracts import (
     AiResponseMeta,
+    ArtifactsManifest,
     ErrorCode,
     ErrorDetail,
     ErrorEnvelope,
@@ -30,12 +32,13 @@ from koma_contracts import (
 from pydantic import BaseModel, TypeAdapter
 
 from app.core.config import get_settings
-from app.core.logging import configure_logging, request_id_ctx
+from app.core.logging import configure_logging, redact_text, request_id_ctx
 from app.core.models_registry import ModelRegistry
 from app.db.pool import init_pool
 from app.modules.router_registry import api_v1_router
 
 logger = logging.getLogger(__name__)
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 _STATUS_TO_ERROR_CODE: dict[int, ErrorCode] = {
     400: ErrorCode.BAD_REQUEST,
@@ -45,7 +48,7 @@ _STATUS_TO_ERROR_CODE: dict[int, ErrorCode] = {
     409: ErrorCode.CONFLICT,
     422: ErrorCode.VALIDATION_ERROR,
     429: ErrorCode.RATE_LIMITED,
-    503: ErrorCode.MODEL_NOT_LOADED,
+    503: ErrorCode.SERVICE_UNAVAILABLE,
 }
 
 
@@ -121,7 +124,8 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        req_id = request.headers.get("x-request-id", "").strip() or str(uuid4())
+        raw_req_id = request.headers.get("x-request-id", "").strip()
+        req_id = raw_req_id if _REQUEST_ID_RE.match(raw_req_id) else str(uuid4())
         request.state.request_id = req_id
         token = request_id_ctx.set(req_id)
         try:
@@ -140,6 +144,8 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        if settings.environment == "production":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         return response
 
     # Registered AFTER _request_context_and_security_headers so CORSMiddleware is OUTERMOST
@@ -169,7 +175,10 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
             if isinstance(raw_retry, int):
                 retry_after = raw_retry
         else:
-            err_code = _STATUS_TO_ERROR_CODE.get(exc.status_code, ErrorCode.INTERNAL_ERROR)
+            try:
+                err_code = ErrorCode(str(exc.detail))
+            except ValueError:
+                err_code = _STATUS_TO_ERROR_CODE.get(exc.status_code, ErrorCode.INTERNAL_ERROR)
             message = str(exc.detail)
         env = ErrorEnvelope(
             code=err_code,
@@ -177,7 +186,11 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
             request_id=req_id,
             retry_after_sec=retry_after,
         )
-        return JSONResponse(status_code=exc.status_code, content=env.model_dump())
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=env.model_dump(),
+            headers=exc.headers,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _val_exc(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -207,12 +220,17 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
     async def healthz() -> HealthResponse:
         return HealthResponse(status="ok", **read_memory_mb())
 
-    @app.get("/readyz", response_model=ReadyResponse, tags=["ops"])
+    @app.get(
+        "/readyz",
+        response_model=ReadyResponse,
+        responses={503: {"model": ReadyResponse}, 422: {"model": ErrorEnvelope}},
+        tags=["ops"],
+    )
     async def readyz(strict: bool = Query(default=False)) -> JSONResponse:
         pool = getattr(app.state, "pool", None)
         registry: ModelRegistry | None = getattr(app.state, "models", None)
         db_ok = schema_ok = False
-        err = getattr(app.state, "db_error", None)
+        raw_err = getattr(app.state, "db_error", None)
         if pool is not None:
             try:
                 async with pool.acquire() as conn:
@@ -222,19 +240,26 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
                         await conn.fetchval("SELECT to_regclass('public.products') IS NOT NULL")
                     )
             except Exception as exc:
-                err = str(exc)
+                logger.warning("Readiness DB check failed: %s", exc)
+                raw_err = "database_check_failed"
         models_loaded = registry.models_loaded if registry else False
+        ready_base = db_ok and schema_ok
+        safe_err = (
+            "database_unavailable"
+            if (raw_err and settings.environment == "production")
+            else (redact_text(str(raw_err)) if raw_err else None)
+        )
         payload = ReadyResponse(
             status="ready"
-            if (db_ok and models_loaded)
-            else ("degraded_pre_ai" if db_ok else "unavailable"),
+            if (ready_base and models_loaded)
+            else ("degraded_pre_ai" if ready_base else "unavailable"),
             db_connected=db_ok,
             schema_ready=schema_ok,
             models_loaded=models_loaded,
             models=registry.status if registry else {},
-            error=err,
+            error=safe_err,
         )
-        code = 200 if (db_ok and (not strict or models_loaded)) else 503
+        code = 200 if (ready_base and (not strict or models_loaded)) else 503
         return JSONResponse(status_code=code, content=payload.model_dump())
 
     def custom_openapi() -> dict[str, Any]:
@@ -245,6 +270,7 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         for extra_type in (
             ErrorEnvelope,
             AiResponseMeta,
+            ArtifactsManifest,
             KomaSseEvent,
             SignedVndAmount,
             PhysicalWarehouseCode,

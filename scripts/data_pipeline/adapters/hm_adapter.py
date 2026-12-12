@@ -268,9 +268,17 @@ def _localize_strict(
     color_en: str,
     index_group: str,
     detail_desc: str,
+    category_slug: str = "",
 ) -> tuple[str, str, list[str], str]:
     materials = _extract_materials(detail_desc)
-    type_vi = TYPE_VI_MAP.get(ptype, "Trang Phục Thời Trang")
+    is_accessory = (
+        category_slug == "phu-kien"
+        or ptype in _ACCESSORY_TYPES
+        or "hair" in ptype.lower()
+        or "bag" in ptype.lower()
+    )
+    default_type_vi = "Phụ Kiện Thời Trang" if is_accessory else "Trang Phục Thời Trang"
+    type_vi = TYPE_VI_MAP.get(ptype, default_type_vi)
     pat_vi = PATTERN_VI_MAP.get(pattern, "Thiết Kế Hiện Đại")
     col_vi = COLOR_VI_MAP.get(color_en, "Trung Tính")
     gender_vi = (
@@ -287,7 +295,6 @@ def _localize_strict(
     clean_code = re.sub(r"\s+", " ", clean_code).strip()[:28]
     name_vi = f"{type_vi} {gender_vi} KOMA {clean_code} ({pat_vi})"
 
-    is_accessory = ptype in _ACCESSORY_TYPES or "hair" in ptype.lower() or "bag" in ptype.lower()
     if materials:
         mat_phrase = f"Chất liệu: {', '.join(materials)}."
     elif is_accessory:
@@ -486,6 +493,8 @@ class HMHybridAdapter(CatalogAdapter):
                 if len(swatches) >= 3:
                     break
 
+            if not swatches:
+                continue
             primary_meta = article_meta[swatches[0].article_id]
             name_vi, desc_vi, materials, source_span = _localize_strict(
                 str(primary_meta.get("prod_name") or f"Item {seq}"),
@@ -494,6 +503,7 @@ class HMHybridAdapter(CatalogAdapter):
                 swatches[0].color_en,
                 str(primary_meta.get("index_group_name") or "Ladieswear"),
                 str(primary_meta.get("detail_desc") or ""),
+                category_slug=slug,
             )
 
             lo_vnd, hi_vnd, sz_scheme = cat_bounds[slug]

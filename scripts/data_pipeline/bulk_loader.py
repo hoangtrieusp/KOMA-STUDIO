@@ -320,9 +320,9 @@ def _copy_parquet(
     if str_cols:
         df = df.with_columns([pl.col(c).str.replace_all("\x00", "") for c in str_cols])
     buf = io.BytesIO()
-    df.write_csv(buf, include_header=False, null_value="")
+    df.write_csv(buf, include_header=False, null_value="\\N")
     csv_bytes = buf.getvalue()
-    stmt = psql.SQL("COPY {}.{} ({}) FROM STDIN WITH (FORMAT csv, NULL '', FREEZE true)").format(
+    stmt = psql.SQL("COPY {}.{} ({}) FROM STDIN WITH (FORMAT csv, NULL '\\N', FREEZE true)").format(
         psql.Identifier(schema),
         psql.Identifier(table),
         psql.SQL(", ").join(psql.Identifier(c) for c in cols),
