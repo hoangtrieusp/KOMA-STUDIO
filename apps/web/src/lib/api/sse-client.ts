@@ -19,8 +19,8 @@ export function subscribeKomaSse({
   onEvent,
   onError,
 }: SseSubscriptionOptions): () => void {
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-  const url = `${baseUrl.replace(/\/$/, "")}/api/v1/events/stream?channel=${encodeURIComponent(channel)}`;
+  const baseUrl = process.env.NEXT_PUBLIC_BFF_BASE_URL || "/api/backend";
+  const url = `${baseUrl.replace(/\/+$/, "")}/api/v1/events/stream?channel=${encodeURIComponent(channel)}`;
   const source = new EventSource(url, { withCredentials: true });
   let lastVersion = 0;
 

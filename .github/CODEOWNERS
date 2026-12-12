@@ -1,0 +1,14 @@
+# KOMA STUDIO Ownership Map (SV1 = Tech Lead / AI / Data / Infra)
+* @hoangtrieusp
+
+# Protected shared / infra / data / schema paths (SV1 review required)
+/supabase/migrations/ @hoangtrieusp
+/scripts/ @hoangtrieusp
+/packages/contracts/ @hoangtrieusp
+/.github/ @hoangtrieusp
+/render.yaml @hoangtrieusp
+/apps/api/Dockerfile @hoangtrieusp
+/apps/api/app/core/ @hoangtrieusp
+/apps/api/app/modules/ai_inference/ @hoangtrieusp
+/apps/api/app/modules/analytics_bi/ @hoangtrieusp
+/docs/DECISIONS.md @hoangtrieusp

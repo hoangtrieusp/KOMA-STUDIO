@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import AdminLoading from "./loading";
 
 export const metadata: Metadata = {
   title: "KOMA Admin BI",
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
-  return <>{children}</>;
+  return (
+    <div className="min-h-screen bg-stone-50 text-stone-900">
+      <Suspense fallback={<AdminLoading />}>{children}</Suspense>
+    </div>
+  );
 }

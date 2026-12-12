@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import PosLoading from "./loading";
 
 export const metadata: Metadata = {
   title: "KOMA POS",
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function PosLayout({ children }: { children: ReactNode }) {
-  return <>{children}</>;
+  return (
+    <div className="min-h-screen bg-stone-50 text-stone-900">
+      <Suspense fallback={<PosLoading />}>{children}</Suspense>
+    </div>
+  );
 }

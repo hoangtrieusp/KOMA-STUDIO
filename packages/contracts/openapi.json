@@ -1,17 +1,69 @@
 {
   "components": {
     "schemas": {
+      "AiResponseMeta": {
+        "properties": {
+          "degraded_fallback": {
+            "default": false,
+            "title": "Degraded Fallback",
+            "type": "boolean"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Latency Ms"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "scored_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scored At"
+          }
+        },
+        "required": [
+          "model_version"
+        ],
+        "title": "AiResponseMeta",
+        "type": "object"
+      },
       "ErrorCode": {
         "enum": [
+          "BAD_REQUEST",
           "VALIDATION_ERROR",
           "UNAUTHORIZED",
+          "FORBIDDEN",
           "FORBIDDEN_BRANCH_SCOPE",
+          "NOT_FOUND",
+          "CONFLICT",
           "INSUFFICIENT_STOCK",
+          "RESERVATION_EXPIRED",
+          "VIRTUAL_WAREHOUSE_FORBIDDEN",
+          "VOUCHER_INVALID",
           "IDEMPOTENCY_CONFLICT",
           "IDEMPOTENCY_IN_PROGRESS",
           "PAYMENT_ALREADY_SUCCEEDED",
           "RATE_LIMITED",
           "MODEL_NOT_LOADED",
+          "SERVICE_UNAVAILABLE",
           "UPSTREAM_UNAVAILABLE",
           "INTERNAL_ERROR"
         ],
@@ -246,7 +298,8 @@
           "PARTIALLY_PAID",
           "PAID",
           "PARTIALLY_REFUNDED",
-          "REFUNDED"
+          "REFUNDED",
+          "FAILED"
         ],
         "title": "OrderPaymentStatus",
         "type": "string"
@@ -304,6 +357,16 @@
         "title": "PaymentAttemptStatus",
         "type": "string"
       },
+      "PhysicalWarehouseCode": {
+        "enum": [
+          "HUB-HCM",
+          "HCM-Q1",
+          "HCM-TD",
+          "HN-CG"
+        ],
+        "title": "PhysicalWarehouseCode",
+        "type": "string"
+      },
       "ReadyResponse": {
         "properties": {
           "db_connected": {
@@ -350,6 +413,14 @@
         ],
         "title": "ReadyResponse",
         "type": "object"
+      },
+      "SortOrder": {
+        "enum": [
+          "asc",
+          "desc"
+        ],
+        "title": "SortOrder",
+        "type": "string"
       },
       "StockUpdatedPayload": {
         "properties": {
@@ -464,7 +535,12 @@
           "HUB-HCM",
           "HCM-Q1",
           "HCM-TD",
-          "HN-CG"
+          "HN-CG",
+          "IN-TRANSIT",
+          "HCM-Q1-QUARANTINE",
+          "HCM-TD-QUARANTINE",
+          "HN-CG-QUARANTINE",
+          "HUB-HCM-QUARANTINE"
         ],
         "title": "WarehouseCode",
         "type": "string"

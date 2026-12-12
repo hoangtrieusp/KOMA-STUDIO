@@ -1,0 +1,32 @@
+# Git & VCS
+.git
+.gitignore
+.github
+
+# Local secrets (NEVER bake into Docker image)
+**/.env
+**/.env.*
+!**/.env.example
+
+# Heavy local environments & artifacts
+.venv
+**/node_modules
+local_artifacts
+.next
+**/.pytest_cache
+**/.ruff_cache
+**/__pycache__
+**/*.pyc
+.DS_Store
+Thumbs.db
+
+# Non-API workspaces & tests
+apps/web
+apps/api/tests
+tests
+docs
+scripts
+supabase
+.agent
+.agents
+*.md

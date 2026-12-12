@@ -11,6 +11,18 @@ PRE_DATA_FILES = (
     "supabase/migrations/001b_static_seed.sql",
     "supabase/migrations/002a_functions_core.sql",
 )
+ALL_MIGRATION_FILES = (
+    "supabase/migrations/001_ssot_25_tables.sql",
+    "supabase/migrations/001b_static_seed.sql",
+    "supabase/migrations/002a_functions_core.sql",
+    "supabase/migrations/002b_triggers_and_indexes.sql",
+    "supabase/migrations/003_bi_6_mvs_watermark.sql",
+    "supabase/migrations/004_pg_cron_ttl.sql",
+    "supabase/migrations/005_option_c2_compat.sql",
+    "supabase/migrations/006_security_indexes_mv_hardening.sql",
+    "supabase/migrations/007_atomic_inventory_and_idempotency_rpcs.sql",
+    "supabase/migrations/008_phase2_hardening_and_e2e_schema.sql",
+)
 
 
 def _get_dsn() -> str:
@@ -21,15 +33,22 @@ def _get_dsn() -> str:
     return dsn
 
 
-def migrate_pre() -> None:
-    with psycopg.connect(_get_dsn(), autocommit=False) as conn:
+def _apply_files(files: tuple[str, ...], label: str) -> None:
+    with psycopg.connect(_get_dsn(), autocommit=True) as conn:
         with conn.cursor() as cur:
-            for rel in PRE_DATA_FILES:
+            for rel in files:
                 sql = (ROOT / rel).read_text(encoding="utf-8")
                 cur.execute(sql)
                 print(f"APPLIED: {rel}")
-        conn.commit()
-    print("DB_MIGRATE_PRE_DATA_OK")
+    print(label)
+
+
+def migrate_pre() -> None:
+    _apply_files(PRE_DATA_FILES, "DB_MIGRATE_PRE_DATA_OK")
+
+
+def migrate_all() -> None:
+    _apply_files(ALL_MIGRATION_FILES, "DB_MIGRATE_ALL_OK")
 
 
 def verify_pre() -> None:
@@ -55,7 +74,9 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "migrate-pre":
         migrate_pre()
+    elif cmd == "migrate-all":
+        migrate_all()
     elif cmd == "verify-pre":
         verify_pre()
     else:
-        raise SystemExit("Usage: python scripts/db_ops.py [migrate-pre|verify-pre]")
+        raise SystemExit("Usage: python scripts/db_ops.py [migrate-pre|migrate-all|verify-pre]")
