@@ -29,16 +29,38 @@ CATEGORIES: list[tuple[str, str, tuple[str, ...], int, int, int]] = [
     (
         "ao-thun",
         "Áo Thun",
-        ("t-shirt", "tee", "polo", "top", "tank", "jersey"),
+        ("t-shirt", "t-shirts", "tshirt", "tshirts", "tee", "tees", "polo", "polos"),
         18,
         220_000,
         490_000,
     ),
-    ("ao-so-mi", "Áo Sơ Mi", ("shirt", "blouse", "tunic", "kurta"), 16, 350_000, 690_000),
+    (
+        "ao-so-mi",
+        "Áo Sơ Mi",
+        ("shirt", "shirts", "blouse", "blouses"),
+        16,
+        350_000,
+        690_000,
+    ),
     (
         "ao-khoac",
         "Áo Khoác",
-        ("jacket", "coat", "blazer", "sweater", "hoodie", "sweatshirt"),
+        (
+            "jacket",
+            "jackets",
+            "coat",
+            "coats",
+            "blazer",
+            "blazers",
+            "sweater",
+            "sweaters",
+            "hoodie",
+            "hoodies",
+            "sweatshirt",
+            "sweatshirts",
+            "cardigan",
+            "cardigans",
+        ),
         14,
         590_000,
         1_450_000,
@@ -46,16 +68,56 @@ CATEGORIES: list[tuple[str, str, tuple[str, ...], int, int, int]] = [
     (
         "quan-dai",
         "Quần Dài & Jeans",
-        ("jeans", "trouser", "pant", "short", "legging", "capri", "track"),
+        (
+            "jeans",
+            "trouser",
+            "trousers",
+            "pant",
+            "pants",
+            "chino",
+            "chinos",
+            "legging",
+            "leggings",
+            "short",
+            "shorts",
+            "capri",
+            "capris",
+        ),
         18,
         390_000,
         890_000,
     ),
-    ("vay-dam", "Váy & Đầm", ("dress", "skirt", "jumpsuit", "saree"), 14, 450_000, 1_250_000),
+    (
+        "vay-dam",
+        "Váy & Đầm",
+        ("dress", "dresses", "skirt", "skirts", "jumpsuit", "jumpsuits"),
+        14,
+        450_000,
+        1_250_000,
+    ),
     (
         "giay-dep",
         "Giày Dép",
-        ("shoe", "sneaker", "sandal", "heel", "boot", "loafer", "flip", "flat"),
+        (
+            "shoe",
+            "shoes",
+            "sneaker",
+            "sneakers",
+            "sandal",
+            "sandals",
+            "heel",
+            "heels",
+            "boot",
+            "boots",
+            "loafer",
+            "loafers",
+            "flat",
+            "flats",
+            "pump",
+            "pumps",
+            "wedge",
+            "wedges",
+        ),
         14,
         490_000,
         1_690_000,
@@ -63,7 +125,20 @@ CATEGORIES: list[tuple[str, str, tuple[str, ...], int, int, int]] = [
     (
         "tui-xach",
         "Túi Xách & Balo",
-        ("bag", "backpack", "handbag", "clutch", "wallet", "duffel"),
+        (
+            "handbag",
+            "handbags",
+            "backpack",
+            "backpacks",
+            "clutch",
+            "clutches",
+            "wallet",
+            "wallets",
+            "duffel",
+            "tote",
+            "bag",
+            "bags",
+        ),
         10,
         390_000,
         1_290_000,
@@ -71,12 +146,63 @@ CATEGORIES: list[tuple[str, str, tuple[str, ...], int, int, int]] = [
     (
         "phu-kien",
         "Phụ Kiện Thời Trang",
-        ("watch", "sunglass", "belt", "cap", "hat", "scarf", "tie", "sock"),
+        (
+            "watch",
+            "watches",
+            "sunglass",
+            "sunglasses",
+            "belt",
+            "belts",
+            "cap",
+            "caps",
+            "hat",
+            "hats",
+            "scarf",
+            "scarves",
+            "tie",
+            "ties",
+            "sock",
+            "socks",
+            "stole",
+            "stoles",
+        ),
         10,
         150_000,
         790_000,
     ),
 ]
+
+EXCLUDED_RE = re.compile(
+    r"\b(?:"
+    r"bra|bras|brief|briefs|boxer|boxers|trunk|trunks|panties|panty|lingerie|innerwear|"
+    r"underwear|camisole|nightdress|nightsuit|nightwear|loungewear|pyjama|pajama|deo|deos|"
+    r"deodorant|perfume|fragrance|cologne|lipstick|lip|nail|mascara|eyeliner|kajal|"
+    r"foundation|concealer|lotion|cream|shampoo|soap|moisturizer|sunscreen|cosmetic|"
+    r"saree|sari|kurta|kurti|kurtas|kurtis|salwar|dupatta|lehenga|churidar|patiala|"
+    r"sherwani|dhoti|kids|kid|boy|boys|girl|girls|infant|infants|toddler|baby|junior|"
+    r"towel|bedsheet|pillow|cushion|curtain|bathrobe|swimwear|bikini|flip-flop|flip\s+flops"
+    r")\b",
+    re.IGNORECASE,
+)
+
+CLASSIFY_ORDER: tuple[str, ...] = (
+    "phu-kien",
+    "tui-xach",
+    "giay-dep",
+    "vay-dam",
+    "ao-khoac",
+    "quan-dai",
+    "ao-thun",
+    "ao-so-mi",
+)
+
+CATEGORY_PATTERNS: dict[str, re.Pattern[str]] = {
+    slug: re.compile(
+        r"\b(?:" + "|".join(re.escape(k) for k in keywords) + r")\b",
+        re.IGNORECASE,
+    )
+    for slug, _name, keywords, _quota, _lo, _hi in CATEGORIES
+}
 
 TIERS: dict[str, tuple[int, int]] = {
     "sm": (384, 512),
@@ -90,12 +216,13 @@ def _slugify(text: str) -> str:
     return cleaned[:48] or "item"
 
 
-def _classify_category(desc_en: str) -> str:
-    low = desc_en.lower()
-    for slug, _name, keywords, _quota, _lo, _hi in CATEGORIES:
-        if any(kw in low for kw in keywords):
+def _classify_category(desc_en: str) -> str | None:
+    if not desc_en or EXCLUDED_RE.search(desc_en):
+        return None
+    for slug in CLASSIFY_ORDER:
+        if CATEGORY_PATTERNS[slug].search(desc_en):
             return slug
-    return "phu-kien"
+    return None
 
 
 def download_vifashion_parquet() -> Path:
@@ -181,23 +308,20 @@ def build_and_upload_catalog_media(env: PipelineEnv) -> list[dict[str, Any]]:
     descs_en = df["description_en"].to_list()
     for idx, desc in enumerate(descs_en):
         cat = _classify_category(str(desc or ""))
-        buckets[cat].append(idx)
+        if cat is not None:
+            buckets[cat].append(idx)
 
     selected_indices: list[tuple[str, int]] = []
     used: set[int] = set()
     for slug, _name, _kw, quota, _lo, _hi in CATEGORIES:
         pool = buckets[slug]
+        if len(pool) < quota:
+            raise RuntimeError(f"Category {slug} has only {len(pool)} clean items, need {quota}")
         rng.shuffle(pool)
         picked = [i for i in pool if i not in used][:quota]
         for i in picked:
             used.add(i)
             selected_indices.append((slug, i))
-
-    if len(selected_indices) < TARGET_PRODUCTS:
-        all_idx = [i for i in range(len(df)) if i not in used]
-        rng.shuffle(all_idx)
-        for i in all_idx[: TARGET_PRODUCTS - len(selected_indices)]:
-            selected_indices.append((_classify_category(str(descs_en[i] or "")), i))
 
     selected_indices = selected_indices[:TARGET_PRODUCTS]
     uploaded: set[str] = (
@@ -220,7 +344,7 @@ def build_and_upload_catalog_media(env: PipelineEnv) -> list[dict[str, Any]]:
         is_demo_15k = seq == 1
         spu_code = "KOMA-DEMO-15K" if is_demo_15k else f"KOMA-{seq:04d}"
         slug = "koma-demo-15k" if is_demo_15k else f"{cat_slug}-{_slugify(desc_en)}-{seq:03d}"
-        name = "Vớ Cotton KOMA Demo 15K" if is_demo_15k else desc_vi[:120]
+        name = "Áo Thun Basic KOMA Demo 15K" if is_demo_15k else desc_vi[:120]
         image_key, tier_files = _render_3_tiers(raw_bytes, slug)
         for s_key, l_path in tier_files:
             if s_key not in uploaded:
