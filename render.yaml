@@ -16,6 +16,8 @@ services:
         - uv.lock
         - render.yaml
     envVars:
+      - key: ENVIRONMENT
+        value: "production"
       - key: ALLOW_BOOT_WITHOUT_MODELS
         value: "true"
       - key: INTEGRATIONS_ENABLED
@@ -35,6 +37,8 @@ services:
       - key: IP_HMAC_KEY
         sync: false
       - key: ADMIN_SECRET
+        sync: false
+      - key: JWT_SECRET
         sync: false
       - key: CORS_ORIGINS
         sync: false

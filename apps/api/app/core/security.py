@@ -10,7 +10,8 @@ import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
-_PH = PasswordHasher(time_cost=2, memory_cost=65536, parallelism=2)
+# OWASP 19 MiB Argon2id profile (safe under Render Free 512 MB RAM ceiling)
+_PH = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 _JWT_ALGORITHM = "HS256"
 
 

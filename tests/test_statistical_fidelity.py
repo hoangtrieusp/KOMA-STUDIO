@@ -25,6 +25,7 @@ def test_hm_real_baseline_fixture_exists_and_valid() -> None:
 def test_option_c2_invariants_and_fidelity_gates() -> None:
     report = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
     assert report["passed"] == report["total"], f"Operational invariants failed: {report}"
+    assert report["total"] >= 23, f"Expected >= 23 operational invariants, got {report['total']}"
     assert report["db_size_mb"] < 235.0, f"DB size exceeded budget: {report['db_size_mb']} MB"
 
     fidelity = report["fidelity"]
@@ -37,3 +38,11 @@ def test_option_c2_invariants_and_fidelity_gates() -> None:
     assert by_name["no_negative_stock"]["ok"] is True
     assert by_name["inventory_ledger_reconciled"]["ok"] is True
     assert by_name["audit_hash_chain_intact"]["ok"] is True
+    assert by_name["cod_completed_nonzero"]["ok"] is True
+    assert by_name["zero_duplicate_reviews"]["ok"] is True
+    assert by_name["zero_star_rating_leaks"]["ok"] is True
+    assert by_name["zero_accessory_tropical_boilerplate"]["ok"] is True
+    assert by_name["anomaly_all_4_types_all_splits"]["ok"] is True
+
+    gates_by_name = {g["name"]: g for g in fidelity["gates"]}
+    assert gates_by_name["red_team_anomaly_auc"]["status"] == "GREEN"

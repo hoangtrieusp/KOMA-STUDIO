@@ -1,5 +1,7 @@
 # KOMA STUDIO — Đặc tả Setup Phase 0 (Pre-Data Foundation)
 
+> **ARCHIVED (Phase 0 Historical Spec):** Tài liệu này chỉ lưu trữ đặc tả khởi tạo Phase 0. Nguồn sự thật hiện hành (PostgreSQL 17.12, migrations `001..009`, Option C2 Smart Hybrid, 23 invariants) nằm tại `docs/DECISIONS.md`, `docs/STATUS.md` và `docs/TEAM_HANDOFF.md`.
+
 **Phiên bản:** v1.1 (Đồng bộ chuẩn 10 mảng)
 **Hạ tầng mục tiêu (`$0/tháng`):** Vercel Hobby (`apps/web`) + Render Free `512 MB` (`apps/api`, Singapore, `--workers 1`) + Supabase Free (`500 MB` PG 18 / `1 GB` Storage).
 

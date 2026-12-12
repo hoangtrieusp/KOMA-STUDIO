@@ -262,6 +262,105 @@ def run_18_invariants(env: PipelineEnv) -> dict[str, Any]:
                 )
             )
 
+            # 19. PR #4 Guard: non-zero successful COD orders (eliminates is_cod leakage)
+            cur.execute(
+                """
+                SELECT count(*)
+                FROM public.payment_attempts pa
+                JOIN public.orders o ON o.id = pa.order_id
+                WHERE pa.provider = 'COD' AND o.status = 'COMPLETED'
+                """
+            )
+            cod_ok_cnt = int(_fetch_one(cur)[0])
+            results.append(
+                ("cod_completed_nonzero", cod_ok_cnt >= 100, f"cod_completed={cod_ok_cnt}")
+            )
+
+            # 20. PR #4 Guard: zero duplicate normalized reviews
+            cur.execute(
+                "SELECT count(*) - count(DISTINCT lower(trim(comment))) FROM public.product_reviews"
+            )
+            dup_rev_cnt = int(_fetch_one(cur)[0])
+            results.append(
+                ("zero_duplicate_reviews", dup_rev_cnt == 0, f"dup_reviews={dup_rev_cnt}")
+            )
+
+            # 21. PR #4 Guard: zero explicit star-rating text leaks in reviews
+            star_leak_regex = (
+                r"(^|[^0-9])([1-5]|10)\s*(sao|[*★⭐🌟]|/\s*(5|10))"
+                r"|[★⭐🌟]|(mười|năm|bốn|ba|hai|một)\s+sao"
+            )
+            cur.execute(
+                "SELECT count(*) FROM public.product_reviews WHERE comment ~* %s",
+                (star_leak_regex,),
+            )
+            star_leak_cnt = int(_fetch_one(cur)[0])
+            results.append(
+                ("zero_star_rating_leaks", star_leak_cnt == 0, f"star_leaks={star_leak_cnt}")
+            )
+
+            # 22. PR #4 Guard: zero phu-kien tropical boilerplate or fallback product names
+            cur.execute(
+                """
+                SELECT count(*)
+                FROM public.products p
+                JOIN public.categories c ON c.id = p.category_id
+                WHERE (c.slug = 'phu-kien' AND p.description ILIKE '%nhiệt đới%')
+                   OR p.name ILIKE '%Trang Phục Thời Trang%'
+                """
+            )
+            boiler_cnt = int(_fetch_one(cur)[0])
+            results.append(
+                (
+                    "zero_accessory_tropical_boilerplate",
+                    boiler_cnt == 0,
+                    f"boilerplate_or_fallback={boiler_cnt}",
+                )
+            )
+
+            # 23. PR #4 Guard: all 4 anomaly types present across train/val/test splits
+            cur.execute(
+                """
+                WITH bounds AS (
+                  SELECT
+                    min(CASE WHEN s.split = 'val' THEN o.created_at END) AS val_min,
+                    min(CASE WHEN s.split = 'test' THEN o.created_at END) AS test_min
+                  FROM ml_eval.recsys_eval_splits s
+                  JOIN public.orders o ON o.id = s.order_id
+                ),
+                tagged AS (
+                  SELECT
+                    gt.anomaly_type,
+                    COALESCE(
+                      s.split,
+                      CASE
+                        WHEN gt.created_at >= b.test_min THEN 'test'
+                        WHEN gt.created_at >= b.val_min THEN 'val'
+                        ELSE 'train'
+                      END
+                    ) AS eff_split
+                  FROM ml_eval.anomaly_ground_truth gt
+                  CROSS JOIN bounds b
+                  LEFT JOIN ml_eval.recsys_eval_splits s ON s.order_id = gt.entity_id
+                  WHERE gt.is_anomaly = TRUE
+                )
+                SELECT count(*) FROM (
+                  SELECT anomaly_type, eff_split
+                  FROM tagged
+                  GROUP BY 1, 2
+                  HAVING count(*) > 0
+                ) covered
+                """
+            )
+            covered_cells = int(_fetch_one(cur)[0])
+            results.append(
+                (
+                    "anomaly_all_4_types_all_splits",
+                    covered_cells >= 12,
+                    f"covered_type_split_cells={covered_cells}/12",
+                )
+            )
+
     fidelity = run_8_fidelity_gates()
     passed = sum(1 for _, ok, _ in results if ok)
     report = {

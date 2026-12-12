@@ -5,7 +5,7 @@ from contextvars import ContextVar
 request_id_ctx: ContextVar[str] = ContextVar("request_id", default="-")
 
 _PII_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"(?<!\d)(?:\+84|0)[35789]\d{8}(?!\d)"), "[REDACTED_PHONE]"),
+    (re.compile(r"(?<!\d)(?:\+?84|0)[35789](?:[\s.\-]?\d){8}(?!\d)"), "[REDACTED_PHONE]"),
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[REDACTED_EMAIL]"),
     (re.compile(r"(?<!\d)\d{12}(?!\d)"), "[REDACTED_CCCD]"),
     (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED_TOKEN]"),
@@ -88,5 +88,8 @@ def configure_logging() -> None:
     for handler in root.handlers:
         _ensure_filter(handler)
     for logger_name in ("uvicorn.error", "asyncpg"):
-        _ensure_filter(logging.getLogger(logger_name))
+        sub_logger = logging.getLogger(logger_name)
+        _ensure_filter(sub_logger)
+        for handler in sub_logger.handlers:
+            _ensure_filter(handler)
     logging.getLogger("uvicorn.access").disabled = True

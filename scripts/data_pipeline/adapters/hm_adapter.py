@@ -66,9 +66,15 @@ MATERIAL_PATTERNS: list[tuple[str, str]] = [
     (r"\bpoplin\b", "Cotton Poplin"),
     (r"\btwill\b", "Vải Twill"),
     (r"\bcanvas\b", "Vải Canvas"),
-    (r"\bleather\b", "Da tổng hợp"),
+    (r"\bleather\b|\bsuede\b", "Da tổng hợp"),
+    (r"\bpolyurethane\b|\bpu\b", "Da PU tổng hợp"),
     (r"\bmesh\b", "Vải lưới thoáng khí"),
     (r"\bribbed\b", "Thun gân"),
+    (r"\bmetal\b|\balloy\b|\bbrass\b|\bsteel\b|\bzinc\b", "Hợp kim kim loại"),
+    (r"\bplastic\b|\bacetate\b|\bacrylic\b|\bresin\b", "Nhựa Acetate / Acrylic"),
+    (r"\bstraw\b|\brattan\b", "Cói tự nhiên"),
+    (r"\bglass\b|\bcrystal\b|\bpearl\b|\bbead\b", "Đá / Pha lê trang trí"),
+    (r"\belastic\b|\brubber\b", "Dây thun đàn hồi"),
 ]
 
 COLOR_VI_MAP: dict[str, str] = {
@@ -119,7 +125,56 @@ TYPE_VI_MAP: dict[str, str] = {
     "Scarf": "Khăn Choàng Nhẹ",
     "Earring": "Khuyên Tai",
     "Necklace": "Dây Chuyền",
+    "Hair clip": "Kẹp Tóc",
+    "Hair string": "Dây Buộc Tóc",
+    "Hair/alice band": "Băng Đô Cài Tóc",
+    "Hair ties": "Dây Buộc Tóc",
+    "Bracelet": "Vòng Tay",
+    "Ring": "Nhẫn Thời Trang",
+    "Wallet": "Ví Cầm Tay",
+    "Watch": "Đồng Hồ Thời Trang",
+    "Gloves": "Găng Tay",
+    "Other accessories": "Phụ Kiện Thời Trang",
+    "Jewellery set": "Bộ Trang Sức",
+    "Umbrella": "Ô Dù Thời Trang",
+    "Backpack": "Balo Thời Trang",
+    "Tote": "Túi Tote",
+    "Shoulder bag": "Túi Đeo Vai",
+    "Cross-body bag": "Túi Đeo Chéo",
+    "Bumbag": "Túi Bao Tử",
+    "Pouch": "Ví Túi Nhỏ",
 }
+
+_ACCESSORY_TYPES = frozenset(
+    {
+        "Bag",
+        "Belt",
+        "Cap/peaked",
+        "Hat/beanie",
+        "Sunglasses",
+        "Scarf",
+        "Earring",
+        "Necklace",
+        "Hair clip",
+        "Hair string",
+        "Hair/alice band",
+        "Hair ties",
+        "Bracelet",
+        "Ring",
+        "Wallet",
+        "Watch",
+        "Gloves",
+        "Other accessories",
+        "Jewellery set",
+        "Umbrella",
+        "Backpack",
+        "Tote",
+        "Shoulder bag",
+        "Cross-body bag",
+        "Bumbag",
+        "Pouch",
+    }
+)
 
 PATTERN_VI_MAP: dict[str, str] = {
     "Solid": "Trơn Tối Giản",
@@ -213,9 +268,17 @@ def _localize_strict(
     color_en: str,
     index_group: str,
     detail_desc: str,
+    category_slug: str = "",
 ) -> tuple[str, str, list[str], str]:
     materials = _extract_materials(detail_desc)
-    type_vi = TYPE_VI_MAP.get(ptype, "Trang Phục Thời Trang")
+    is_accessory = (
+        category_slug == "phu-kien"
+        or ptype in _ACCESSORY_TYPES
+        or "hair" in ptype.lower()
+        or "bag" in ptype.lower()
+    )
+    default_type_vi = "Phụ Kiện Thời Trang" if is_accessory else "Trang Phục Thời Trang"
+    type_vi = TYPE_VI_MAP.get(ptype, default_type_vi)
     pat_vi = PATTERN_VI_MAP.get(pattern, "Thiết Kế Hiện Đại")
     col_vi = COLOR_VI_MAP.get(color_en, "Trung Tính")
     gender_vi = (
@@ -232,11 +295,12 @@ def _localize_strict(
     clean_code = re.sub(r"\s+", " ", clean_code).strip()[:28]
     name_vi = f"{type_vi} {gender_vi} KOMA {clean_code} ({pat_vi})"
 
-    mat_phrase = (
-        f"Chất liệu: {', '.join(materials)}."
-        if materials
-        else "Thiết kế hướng đến sự thoáng nhẹ, phù hợp thời tiết nhiệt đới Việt Nam."
-    )
+    if materials:
+        mat_phrase = f"Chất liệu: {', '.join(materials)}."
+    elif is_accessory:
+        mat_phrase = "Thiết kế phụ kiện tối giản, hoàn thiện tinh gọn dễ phối hằng ngày."
+    else:
+        mat_phrase = "Thiết kế hướng đến sự thoáng nhẹ, phù hợp thời tiết nhiệt đới Việt Nam."
     fit_hints: list[str] = []
     low_desc = detail_desc.lower()
     if "relaxed" in low_desc or "oversized" in low_desc or "loose" in low_desc:
@@ -429,6 +493,8 @@ class HMHybridAdapter(CatalogAdapter):
                 if len(swatches) >= 3:
                     break
 
+            if not swatches:
+                continue
             primary_meta = article_meta[swatches[0].article_id]
             name_vi, desc_vi, materials, source_span = _localize_strict(
                 str(primary_meta.get("prod_name") or f"Item {seq}"),
@@ -437,6 +503,7 @@ class HMHybridAdapter(CatalogAdapter):
                 swatches[0].color_en,
                 str(primary_meta.get("index_group_name") or "Ladieswear"),
                 str(primary_meta.get("detail_desc") or ""),
+                category_slug=slug,
             )
 
             lo_vnd, hi_vnd, sz_scheme = cat_bounds[slug]
@@ -532,7 +599,9 @@ class HMHybridAdapter(CatalogAdapter):
             k = max(1, int(round(len(chunk) * sample_ratio)))
             selected_users.extend(r["customer_id"] for r in chunk[:k])
 
-        tx_sampled = tx_core.filter(pl.col("customer_id").is_in(selected_users))
+        tx_sampled = tx_core.filter(pl.col("customer_id").is_in(selected_users)).sort(
+            ["t_dat", "customer_id", "article_id"]
+        )
         sampled_path = INTERIM_DIR / "hm_sampled_transactions.parquet"
         tx_sampled.write_parquet(sampled_path)
 
@@ -556,6 +625,9 @@ class HMHybridAdapter(CatalogAdapter):
                         pair_counts[(spcs[i], spcs[j])] += 1
 
         daily_counts = tx_sampled.group_by("t_dat").len()["len"].to_numpy().astype(np.float64)
+        top_pairs_sorted = sorted(
+            pair_counts.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1])
+        )[:120]
         baseline = {
             "n_products": len(catalog),
             "n_swatches": sum(len(p.swatches) for p in catalog),
@@ -568,7 +640,7 @@ class HMHybridAdapter(CatalogAdapter):
             "zipf_gini": round(_gini(pcode_vols), 4),
             "basket_size_sample": basket_sizes[:25_000],
             "top_cooccur_pairs": [
-                {"pair": f"{a}|{b}", "count": int(c)} for (a, b), c in pair_counts.most_common(120)
+                {"pair": f"{a}|{b}", "count": int(c)} for (a, b), c in top_pairs_sorted
             ],
             "daily_mean": round(float(np.mean(daily_counts)), 2) if daily_counts.size else 0.0,
             "daily_fano": round(float(np.var(daily_counts) / max(1e-6, np.mean(daily_counts))), 3)

@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import random
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
@@ -502,6 +503,7 @@ def generate_option_c2_tables(
 
     vn_reviews_pool = load_clean_vn_reviews()
     review_cursors: dict[tuple[str, int], int] = defaultdict(int)
+    used_review_norms: set[str] = set()
     prev_audit_hash = "0" * 64
 
     def _append_audit(
@@ -536,19 +538,141 @@ def generate_option_c2_tables(
     order_seq = 0
     payos_code = 100_000_000
     raw_event_cutoff = WINDOW_END_DATE - timedelta(days=58)
-    split_val_start = WINDOW_START_DATE + timedelta(days=int(WINDOW_DAYS * 0.70))
-    split_test_start = WINDOW_START_DATE + timedelta(days=int(WINDOW_DAYS * 0.85))
+    split_val_day = int(WINDOW_DAYS * 0.70)
+    split_test_day = int(WINDOW_DAYS * 0.85)
+    split_val_start = WINDOW_START_DATE + timedelta(days=split_val_day)
+    split_test_start = WINDOW_START_DATE + timedelta(days=split_test_day)
+    split_day_bounds: dict[str, tuple[int, int]] = {
+        "train": (0, split_val_day - 1),
+        "val": (split_val_day, split_test_day - 1),
+        "test": (split_test_day, WINDOW_DAYS - 1),
+    }
 
-    # Red-Team anomaly target budgets (stratified across train/val/test for temporal ML eval)
-    anomaly_counts = {"slow_drift": 0}
+    def _pace_allows(count: int, cap: int, d_idx: int, s_name: str) -> bool:
+        if count >= cap:
+            return False
+        start_d, end_d = split_day_bounds[s_name]
+        progress = (d_idx - start_d + 1) / max(1, end_d - start_d + 1)
+        return count < min(cap, int(math.ceil(cap * progress)))
+
+    # Red-Team anomaly target budgets (paced evenly across train/val/test to prevent front-loading)
     anomaly_by_split: dict[str, dict[str, int]] = {
         k: {"train": 0, "val": 0, "test": 0}
-        for k in ("contextual_pos", "voucher_split", "cod_ring")
+        for k in ("contextual_pos", "voucher_split", "cod_ring", "slow_drift")
     }
     anomaly_split_caps = {"train": 75, "val": 20, "test": 20}
+    slow_drift_caps = {"train": 60, "val": 18, "test": 18}
     hard_neg_by_split = {"train": 0, "val": 0, "test": 0}
     hard_neg_caps = {"train": 130, "val": 40, "test": 40}
-    cod_ring_users = set(unique_hm_customers[:260])
+
+    # 6 coordinated COD refusal ring clusters sharing subnet IP + drop-off address
+    cod_ring_list = unique_hm_customers[:260]
+    cod_ring_users = set(cod_ring_list)
+    cod_ring_cluster_ip = [
+        _ip_subnet_hmac(f"113.99.{10 + c}.0/24", env.ip_hmac_key) for c in range(6)
+    ]
+    cod_ring_cluster_addr = [
+        "Số 18 Cộng Hòa, Q. Tân Bình, TP.HCM",
+        "Số 42 Quang Trung, Q. Gò Vấp, TP.HCM",
+        "Số 95 Kha Vạn Cân, TP. Thủ Đức, TP.HCM",
+        "Số 27 Nguyễn Thị Thập, Q.7, TP.HCM",
+        "Số 68 Cầu Giấy, Q. Cầu Giấy, Hà Nội",
+        "Số 112 Xuân Thủy, Q. Cầu Giấy, Hà Nội",
+    ]
+    cod_ring_cluster_of: dict[str, int] = {
+        cid: idx % 6 for idx, cid in enumerate(cod_ring_list)
+    }
+
+    # 15 legitimate shared office/dormitory hubs (address + corporate NAT subnet)
+    # so shared IP/address alone cannot shortcut cod_refusal_ring without refusal behavior
+    shared_legit_hubs = [
+        (
+            f"Số {100 + h * 15} {st}, {'Hà Nội' if h >= 10 else 'TP.HCM'}",
+            _ip_subnet_hmac(f"113.88.{20 + h}.0/24", env.ip_hmac_key),
+        )
+        for h, st in enumerate(
+            (
+                "Nguyễn Trãi, Q.1",
+                "Lê Văn Sỹ, Q.3",
+                "Điện Biên Phủ, Q. Bình Thạnh",
+                "Võ Văn Ngân, TP. Thủ Đức",
+                "Nguyễn Thị Thập, Q.7",
+                "Phan Xích Long, Q. Phú Nhuận",
+                "Trường Chinh, Q. Tân Bình",
+                "Cách Mạng Tháng 8, Q.10",
+                "Lê Văn Việt, TP. Thủ Đức",
+                "Nguyễn Đình Chiểu, Q.3",
+                "Trần Duy Hưng, Q. Cầu Giấy",
+                "Xuân Thủy, Q. Cầu Giấy",
+                "Nguyễn Chí Thanh, Q. Đống Đa",
+                "Kim Mã, Q. Ba Đình",
+                "Phố Huế, Q. Hai Bà Trưng",
+            )
+        )
+    ]
+    shared_legit_ip_map: dict[str, str] = {}
+
+    # Realistic deterministic VN customer addresses & recipients (eliminates 2-string collapse)
+    hcm_streets = (
+        "Nguyễn Trãi, Q.1",
+        "Lê Văn Sỹ, Q.3",
+        "Nguyễn Đình Chiểu, Q.3",
+        "Phan Xích Long, Q. Phú Nhuận",
+        "Điện Biên Phủ, Q. Bình Thạnh",
+        "Võ Văn Ngân, TP. Thủ Đức",
+        "Lê Văn Việt, TP. Thủ Đức",
+        "Nguyễn Thị Thập, Q.7",
+        "Cách Mạng Tháng 8, Q.10",
+        "Trường Chinh, Q. Tân Bình",
+    )
+    hn_streets = (
+        "Trần Duy Hưng, Q. Cầu Giấy",
+        "Xuân Thủy, Q. Cầu Giấy",
+        "Nguyễn Chí Thanh, Q. Đống Đa",
+        "Thái Hà, Q. Đống Đa",
+        "Kim Mã, Q. Ba Đình",
+        "Phố Huế, Q. Hai Bà Trưng",
+    )
+    vn_last_names = ("Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Võ", "Đặng", "Bùi", "Đỗ", "Hồ")
+    vn_first_names = (
+        "Minh Anh",
+        "Gia Huy",
+        "Thanh Thảo",
+        "Quốc Bảo",
+        "Ngọc Hân",
+        "Tuấn Kiệt",
+        "Phương Linh",
+        "Khánh Vy",
+        "Hoàng Nam",
+        "Thu Hà",
+    )
+    cust_address_map: dict[str, str] = {}
+    cust_recipient_map: dict[str, str] = {}
+    for c_idx, cid in enumerate(unique_hm_customers):
+        if cid not in cod_ring_users and c_idx % 20 == 0:
+            hub_idx = (c_idx // 20) % len(shared_legit_hubs)
+            hub_addr, hub_ip = shared_legit_hubs[hub_idx]
+            cust_address_map[cid] = hub_addr
+            shared_legit_ip_map[cid] = hub_ip
+        else:
+            house_no = 12 + (c_idx * 17) % 380
+            if cust_home_branch[cid] == "HN-CG":
+                st = hn_streets[c_idx % len(hn_streets)]
+                cust_address_map[cid] = f"Số {house_no} {st}, Hà Nội"
+            else:
+                st = hcm_streets[c_idx % len(hcm_streets)]
+                cust_address_map[cid] = f"Số {house_no} {st}, TP.HCM"
+        cust_recipient_map[cid] = (
+            f"{vn_last_names[c_idx % len(vn_last_names)]} "
+            f"{vn_first_names[(c_idx // len(vn_last_names)) % len(vn_first_names)]}"
+        )
+
+    # 2 rogue cashiers for contextual POS discount behavioral signal
+    rogue_cashiers = {
+        staff_ids_by_branch["HCM-Q1"][0],
+        staff_ids_by_branch["HN-CG"][0],
+    }
+
     # Select high-velocity variants for slow-drift shrinkage so Hub->Branch transfers trigger
     top_articles = (
         tx_df.group_by("article_id")
@@ -560,9 +684,9 @@ def generate_option_c2_tables(
     for aid in top_articles:
         for v in variants_by_article.get(aid, []):
             slow_drift_set.add(v["id"])
-            if len(slow_drift_set) >= 36:
+            if len(slow_drift_set) >= 80:
                 break
-        if len(slow_drift_set) >= 36:
+        if len(slow_drift_set) >= 80:
             break
     slow_drift_variants = sorted(slow_drift_set)
 
@@ -577,6 +701,11 @@ def generate_option_c2_tables(
 
     for day_idx in range(WINDOW_DAYS):
         cur_date = WINDOW_START_DATE + timedelta(days=day_idx)
+        day_split_name = (
+            "train"
+            if cur_date < split_val_start
+            else ("val" if cur_date < split_test_start else "test")
+        )
         day_baskets = baskets_by_day.get(cur_date, [])
         day_views = 0
         day_atc = 0
@@ -622,36 +751,68 @@ def generate_option_c2_tables(
                                 "created_at": rep_dt.isoformat(),
                             }
                         )
-                    # Slow-drift shrinkage anomaly injection (1-2u/day across targeted variants)
+                    # Slow-drift shrinkage anomaly injection paced evenly across train/val/test
                     shrink = 0
+                    benign_notes = (
+                        "Kiểm đếm thiếu nhẹ khi nhập kho chi nhánh",
+                        "Chênh lệch kiểm đếm định kỳ khi nhận kiện",
+                        "Sai lệch biên bản giao nhận đã đối soát",
+                    )
                     if (
                         vid in slow_drift_variants
-                        and anomaly_counts["slow_drift"] < 110
-                        and 180 <= day_idx <= 480
-                        and rng.random() < 0.35
+                        and day_idx >= 14
+                        and _pace_allows(
+                            anomaly_by_split["slow_drift"][day_split_name],
+                            slow_drift_caps[day_split_name],
+                            day_idx,
+                            day_split_name,
+                        )
+                        and rng.random() < 0.85
                     ):
                         shrink = rng.choice((1, 2))
-                        anomaly_counts["slow_drift"] += 1
+                        anomaly_by_split["slow_drift"][day_split_name] += 1
+                        disc_id = uuidv7_deterministic(rep_dt, rng)
                         discrepancies_rows.append(
                             {
-                                "id": uuidv7_deterministic(rep_dt, rng),
+                                "id": disc_id,
                                 "transfer_id": tid,
                                 "variant_id": vid,
                                 "qty_diff": -shrink,
-                                "note": "Kiểm đếm thiếu nhẹ khi nhập kho chi nhánh",
+                                "note": rng.choice(benign_notes),
                                 "created_at": rep_dt.isoformat(),
                             }
                         )
                         anomaly_gt_rows.append(
                             {
                                 "id": uuidv7_deterministic(rep_dt, rng),
-                                "entity_type": "stock_transfer",
-                                "entity_id": tid,
+                                "entity_type": "transfer_discrepancy",
+                                "entity_id": disc_id,
                                 "anomaly_type": "slow_drift_shrinkage",
                                 "is_anomaly": True,
                                 "is_hard_negative": False,
                                 "severity": "high",
-                                "metadata": json.dumps({"variant_id": vid, "shrink_qty": shrink}),
+                                "metadata": json.dumps(
+                                    {
+                                        "transfer_id": tid,
+                                        "variant_id": vid,
+                                        "shrink_qty": shrink,
+                                    }
+                                ),
+                                "created_at": rep_dt.isoformat(),
+                            }
+                        )
+                    elif vid not in slow_drift_set and rng.random() < 0.012:
+                        # Benign ±1 counting variance on normal transfers so presence in
+                        # transfer_discrepancies is not a trivial AUC=1.000 shortcut
+                        benign_diff = rng.choice((-1, 1))
+                        shrink = -benign_diff
+                        discrepancies_rows.append(
+                            {
+                                "id": uuidv7_deterministic(rep_dt, rng),
+                                "transfer_id": tid,
+                                "variant_id": vid,
+                                "qty_diff": benign_diff,
+                                "note": rng.choice(benign_notes),
                                 "created_at": rep_dt.isoformat(),
                             }
                         )
@@ -785,18 +946,30 @@ def generate_option_c2_tables(
 
             if (
                 channel == OrderChannel.POS.value
-                and anomaly_by_split["contextual_pos"][split_name] < anomaly_split_caps[split_name]
-                and subtotal >= 500_000
-                and rng.random() < 0.025
+                and cashier_id in rogue_cashiers
+                and _pace_allows(
+                    anomaly_by_split["contextual_pos"][split_name],
+                    anomaly_split_caps[split_name],
+                    day_idx,
+                    split_name,
+                )
+                and subtotal >= 450_000
+                and rng.random() < 0.08
             ):
-                discount_vnd = int(round(subtotal * rng.uniform(0.08, 0.12) / 1000.0)) * 1000
+                discount_vnd = int(round(subtotal * rng.uniform(0.10, 0.14) / 1000.0)) * 1000
                 anomaly_type = "contextual_pos_discount"
                 anomaly_by_split["contextual_pos"][split_name] += 1
             elif (
                 channel == OrderChannel.WEB.value
-                and anomaly_by_split["voucher_split"][split_name] < anomaly_split_caps[split_name]
+                and fulfillment == FulfillmentMethod.DELIVERY.value
+                and _pace_allows(
+                    anomaly_by_split["voucher_split"][split_name],
+                    anomaly_split_caps[split_name],
+                    day_idx,
+                    split_name,
+                )
                 and 350_000 <= subtotal <= 550_000
-                and rng.random() < 0.045
+                and rng.random() < 0.06
             ):
                 discount_vnd = 50_000
                 anomaly_type = "voucher_splitting_race"
@@ -804,14 +977,24 @@ def generate_option_c2_tables(
             elif is_mega_day and subtotal >= 600_000:
                 discount_vnd = int(round(subtotal * 0.15 / 1000.0)) * 1000
                 if (
-                    hard_neg_by_split[split_name] < hard_neg_caps[split_name]
-                    and rng.random() < 0.12
+                    _pace_allows(
+                        hard_neg_by_split[split_name],
+                        hard_neg_caps[split_name],
+                        day_idx,
+                        split_name,
+                    )
+                    and rng.random() < 0.18
                 ):
                     is_hard_neg = True
                     hard_neg_by_split[split_name] += 1
             elif (
                 subtotal >= 1_800_000
-                and hard_neg_by_split[split_name] < hard_neg_caps[split_name]
+                and _pace_allows(
+                    hard_neg_by_split[split_name],
+                    hard_neg_caps[split_name],
+                    day_idx,
+                    split_name,
+                )
                 and rng.random() < 0.35
             ):
                 discount_vnd = int(round(subtotal * 0.10 / 1000.0)) * 1000
@@ -862,13 +1045,20 @@ def generate_option_c2_tables(
             # Order lifecycle status (COD refusal ring, BOPIS no-show, returns 4.8%)
             is_cod_ring_hit = (
                 hm_cid in cod_ring_users
+                and anomaly_type is None
                 and channel == OrderChannel.WEB.value
                 and fulfillment == FulfillmentMethod.DELIVERY.value
-                and anomaly_by_split["cod_ring"][split_name] < anomaly_split_caps[split_name]
+                and _pace_allows(
+                    anomaly_by_split["cod_ring"][split_name],
+                    anomaly_split_caps[split_name],
+                    day_idx,
+                    split_name,
+                )
                 and rng.random() < 0.55
             )
             is_legit_web_cancel = (
                 not is_cod_ring_hit
+                and anomaly_type is None
                 and channel == OrderChannel.WEB.value
                 and fulfillment == FulfillmentMethod.DELIVERY.value
                 and rng.random() < 0.012
@@ -876,6 +1066,7 @@ def generate_option_c2_tables(
             is_bopis_noshow = (
                 not is_cod_ring_hit
                 and not is_legit_web_cancel
+                and anomaly_type is None
                 and fulfillment == FulfillmentMethod.BOPIS.value
                 and rng.random() < 0.10
             )
@@ -894,9 +1085,28 @@ def generate_option_c2_tables(
                 status = OrderStatus.COMPLETED.value
                 pay_status = OrderPaymentStatus.PAID.value
 
-            ip_h = _ip_subnet_hmac(
-                f"113.{order_seq % 200}.{(order_seq // 200) % 200}.0/24", env.ip_hmac_key
-            )
+            if is_cod_ring_hit:
+                ring_cid = cod_ring_cluster_of[hm_cid]
+                ip_h = cod_ring_cluster_ip[ring_cid]
+                ship_addr: str | None = cod_ring_cluster_addr[ring_cid]
+                ship_recip: str | None = cust_recipient_map[hm_cid]
+            elif channel != OrderChannel.POS.value:
+                ip_h = shared_legit_ip_map.get(
+                    hm_cid,
+                    _ip_subnet_hmac(
+                        f"113.{order_seq % 200}.{(order_seq // 200) % 200}.0/24",
+                        env.ip_hmac_key,
+                    ),
+                )
+                ship_addr = cust_address_map[hm_cid]
+                ship_recip = cust_recipient_map[hm_cid]
+            else:
+                ip_h = _ip_subnet_hmac(
+                    f"113.{order_seq % 200}.{(order_seq // 200) % 200}.0/24", env.ip_hmac_key
+                )
+                ship_addr = None
+                ship_recip = None
+
             orders_rows.append(
                 {
                     "id": oid,
@@ -914,14 +1124,8 @@ def generate_option_c2_tables(
                     "platform_fee_vnd": platform_fee,
                     "platform_tax_withheld_vnd": platform_tax,
                     "total_vnd": total_vnd,
-                    "shipping_recipient": "Khách Hàng KOMA"
-                    if channel != OrderChannel.POS.value
-                    else None,
-                    "shipping_address": (
-                        "TP. Hồ Chí Minh" if home_bcode != "HN-CG" else "Cầu Giấy, Hà Nội"
-                    )
-                    if channel != OrderChannel.POS.value
-                    else None,
+                    "shipping_recipient": ship_recip,
+                    "shipping_address": ship_addr,
                     "ip_hmac": ip_h,
                     "created_at": ts.isoformat(),
                 }
@@ -1018,6 +1222,13 @@ def generate_option_c2_tables(
                 provider = "SHOPEE_ESCROW"
             elif channel == OrderChannel.TIKTOK.value:
                 provider = "TIKTOK_ESCROW"
+            elif (
+                channel == OrderChannel.WEB.value
+                and fulfillment == FulfillmentMethod.DELIVERY.value
+                and rng.random() < 0.40
+            ):
+                # ~40% successful COD on normal VN web delivery orders (fixes is_cod leakage)
+                provider = "COD"
             else:
                 provider = "PAYOS"
             att_status = (
@@ -1150,7 +1361,7 @@ def generate_option_c2_tables(
                             OrderPaymentStatus.PARTIALLY_REFUNDED.value
                         )
 
-                # Real VN Product Reviews (Apache-2.0 FashionReviews, skip 8 cold-start & returned)
+                # Real VN Product Reviews (Apache-2.0 FashionReviews, zero duplicate text)
                 first_v = items_list[0][0]
                 p_info = prod_by_pcode[first_v["product_code"]]
                 if not is_full_return and not p_info["is_cold_start"] and rng.random() < 0.14:
@@ -1158,35 +1369,183 @@ def generate_option_c2_tables(
                         (5, 4, 3, 2, 1), weights=(0.56, 0.24, 0.10, 0.06, 0.04), k=1
                     )[0]
                     rev_group = product_category_to_review_group(p_info["category_slug"])
-                    group_pool = vn_reviews_pool.get(rev_group) or vn_reviews_pool["generic"]
-                    pool = group_pool.get(rating) or vn_reviews_pool["generic"][rating]
-                    cursor_key = (rev_group, rating)
-                    c_pos = review_cursors[cursor_key] % len(pool)
-                    review_cursors[cursor_key] += 1
-                    rev_dt = min(
-                        ts + timedelta(days=rng.randint(1, 10)),
-                        datetime(
-                            WINDOW_END_DATE.year,
-                            WINDOW_END_DATE.month,
-                            WINDOW_END_DATE.day,
-                            23,
-                            30,
-                            tzinfo=UTC,
-                        ),
+                    chosen_comment: str | None = None
+                    for cand_group in (rev_group, "generic"):
+                        cand_pool = vn_reviews_pool.get(cand_group, {}).get(rating) or []
+                        ckey = (cand_group, rating)
+                        while review_cursors[ckey] < len(cand_pool):
+                            cand_text = cand_pool[review_cursors[ckey]]
+                            review_cursors[ckey] += 1
+                            norm_text = cand_text.lower()
+                            if norm_text not in used_review_norms:
+                                used_review_norms.add(norm_text)
+                                chosen_comment = cand_text
+                                break
+                        if chosen_comment is not None:
+                            break
+                    if chosen_comment is not None:
+                        rev_dt = min(
+                            ts + timedelta(days=rng.randint(1, 10)),
+                            datetime(
+                                WINDOW_END_DATE.year,
+                                WINDOW_END_DATE.month,
+                                WINDOW_END_DATE.day,
+                                23,
+                                30,
+                                tzinfo=UTC,
+                            ),
+                        )
+                        reviews_rows.append(
+                            {
+                                "id": uuidv7_deterministic(rev_dt, rng),
+                                "product_id": first_v["product_id"],
+                                "user_id": uid,
+                                "order_id": oid,
+                                "rating": rating,
+                                "comment": chosen_comment,
+                                "verified_purchase": True,
+                                "is_approved": True,
+                                "created_at": rev_dt.isoformat(),
+                            }
+                        )
+
+                # Emit rapid 2nd split-cart burst order (15-75s later) for voucher_splitting_race
+                if anomaly_type == "voucher_splitting_race":
+                    burst_v, _burst_orig_q = items_list[0]
+                    burst_vid = burst_v["id"]
+                    burst_unit_price = int(burst_v["sale_price"])
+                    burst_qty = max(1, int(math.ceil(335_000 / max(1, burst_unit_price))))
+                    burst_ts = ts + timedelta(seconds=rng.randint(15, 75))
+                    burst_avail = inv_on_hand.get((burst_vid, wid), 0) - inv_reserved.get(
+                        (burst_vid, wid), 0
                     )
-                    reviews_rows.append(
+                    if burst_avail < burst_qty + 2:
+                        replenish_qty = max(20, burst_qty + 10)
+                        inv_on_hand[(burst_vid, wid)] = (
+                            inv_on_hand.get((burst_vid, wid), 0) + replenish_qty
+                        )
+                        inv_ledger_rows.append(
+                            {
+                                "id": uuidv7_deterministic(burst_ts - timedelta(seconds=10), rng),
+                                "variant_id": burst_vid,
+                                "warehouse_id": wid,
+                                "delta_on_hand": replenish_qty,
+                                "delta_reserved": 0,
+                                "reason": "AUTO_REPLENISH",
+                                "ref_id": None,
+                                "created_at": (burst_ts - timedelta(seconds=10)).isoformat(),
+                            }
+                        )
+                    order_seq += 1
+                    payos_code += 1
+                    burst_oid = uuidv7_deterministic(burst_ts, rng)
+                    burst_sub = burst_unit_price * burst_qty
+                    burst_disc = min(50_000, burst_sub)
+                    burst_ship = 0 if burst_sub >= 500_000 else 30_000
+                    burst_total = burst_sub - burst_disc + burst_ship
+                    burst_line_net = max(0, burst_sub - burst_disc)
+                    burst_vat = int(round(burst_line_net * 0.08 / 1.08))
+                    orders_rows.append(
                         {
-                            "id": uuidv7_deterministic(rev_dt, rng),
-                            "product_id": first_v["product_id"],
+                            "id": burst_oid,
+                            "order_code": f"KM{cur_date.strftime('%y%m%d')}{order_seq:06d}",
                             "user_id": uid,
-                            "order_id": oid,
-                            "rating": rating,
-                            "comment": pool[c_pos],
-                            "verified_purchase": True,
-                            "is_approved": True,
-                            "created_at": rev_dt.isoformat(),
+                            "channel": channel,
+                            "fulfillment_method": fulfillment,
+                            "warehouse_id": wid,
+                            "cashier_id": None,
+                            "status": OrderStatus.COMPLETED.value,
+                            "payment_status": OrderPaymentStatus.PAID.value,
+                            "subtotal_vnd": burst_sub,
+                            "discount_amount": burst_disc,
+                            "shipping_fee_vnd": burst_ship,
+                            "platform_fee_vnd": 0,
+                            "platform_tax_withheld_vnd": 0,
+                            "total_vnd": burst_total,
+                            "shipping_recipient": ship_recip,
+                            "shipping_address": ship_addr,
+                            "ip_hmac": ip_h,
+                            "created_at": burst_ts.isoformat(),
                         }
                     )
+                    recsys_split_rows.append(
+                        {
+                            "order_id": burst_oid,
+                            "user_id": uid,
+                            "split": split_name,
+                            "event_ts": burst_ts.isoformat(),
+                        }
+                    )
+                    anomaly_gt_rows.append(
+                        {
+                            "id": uuidv7_deterministic(burst_ts, rng),
+                            "entity_type": "order",
+                            "entity_id": burst_oid,
+                            "anomaly_type": "voucher_splitting_race",
+                            "is_anomaly": True,
+                            "is_hard_negative": False,
+                            "severity": "medium",
+                            "metadata": json.dumps(
+                                {
+                                    "channel": channel,
+                                    "subtotal_vnd": burst_sub,
+                                    "discount_vnd": burst_disc,
+                                    "burst_parent_order_id": oid,
+                                }
+                            ),
+                            "created_at": burst_ts.isoformat(),
+                        }
+                    )
+                    order_items_rows.append(
+                        {
+                            "id": uuidv7_deterministic(burst_ts, rng),
+                            "order_id": burst_oid,
+                            "variant_id": burst_vid,
+                            "qty": burst_qty,
+                            "unit_price": burst_unit_price,
+                            "unit_cost": int(burst_v["unit_cost"]),
+                            "vat_rate": 0.08,
+                            "vat_amount": burst_vat,
+                            "voucher_discount_allocated": burst_disc,
+                        }
+                    )
+                    inv_on_hand[(burst_vid, wid)] -= burst_qty
+                    inv_ledger_rows.append(
+                        {
+                            "id": uuidv7_deterministic(burst_ts, rng),
+                            "variant_id": burst_vid,
+                            "warehouse_id": wid,
+                            "delta_on_hand": -burst_qty,
+                            "delta_reserved": 0,
+                            "reason": "ORDER_FULFILLED",
+                            "ref_id": burst_oid,
+                            "created_at": burst_ts.isoformat(),
+                        }
+                    )
+                    burst_att_id = uuidv7_deterministic(burst_ts + timedelta(seconds=2), rng)
+                    payment_attempts_rows.append(
+                        {
+                            "id": burst_att_id,
+                            "order_id": burst_oid,
+                            "provider": "PAYOS",
+                            "payos_order_code": payos_code,
+                            "idempotency_key": f"idem-{burst_oid}",
+                            "amount_vnd": burst_total,
+                            "status": PaymentAttemptStatus.SUCCEEDED.value,
+                            "created_at": burst_ts.isoformat(),
+                        }
+                    )
+                    payment_ledger_rows.append(
+                        {
+                            "id": uuidv7_deterministic(burst_ts + timedelta(seconds=3), rng),
+                            "order_id": burst_oid,
+                            "attempt_id": burst_att_id,
+                            "entry_type": "CAPTURE",
+                            "signed_amount_vnd": burst_total,
+                            "created_at": burst_ts.isoformat(),
+                        }
+                    )
+                    day_purchase += 1
 
             # Real H&M purchase event (event_source = 'real_hm' -> safe for RecSys)
             if cur_date >= raw_event_cutoff:

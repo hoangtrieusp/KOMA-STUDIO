@@ -4,9 +4,9 @@ description: Chạy toàn bộ cổng kiểm tra Phase 0 (Python, Contracts, Nex
 
 1. Kiểm tra Python lint, type-check và unit tests:
 ```powershell
-uv run ruff check apps/api packages/contracts scripts
-uv run ty check apps/api
-uv run pytest apps/api/tests -v
+uv run ruff check .
+uv run ty check apps/api packages/contracts/python
+uv run pytest apps/api/tests tests/test_statistical_fidelity.py tests/test_ai_data_integrity.py -v
 ```
 
 2. Kiểm tra đồng bộ Contract OpenAPI -> TypeScript (4 gates):

@@ -232,6 +232,60 @@ export interface components {
              */
             scored_at: string | null;
         };
+        /** ArtifactEntry */
+        ArtifactEntry: {
+            /**
+             * Download Url
+             * @default null
+             */
+            download_url: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "parquet" | "onnx" | "npz" | "lgbm_txt" | "joblib";
+            /** Path */
+            path: string;
+            /**
+             * Required At Boot
+             * @default false
+             */
+            required_at_boot: boolean;
+            /** Row Count */
+            row_count: number;
+            /** Schema Fingerprint */
+            schema_fingerprint: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Version */
+            version: string;
+        };
+        /** ArtifactsManifest */
+        ArtifactsManifest: {
+            /** Artifacts */
+            artifacts?: {
+                [key: string]: components["schemas"]["ArtifactEntry"];
+            };
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Manifest Version */
+            manifest_version: string;
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "1.0";
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "PRE_DATA_EMPTY" | "DATA_READY" | "AI_READY";
+        };
         /**
          * ErrorCode
          * @enum {string}
@@ -272,11 +326,6 @@ export interface components {
              * @default ok
              */
             status: string;
-        };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
         };
         /** KomaSseEvent */
         KomaSseEvent: {
@@ -404,19 +453,6 @@ export interface components {
          * @enum {string}
          */
         UserRole: "CUSTOMER" | "POS_STAFF" | "STORE_MANAGER" | "SUPER_ADMIN";
-        /** ValidationError */
-        ValidationError: {
-            /** Context */
-            ctx?: Record<string, never>;
-            /** Input */
-            input?: unknown;
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-        };
         /**
          * WarehouseCode
          * @enum {string}
@@ -761,13 +797,22 @@ export interface operations {
                     "application/json": components["schemas"]["ReadyResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyResponse"];
                 };
             };
         };
@@ -781,6 +826,8 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
+export const artifactEntryKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArtifactEntry"]["kind"]> = ["parquet", "onnx", "npz", "lgbm_txt", "joblib"];
+export const artifactsManifestStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArtifactsManifest"]["stage"]> = ["PRE_DATA_EMPTY", "DATA_READY", "AI_READY"];
 export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["BAD_REQUEST", "VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "FORBIDDEN_BRANCH_SCOPE", "NOT_FOUND", "CONFLICT", "INSUFFICIENT_STOCK", "RESERVATION_EXPIRED", "VIRTUAL_WAREHOUSE_FORBIDDEN", "VOUCHER_INVALID", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "PAYMENT_ALREADY_SUCCEEDED", "RATE_LIMITED", "MODEL_NOT_LOADED", "SERVICE_UNAVAILABLE", "UPSTREAM_UNAVAILABLE", "INTERNAL_ERROR"];
 export const fulfillmentMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FulfillmentMethod"]> = ["DELIVERY", "BOPIS", "POS_TAKEAWAY"];
 export const komaSseEventChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KomaSseEvent"]["channel"]> = ["koma_stock", "koma_orders", "koma_alerts"];

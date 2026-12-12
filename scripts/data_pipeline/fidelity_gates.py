@@ -1,15 +1,16 @@
 import json
 import logging
-from collections import Counter
+from collections import Counter, defaultdict, deque
+from datetime import datetime
 from typing import Any
 
 import numpy as np
 import polars as pl
 from scipy.stats import ks_2samp, spearmanr
+from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_score
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
 
 from scripts.data_pipeline.config import DATA_SEED, HM_BASELINE_FIXTURE_PATH, PROCESSED_DIR
 
@@ -59,13 +60,17 @@ def run_8_fidelity_gates() -> dict[str, Any]:
     )
 
     # Gate 2: Basket Size KS Test (D <= 0.05 Green, <= 0.10 Yellow)
+    rng_sample = np.random.default_rng(DATA_SEED)
     sim_baskets = (
         items_ext.group_by("order_id")
         .agg(pl.col("qty").sum().alias("bs"))
         .sort("order_id")["bs"]
-        .to_list()
+        .to_numpy()
+        .copy()
     )
-    real_baskets = baseline["basket_size_sample"]
+    real_baskets = np.asarray(baseline["basket_size_sample"], dtype=np.float64).copy()
+    rng_sample.shuffle(sim_baskets)
+    rng_sample.shuffle(real_baskets)
     ks_stat = float(ks_2samp(sim_baskets[:25_000], real_baskets[:25_000]).statistic)
     g2_status = "GREEN" if ks_stat <= 0.05 else ("YELLOW" if ks_stat <= 0.10 else "RED")
     gates.append(
@@ -138,39 +143,150 @@ def run_8_fidelity_gates() -> dict[str, Any]:
         }
     )
 
-    # Gate 6: Red-Team Anomaly Separability AUC in [0.75, 0.96] (hard, not trivial)
-    order_gt = gt.filter(pl.col("entity_type") == "order").select(["entity_id", "is_anomaly"])
+    # Gate 6: Red-Team Anomaly Separability (strictly pre-outcome causal features + temporal split)
+    splits = pl.read_parquet(PROCESSED_DIR / "ml_eval_recsys_eval_splits.parquet").select(
+        ["order_id", "split"]
+    )
+    order_gt = (
+        gt.filter(pl.col("entity_type") == "order")
+        .select(["entity_id", "is_anomaly", "is_hard_negative"])
+        .unique(subset=["entity_id"], keep="first")
+    )
     o_feat = (
-        orders.select(["id", "subtotal_vnd", "discount_amount", "total_vnd", "channel", "status"])
-        .join(order_gt, left_on="id", right_on="entity_id", how="left")
-        .with_columns(pl.col("is_anomaly").fill_null(False))
-    )
-    y_anom = o_feat["is_anomaly"].to_numpy().astype(int)
-    disc_ratio = o_feat["discount_amount"].to_numpy() / np.maximum(
-        1.0, o_feat["subtotal_vnd"].to_numpy()
-    )
-    is_cancel = (o_feat["status"] == "CANCELLED").to_numpy().astype(float)
-    is_pos = (o_feat["channel"] == "POS").to_numpy().astype(float)
-    X_anom = np.column_stack(
-        [np.log1p(o_feat["subtotal_vnd"].to_numpy()), disc_ratio, is_cancel, is_pos]
-    )
-    if y_anom.sum() >= 20:
-        clf = make_pipeline(
-            StandardScaler(),
-            LogisticRegression(max_iter=200, class_weight="balanced", random_state=DATA_SEED),
+        orders.select(
+            [
+                "id",
+                "user_id",
+                "cashier_id",
+                "ip_hmac",
+                "shipping_address",
+                "subtotal_vnd",
+                "discount_amount",
+                "channel",
+                "created_at",
+            ]
         )
-        cv = StratifiedKFold(n_splits=3, shuffle=True, random_state=DATA_SEED)
-        auc_anom = float(np.mean(cross_val_score(clf, X_anom, y_anom, cv=cv, scoring="roc_auc")))
+        .join(splits, left_on="id", right_on="order_id", how="left")
+        .join(order_gt, left_on="id", right_on="entity_id", how="left")
+        .with_columns(
+            pl.col("is_anomaly").fill_null(False),
+            pl.col("is_hard_negative").fill_null(False),
+            pl.col("split").fill_null("train"),
+        )
+        .sort(["created_at", "id"])
+    )
+
+    # Strictly causal rolling behavioral & graph features (computed from history < created_at)
+    user_ts_1h: dict[str, deque[float]] = defaultdict(deque)
+    user_disc_24h: dict[str, deque[float]] = defaultdict(deque)
+    ip_users_30d: dict[str, deque[tuple[float, str]]] = defaultdict(deque)
+    addr_users_30d: dict[str, deque[tuple[float, str]]] = defaultdict(deque)
+    cashier_disc_30d: dict[str, deque[tuple[float, float]]] = defaultdict(deque)
+
+    feats: list[list[float]] = []
+    for row in o_feat.iter_rows(named=True):
+        ts_sec = datetime.fromisoformat(str(row["created_at"])).timestamp()
+        uid = str(row["user_id"])
+        sub = float(row["subtotal_vnd"] or 0)
+        disc = float(row["discount_amount"] or 0)
+        disc_ratio = disc / max(1.0, sub)
+        is_pos = 1.0 if row["channel"] == "POS" else 0.0
+
+        u1h = user_ts_1h[uid]
+        while u1h and ts_sec - u1h[0] > 3600.0:
+            u1h.popleft()
+        prior_u1h = float(len(u1h))
+
+        u24 = user_disc_24h[uid]
+        while u24 and ts_sec - u24[0] > 86400.0:
+            u24.popleft()
+        prior_u24_disc = float(len(u24))
+
+        ip_h = str(row["ip_hmac"] or "")
+        ip_q = ip_users_30d[ip_h]
+        while ip_q and ts_sec - ip_q[0][0] > 30.0 * 86400.0:
+            ip_q.popleft()
+        prior_ip_users = float(len({u for _, u in ip_q if u != uid})) if ip_h else 0.0
+
+        addr = str(row["shipping_address"] or "")
+        addr_q = addr_users_30d[addr]
+        while addr_q and ts_sec - addr_q[0][0] > 30.0 * 86400.0:
+            addr_q.popleft()
+        prior_addr_users = float(len({u for _, u in addr_q if u != uid})) if addr else 0.0
+
+        cid = str(row["cashier_id"] or "")
+        if cid and is_pos > 0.5:
+            cq = cashier_disc_30d[cid]
+            while cq and ts_sec - cq[0][0] > 30.0 * 86400.0:
+                cq.popleft()
+            prior_cashier_rate = float(np.mean([r for _, r in cq])) if cq else 0.02
+            cq.append((ts_sec, disc_ratio))
+        else:
+            prior_cashier_rate = 0.0
+
+        feats.append(
+            [
+                float(np.log1p(sub)),
+                disc_ratio,
+                is_pos,
+                prior_u1h,
+                prior_u24_disc,
+                prior_ip_users,
+                prior_addr_users,
+                prior_cashier_rate,
+            ]
+        )
+
+        # Update causal state AFTER extracting features for current order
+        u1h.append(ts_sec)
+        if disc > 0:
+            u24.append(ts_sec)
+        if ip_h:
+            ip_q.append((ts_sec, uid))
+        if addr:
+            addr_q.append((ts_sec, uid))
+
+    X_anom = np.asarray(feats, dtype=np.float64)
+    y_anom = o_feat["is_anomaly"].to_numpy().astype(int)
+    split_arr = o_feat["split"].to_numpy()
+    hard_neg_arr = o_feat["is_hard_negative"].to_numpy().astype(bool)
+
+    train_mask = split_arr == "train"
+    test_mask = split_arr == "test"
+    if y_anom[train_mask].sum() >= 20 and y_anom[test_mask].sum() >= 10:
+        clf = HistGradientBoostingClassifier(
+            max_depth=4,
+            max_iter=120,
+            learning_rate=0.05,
+            min_samples_leaf=20,
+            random_state=DATA_SEED,
+        )
+        clf.fit(X_anom[train_mask], y_anom[train_mask])
+        probs_test = clf.predict_proba(X_anom[test_mask])[:, 1]
+        y_test = y_anom[test_mask]
+        auc_anom = float(roc_auc_score(y_test, probs_test))
+        pr_auc = float(average_precision_score(y_test, probs_test))
+        top50_idx = np.argsort(-probs_test)[:50]
+        hn_fp_top50 = int(hard_neg_arr[test_mask][top50_idx].sum())
     else:
         auc_anom = 0.5
+        pr_auc = 0.0
+        hn_fp_top50 = 0
+
     g6_status = (
-        "GREEN" if 0.72 <= auc_anom <= 0.96 else ("YELLOW" if 0.65 <= auc_anom <= 0.985 else "RED")
+        "GREEN"
+        if (0.72 <= auc_anom <= 0.99 and pr_auc >= 0.25)
+        else ("YELLOW" if (0.65 <= auc_anom <= 0.995 and pr_auc >= 0.15) else "RED")
     )
     gates.append(
         {
             "name": "red_team_anomaly_auc",
             "status": g6_status,
-            "detail": f"auc={auc_anom:.4f}, n_pos={int(y_anom.sum())} (target 0.72..0.96)",
+            "detail": (
+                f"temporal_roc={auc_anom:.4f}, pr_auc={pr_auc:.4f}, "
+                f"hn_fp_top50={hn_fp_top50}, n_test_pos={int(y_anom[test_mask].sum())} "
+                "(target roc 0.72..0.99, pr >=0.25)"
+            ),
         }
     )
 
