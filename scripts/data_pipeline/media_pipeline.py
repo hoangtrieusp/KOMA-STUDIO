@@ -2,207 +2,26 @@ import hashlib
 import io
 import json
 import logging
-import random
-import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import httpx
-import polars as pl
+import numpy as np
 from PIL import Image, ImageOps
 
+from scripts.data_pipeline.adapters.hm_adapter import HMHybridAdapter
 from scripts.data_pipeline.config import (
-    DATA_SEED,
+    IMAGES_RAW_DIR,
     IMAGES_WEBP_DIR,
     INTERIM_DIR,
-    RAW_DIR,
-    TARGET_PRODUCTS,
-    VIFASHION_PARQUET_URL,
     PipelineEnv,
 )
 
 LOGGER = logging.getLogger("koma.data_pipeline.media")
-
-CATEGORIES: list[tuple[str, str, tuple[str, ...], int, int, int]] = [
-    (
-        "ao-thun",
-        "Áo Thun",
-        ("t-shirt", "t-shirts", "tshirt", "tshirts", "tee", "tees", "polo", "polos"),
-        18,
-        220_000,
-        490_000,
-    ),
-    (
-        "ao-so-mi",
-        "Áo Sơ Mi",
-        ("shirt", "shirts", "blouse", "blouses"),
-        16,
-        350_000,
-        690_000,
-    ),
-    (
-        "ao-khoac",
-        "Áo Khoác",
-        (
-            "jacket",
-            "jackets",
-            "coat",
-            "coats",
-            "blazer",
-            "blazers",
-            "sweater",
-            "sweaters",
-            "hoodie",
-            "hoodies",
-            "sweatshirt",
-            "sweatshirts",
-            "cardigan",
-            "cardigans",
-        ),
-        14,
-        590_000,
-        1_450_000,
-    ),
-    (
-        "quan-dai",
-        "Quần Dài & Jeans",
-        (
-            "jeans",
-            "trouser",
-            "trousers",
-            "pant",
-            "pants",
-            "chino",
-            "chinos",
-            "legging",
-            "leggings",
-            "short",
-            "shorts",
-            "capri",
-            "capris",
-        ),
-        18,
-        390_000,
-        890_000,
-    ),
-    (
-        "vay-dam",
-        "Váy & Đầm",
-        ("dress", "dresses", "skirt", "skirts", "jumpsuit", "jumpsuits"),
-        14,
-        450_000,
-        1_250_000,
-    ),
-    (
-        "giay-dep",
-        "Giày Dép",
-        (
-            "shoe",
-            "shoes",
-            "sneaker",
-            "sneakers",
-            "sandal",
-            "sandals",
-            "heel",
-            "heels",
-            "boot",
-            "boots",
-            "loafer",
-            "loafers",
-            "flat",
-            "flats",
-            "pump",
-            "pumps",
-            "wedge",
-            "wedges",
-        ),
-        14,
-        490_000,
-        1_690_000,
-    ),
-    (
-        "tui-xach",
-        "Túi Xách & Balo",
-        (
-            "handbag",
-            "handbags",
-            "backpack",
-            "backpacks",
-            "clutch",
-            "clutches",
-            "wallet",
-            "wallets",
-            "duffel",
-            "tote",
-            "bag",
-            "bags",
-        ),
-        10,
-        390_000,
-        1_290_000,
-    ),
-    (
-        "phu-kien",
-        "Phụ Kiện Thời Trang",
-        (
-            "watch",
-            "watches",
-            "sunglass",
-            "sunglasses",
-            "belt",
-            "belts",
-            "cap",
-            "caps",
-            "hat",
-            "hats",
-            "scarf",
-            "scarves",
-            "tie",
-            "ties",
-            "sock",
-            "socks",
-            "stole",
-            "stoles",
-        ),
-        10,
-        150_000,
-        790_000,
-    ),
-]
-
-EXCLUDED_RE = re.compile(
-    r"\b(?:"
-    r"bra|bras|brief|briefs|boxer|boxers|trunk|trunks|panties|panty|lingerie|innerwear|"
-    r"underwear|camisole|nightdress|nightsuit|nightwear|loungewear|pyjama|pajama|deo|deos|"
-    r"deodorant|perfume|fragrance|cologne|lipstick|lip|nail|mascara|eyeliner|kajal|"
-    r"foundation|concealer|lotion|cream|shampoo|soap|moisturizer|sunscreen|cosmetic|"
-    r"saree|sari|kurta|kurti|kurtas|kurtis|salwar|dupatta|lehenga|churidar|patiala|"
-    r"sherwani|dhoti|kids|kid|boy|boys|girl|girls|infant|infants|toddler|baby|junior|"
-    r"towel|bedsheet|pillow|cushion|curtain|bathrobe|swimwear|bikini|flip-flop|flip\s+flops"
-    r")\b",
-    re.IGNORECASE,
-)
-
-CLASSIFY_ORDER: tuple[str, ...] = (
-    "phu-kien",
-    "tui-xach",
-    "giay-dep",
-    "vay-dam",
-    "ao-khoac",
-    "quan-dai",
-    "ao-thun",
-    "ao-so-mi",
-)
-
-CATEGORY_PATTERNS: dict[str, re.Pattern[str]] = {
-    slug: re.compile(
-        r"\b(?:" + "|".join(re.escape(k) for k in keywords) + r")\b",
-        re.IGNORECASE,
-    )
-    for slug, _name, keywords, _quota, _lo, _hi in CATEGORIES
-}
 
 TIERS: dict[str, tuple[int, int]] = {
     "sm": (384, 512),
@@ -211,64 +30,173 @@ TIERS: dict[str, tuple[int, int]] = {
 }
 
 
-def _slugify(text: str) -> str:
-    cleaned = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
-    return cleaned[:48] or "item"
+def _median_corner_bg(img: Image.Image) -> tuple[int, int, int]:
+    arr = np.asarray(img.convert("RGB"), dtype=np.uint8)
+    h, w, _ = arr.shape
+    patch = max(4, min(16, h // 20, w // 20))
+    corners = np.concatenate(
+        [
+            arr[:patch, :patch].reshape(-1, 3),
+            arr[:patch, -patch:].reshape(-1, 3),
+            arr[-patch:, :patch].reshape(-1, 3),
+            arr[-patch:, -patch:].reshape(-1, 3),
+        ],
+        axis=0,
+    )
+    med = np.median(corners, axis=0)
+    return (int(med[0]), int(med[1]), int(med[2]))
 
 
-def _classify_category(desc_en: str) -> str | None:
-    if not desc_en or EXCLUDED_RE.search(desc_en):
-        return None
-    for slug in CLASSIFY_ORDER:
-        if CATEGORY_PATTERNS[slug].search(desc_en):
-            return slug
-    return None
-
-
-def download_vifashion_parquet() -> Path:
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
-    target = RAW_DIR / "vifashion_kagl.parquet"
-    if target.exists() and target.stat().st_size > 1_000_000:
-        LOGGER.info("Using cached parquet: %s", target.name)
-        return target
-
-    with httpx.Client(timeout=120.0, follow_redirects=True) as client:
-        resp = client.get(VIFASHION_PARQUET_URL)
-        resp.raise_for_status()
-        urls = resp.json()
-        parquet_url = urls[0]
-        LOGGER.info("Downloading ViFashion kagl parquet")
-        with client.stream("GET", parquet_url) as stream:
-            stream.raise_for_status()
-            tmp = target.with_suffix(".tmp")
-            with tmp.open("wb") as fh:
-                for chunk in stream.iter_bytes(chunk_size=1024 * 1024):
-                    fh.write(chunk)
-            tmp.replace(target)
-    LOGGER.info("Saved %s (%.1f MB)", target.name, target.stat().st_size / 1_048_576)
-    return target
-
-
-def _render_3_tiers(raw_bytes: bytes, slug: str) -> tuple[str, list[tuple[str, Path]]]:
-    img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+def _render_3_tiers_padded(
+    raw_bytes: bytes,
+    slug: str,
+    idx: int,
+) -> tuple[str, list[tuple[str, Path]]]:
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw_bytes))).convert("RGB")
+    bg_color = _median_corner_bg(img)
     hash8 = hashlib.sha256(raw_bytes).hexdigest()[:8]
-    base_key = f"products/{slug}/1-{hash8}"
+    base_key = f"products/{slug}/{idx}-{hash8}"
     out_dir = IMAGES_WEBP_DIR / slug
     out_dir.mkdir(parents=True, exist_ok=True)
     files: list[tuple[str, Path]] = []
     for tier, size in TIERS.items():
-        fitted = ImageOps.fit(img, size, method=Image.Resampling.LANCZOS)
-        local_path = out_dir / f"1-{hash8}-{tier}.webp"
-        fitted.save(local_path, format="WEBP", quality=82, method=4)
+        local_path = out_dir / f"{idx}-{hash8}-{tier}.webp"
+        if not local_path.exists() or local_path.stat().st_size < 500:
+            padded = ImageOps.pad(
+                img,
+                size,
+                method=Image.Resampling.LANCZOS,
+                color=bg_color,
+                centering=(0.5, 0.5),
+            )
+            padded.save(local_path, format="WEBP", quality=78, method=2)
         files.append((f"{base_key}-{tier}.webp", local_path))
     return base_key, files
 
 
-def _upload_one(
+class _RateLimitGate:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._cooldown_until = 0.0
+
+    def wait_if_needed(self) -> None:
+        while True:
+            with self._lock:
+                remaining = self._cooldown_until - time.monotonic()
+            if remaining <= 0:
+                return
+            time.sleep(min(remaining, 5.0))
+
+    def set_cooldown(self, seconds: float) -> None:
+        target = time.monotonic() + max(1.0, seconds)
+        with self._lock:
+            if target > self._cooldown_until:
+                self._cooldown_until = target
+                LOGGER.info("HF rate-limit cooldown active for %.1fs", seconds)
+
+
+def _download_hm_image(
+    client: httpx.Client,
+    gate: _RateLimitGate,
+    article_id: str,
+    hf_url: str,
+) -> tuple[str, bytes | None]:
+    IMAGES_RAW_DIR.mkdir(parents=True, exist_ok=True)
+    local_jpg = IMAGES_RAW_DIR / f"{article_id}.jpg"
+    if local_jpg.exists() and local_jpg.stat().st_size > 2000:
+        return article_id, local_jpg.read_bytes()
+
+    for attempt in range(6):
+        gate.wait_if_needed()
+        try:
+            r = client.get(hf_url)
+            if r.status_code == 200 and len(r.content) > 2000:
+                local_jpg.write_bytes(r.content)
+                return article_id, r.content
+            if r.status_code in (403, 404):
+                return article_id, None
+            if r.status_code == 429:
+                retry_after = float(r.headers.get("Retry-After", 30.0)) + 2.0
+                gate.set_cooldown(retry_after)
+                continue
+            time.sleep(1.0 * (2 ** min(attempt, 3)))
+        except httpx.HTTPError:
+            if attempt == 5:
+                return article_id, None
+            time.sleep(1.0 * (2 ** min(attempt, 3)))
+    return article_id, None
+
+
+def _list_storage_prefix(
+    client: httpx.Client,
     env: PipelineEnv,
-    storage_key: str,
-    local_path: Path,
-) -> str:
+    prefix: str,
+) -> list[dict[str, Any]]:
+    url = f"{env.supabase_url}/storage/v1/object/list/{env.storage_bucket}"
+    headers = {
+        "Authorization": f"Bearer {env.service_role_key}",
+        "apikey": env.service_role_key,
+        "Content-Type": "application/json",
+    }
+    items: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        resp = client.post(
+            url,
+            headers=headers,
+            json={"prefix": prefix, "limit": 500, "offset": offset},
+        )
+        if resp.status_code != 200:
+            break
+        batch = resp.json()
+        if not batch:
+            break
+        items.extend(batch)
+        if len(batch) < 500:
+            break
+        offset += 500
+    return items
+
+
+def purge_storage_bucket(env: PipelineEnv) -> int:
+    all_keys: list[str] = []
+    with httpx.Client(timeout=30.0) as client:
+        top = _list_storage_prefix(client, env, "products")
+        for entry in top:
+            name = entry.get("name", "")
+            if not name:
+                continue
+            if entry.get("id") is None:
+                sub_items = _list_storage_prefix(client, env, f"products/{name}")
+                for sub in sub_items:
+                    if sub.get("name"):
+                        all_keys.append(f"products/{name}/{sub['name']}")
+            else:
+                all_keys.append(f"products/{name}")
+
+        if not all_keys:
+            LOGGER.info("Storage bucket %s/products is already empty", env.storage_bucket)
+            return 0
+
+        del_url = f"{env.supabase_url}/storage/v1/object/{env.storage_bucket}"
+        headers = {
+            "Authorization": f"Bearer {env.service_role_key}",
+            "apikey": env.service_role_key,
+            "Content-Type": "application/json",
+        }
+        deleted = 0
+        for i in range(0, len(all_keys), 100):
+            chunk = all_keys[i : i + 100]
+            resp = client.request("DELETE", del_url, headers=headers, json={"prefixes": chunk})
+            if resp.status_code in (200, 204):
+                deleted += len(chunk)
+            else:
+                LOGGER.warning("Delete chunk warning %s: %s", resp.status_code, resp.text[:160])
+    LOGGER.info("Purged %d legacy objects from %s", deleted, env.storage_bucket)
+    return deleted
+
+
+def _upload_one(env: PipelineEnv, storage_key: str, local_path: Path) -> str:
     url = f"{env.supabase_url}/storage/v1/object/{env.storage_bucket}/{storage_key}"
     headers = {
         "Authorization": f"Bearer {env.service_role_key}",
@@ -295,81 +223,101 @@ def _upload_one(
     raise RuntimeError(f"Exhausted retries uploading {storage_key}")
 
 
-def build_and_upload_catalog_media(env: PipelineEnv) -> list[dict[str, Any]]:
+def build_and_upload_catalog_media(
+    env: PipelineEnv,
+    purge_legacy: bool = True,
+) -> tuple[list[dict[str, Any]], str]:
     INTERIM_DIR.mkdir(parents=True, exist_ok=True)
-    catalog_cache = INTERIM_DIR / "selected_114_products.json"
-    uploaded_cache = INTERIM_DIR / "uploaded_media.json"
+    catalog_cache = INTERIM_DIR / "c2_catalog_media.json"
+    uploaded_cache = INTERIM_DIR / "uploaded_media_c2.json"
 
-    parquet_path = download_vifashion_parquet()
-    df = pl.read_parquet(parquet_path)
-    rng = random.Random(DATA_SEED)
+    adapter = HMHybridAdapter()
+    catalog, sampled_tx_path = adapter.extract_catalog_and_transactions()
 
-    buckets: dict[str, list[int]] = {c[0]: [] for c in CATEGORIES}
-    descs_en = df["description_en"].to_list()
-    for idx, desc in enumerate(descs_en):
-        cat = _classify_category(str(desc or ""))
-        if cat is not None:
-            buckets[cat].append(idx)
+    # Download all real H&M swatch JPGs concurrently
+    jobs: list[tuple[str, str]] = []
+    for prod in catalog:
+        for sw in prod.swatches:
+            jobs.append((sw.article_id, sw.image_url))
 
-    selected_indices: list[tuple[str, int]] = []
-    used: set[int] = set()
-    for slug, _name, _kw, quota, _lo, _hi in CATEGORIES:
-        pool = buckets[slug]
-        if len(pool) < quota:
-            raise RuntimeError(f"Category {slug} has only {len(pool)} clean items, need {quota}")
-        rng.shuffle(pool)
-        picked = [i for i in pool if i not in used][:quota]
-        for i in picked:
-            used.add(i)
-            selected_indices.append((slug, i))
+    raw_images: dict[str, bytes] = {}
+    gate = _RateLimitGate()
+    limits = httpx.Limits(max_connections=8, max_keepalive_connections=6)
+    with (
+        httpx.Client(timeout=30.0, follow_redirects=True, limits=limits) as dl_client,
+        ThreadPoolExecutor(max_workers=4) as pool,
+    ):
+        futs = [pool.submit(_download_hm_image, dl_client, gate, aid, url) for aid, url in jobs]
+        done = 0
+        for fut in as_completed(futs):
+            aid, data = fut.result()
+            done += 1
+            if data is not None:
+                raw_images[aid] = data
+            if done % 100 == 0 or done == len(jobs):
+                LOGGER.info("Image fetch progress: %d/%d (%d ok)", done, len(jobs), len(raw_images))
+    LOGGER.info("Downloaded %d/%d real H&M swatch images", len(raw_images), len(jobs))
 
-    selected_indices = selected_indices[:TARGET_PRODUCTS]
+    if purge_legacy and not uploaded_cache.exists():
+        purge_storage_bucket(env)
+
     uploaded: set[str] = (
         set(json.loads(uploaded_cache.read_text(encoding="utf-8")))
         if uploaded_cache.exists()
         else set()
     )
 
+    if not raw_images:
+        raise RuntimeError("No real H&M swatch images downloaded")
     records: list[dict[str, Any]] = []
     to_upload: list[tuple[str, Path]] = []
+    fallback_bytes = raw_images[min(raw_images)]
 
-    for seq, (cat_slug, row_idx) in enumerate(selected_indices, start=1):
-        row = df.row(row_idx, named=True)
-        img_field = row["image"]
-        raw_bytes = img_field["bytes"] if isinstance(img_field, dict) else bytes(img_field)
-        desc_vi = str(
-            row.get("description_vi") or row.get("description_en") or f"Sản phẩm KOMA {seq}"
-        ).strip()
-        desc_en = str(row.get("description_en") or desc_vi).strip()
-        is_demo_15k = seq == 1
-        spu_code = "KOMA-DEMO-15K" if is_demo_15k else f"KOMA-{seq:04d}"
-        slug = "koma-demo-15k" if is_demo_15k else f"{cat_slug}-{_slugify(desc_en)}-{seq:03d}"
-        name = "Áo Thun Basic KOMA Demo 15K" if is_demo_15k else desc_vi[:120]
-        image_key, tier_files = _render_3_tiers(raw_bytes, slug)
-        for s_key, l_path in tier_files:
-            if s_key not in uploaded:
-                to_upload.append((s_key, l_path))
-        records.append(
-            {
-                "seq": seq,
-                "category_slug": cat_slug,
-                "spu_code": spu_code,
-                "slug": slug,
-                "name": name,
-                "description": desc_vi,
-                "image_key": image_key,
-                "is_demo_15k": is_demo_15k,
-            }
-        )
+    for prod in catalog:
+        prod_dict = asdict(prod)
+        available_swatches = [sw for sw in prod.swatches if sw.article_id in raw_images]
+        if not available_swatches:
+            available_swatches = prod.swatches[:1]
+        swatch_records: list[dict[str, Any]] = []
+        for idx, sw in enumerate(available_swatches, start=1):
+            img_bytes = raw_images.get(sw.article_id, fallback_bytes)
+            image_key, tier_files = _render_3_tiers_padded(img_bytes, prod.slug, idx)
+            for s_key, l_path in tier_files:
+                if s_key not in uploaded:
+                    to_upload.append((s_key, l_path))
+            swatch_records.append(
+                {
+                    "article_id": sw.article_id,
+                    "color_en": sw.color_en,
+                    "color_vi": sw.color_vi,
+                    "tx_share": sw.tx_share,
+                    "is_primary": len(swatch_records) == 0,
+                    "image_key": image_key,
+                    "image_role": "studio_primary" if len(swatch_records) == 0 else "color_swatch",
+                    "sort_order": len(swatch_records),
+                }
+            )
+        prod_dict["swatches"] = swatch_records
+        prod_dict["image_key"] = swatch_records[0]["image_key"]
+        records.append(prod_dict)
 
-    LOGGER.info("Rendered %d products (%d webp files pending upload)", len(records), len(to_upload))
+    LOGGER.info(
+        "Rendered %d products (%d swatches, %d webp files pending upload)",
+        len(records),
+        sum(len(r["swatches"]) for r in records),
+        len(to_upload),
+    )
+
     if to_upload:
-        with ThreadPoolExecutor(max_workers=5) as pool:
+        with ThreadPoolExecutor(max_workers=8) as pool:
             futs = [pool.submit(_upload_one, env, sk, lp) for sk, lp in to_upload]
+            done = 0
             for fut in as_completed(futs):
                 uploaded.add(fut.result())
+                done += 1
+                if done % 200 == 0 or done == len(to_upload):
+                    LOGGER.info("Uploaded %d/%d webp files", done, len(to_upload))
         uploaded_cache.write_text(json.dumps(sorted(uploaded)), encoding="utf-8")
-        LOGGER.info("Uploaded %d webp files to %s", len(to_upload), env.storage_bucket)
 
     catalog_cache.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
-    return records
+    return records, sampled_tx_path

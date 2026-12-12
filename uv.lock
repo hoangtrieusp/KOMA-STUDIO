@@ -334,12 +334,15 @@ source = { virtual = "." }
 
 [package.dev-dependencies]
 data = [
+    { name = "httpx" },
     { name = "numpy" },
     { name = "pillow" },
     { name = "polars" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyarrow" },
     { name = "python-dotenv" },
+    { name = "scikit-learn" },
+    { name = "scipy" },
 ]
 dev = [
     { name = "httpx" },
@@ -367,12 +370,15 @@ ml-cu128 = [
 
 [package.metadata.requires-dev]
 data = [
+    { name = "httpx", specifier = ">=0.28,<1.0" },
     { name = "numpy", specifier = ">=2.1,<3.0" },
     { name = "pillow", specifier = ">=11.0,<12.0" },
     { name = "polars", specifier = ">=1.15,<2.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4.0" },
     { name = "pyarrow", specifier = ">=18.0,<20.0" },
     { name = "python-dotenv", specifier = ">=1.0,<2.0" },
+    { name = "scikit-learn", specifier = ">=1.5,<2.0" },
+    { name = "scipy", specifier = ">=1.14,<2.0" },
 ]
 dev = [
     { name = "httpx", specifier = ">=0.28,<1.0" },
