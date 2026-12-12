@@ -1,5 +1,8 @@
 import logging
 import re
+from contextvars import ContextVar
+
+request_id_ctx: ContextVar[str] = ContextVar("request_id", default="-")
 
 _PII_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:\+84|0)[35789]\d{8}"), "[REDACTED_PHONE]"),
@@ -8,7 +11,15 @@ _PII_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED_TOKEN]"),
     (re.compile(r"postgresql(?:\+\w+)?://[^@\s]+@"), "postgresql://[REDACTED]@"),
 )
-_SECRET_KEYS = {"x-admin-secret", "x-payos-signature", "authorization", "cookie"}
+_SECRET_KEYS = {
+    "x-admin-secret",
+    "x-payos-signature",
+    "authorization",
+    "cookie",
+    "password",
+    "refresh_token",
+    "access_token",
+}
 
 
 def redact_text(value: str) -> str:
@@ -20,6 +31,7 @@ def redact_text(value: str) -> str:
 
 class PIIRedactionFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
+        record.request_id = request_id_ctx.get()
         record.msg = redact_text(record.getMessage())
         record.args = ()
         if record.exc_text:
@@ -32,15 +44,20 @@ class PIIRedactionFilter(logging.Filter):
         return True
 
 
+def _ensure_filter(target: logging.Handler | logging.Logger) -> None:
+    if not any(isinstance(f, PIIRedactionFilter) for f in target.filters):
+        target.addFilter(PIIRedactionFilter())
+
+
 def configure_logging() -> None:
     root = logging.getLogger()
     if not root.handlers:
         logging.basicConfig(
-            level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s"
+            level=logging.INFO,
+            format="%(asctime)s %(levelname)s [%(request_id)s] %(name)s %(message)s",
         )
-    pii_filter = PIIRedactionFilter()
     for handler in root.handlers:
-        handler.addFilter(pii_filter)
+        _ensure_filter(handler)
     for logger_name in ("uvicorn.error", "asyncpg"):
-        logging.getLogger(logger_name).addFilter(pii_filter)
+        _ensure_filter(logging.getLogger(logger_name))
     logging.getLogger("uvicorn.access").disabled = True

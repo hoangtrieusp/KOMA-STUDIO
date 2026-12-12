@@ -1,14 +1,17 @@
+import logging
 import os
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from koma_contracts import (
+    AiResponseMeta,
     ErrorCode,
     ErrorDetail,
     ErrorEnvelope,
@@ -18,17 +21,32 @@ from koma_contracts import (
     OrderPaymentStatus,
     OrderStatus,
     PaymentAttemptStatus,
+    PhysicalWarehouseCode,
     SignedVndAmount,
+    SortOrder,
     UserRole,
     WarehouseCode,
 )
 from pydantic import BaseModel, TypeAdapter
 
 from app.core.config import get_settings
-from app.core.logging import configure_logging
+from app.core.logging import configure_logging, request_id_ctx
 from app.core.models_registry import ModelRegistry
 from app.db.pool import init_pool
 from app.modules.router_registry import api_v1_router
+
+logger = logging.getLogger(__name__)
+
+_STATUS_TO_ERROR_CODE: dict[int, ErrorCode] = {
+    400: ErrorCode.BAD_REQUEST,
+    401: ErrorCode.UNAUTHORIZED,
+    403: ErrorCode.FORBIDDEN,
+    404: ErrorCode.NOT_FOUND,
+    409: ErrorCode.CONFLICT,
+    422: ErrorCode.VALIDATION_ERROR,
+    429: ErrorCode.RATE_LIMITED,
+    503: ErrorCode.MODEL_NOT_LOADED,
+}
 
 
 class HealthResponse(BaseModel):
@@ -59,6 +77,20 @@ def read_memory_mb() -> dict[str, float | None]:
     return {"rss_mb": rss_mb, "cgroup_mb": cgroup_mb}
 
 
+def _resolve_manifest_path() -> Path | None:
+    for candidate in (
+        Path("packages/contracts/artifacts_manifest.json"),
+        Path("../../packages/contracts/artifacts_manifest.json"),
+    ):
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _get_request_id(request: Request) -> str:
+    return str(getattr(request.state, "request_id", None) or uuid4())
+
+
 def create_app(enable_lifespan: bool = True) -> FastAPI:
     configure_logging()
     settings = get_settings()
@@ -68,7 +100,10 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         pool, db_err = await init_pool(settings.database_url.get_secret_value())
         app.state.pool = pool
         app.state.db_error = db_err
-        registry = ModelRegistry(settings.model_artifacts_dir)
+        registry = ModelRegistry(
+            settings.model_artifacts_dir,
+            manifest_path=_resolve_manifest_path(),
+        )
         await registry.try_load_all()
         app.state.models = registry
         yield
@@ -88,29 +123,75 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def _request_context_and_security_headers(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        req_id = request.headers.get("x-request-id", "").strip() or str(uuid4())
+        request.state.request_id = req_id
+        token = request_id_ctx.set(req_id)
+        try:
+            response = await call_next(request)
+        finally:
+            request_id_ctx.reset(token)
+        response.headers["X-Request-ID"] = req_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        return response
+
     app.include_router(api_v1_router)
 
     @app.exception_handler(HTTPException)
-    async def _http_exc(_: Request, exc: HTTPException) -> JSONResponse:
+    async def _http_exc(request: Request, exc: HTTPException) -> JSONResponse:
+        req_id = _get_request_id(request)
+        retry_after: int | None = None
+        if isinstance(exc.detail, dict):
+            raw_code = exc.detail.get("code")
+            try:
+                err_code = ErrorCode(str(raw_code))
+            except ValueError:
+                err_code = _STATUS_TO_ERROR_CODE.get(exc.status_code, ErrorCode.INTERNAL_ERROR)
+            message = str(exc.detail.get("message", "Request failed"))
+            raw_retry = exc.detail.get("retry_after_sec")
+            if isinstance(raw_retry, int):
+                retry_after = raw_retry
+        else:
+            err_code = _STATUS_TO_ERROR_CODE.get(exc.status_code, ErrorCode.INTERNAL_ERROR)
+            message = str(exc.detail)
         env = ErrorEnvelope(
-            code=ErrorCode.MODEL_NOT_LOADED if exc.status_code == 503 else ErrorCode.INTERNAL_ERROR,
-            message=str(exc.detail),
-            request_id=str(uuid4()),
+            code=err_code,
+            message=message,
+            request_id=req_id,
+            retry_after_sec=retry_after,
         )
         return JSONResponse(status_code=exc.status_code, content=env.model_dump())
 
     @app.exception_handler(RequestValidationError)
-    async def _val_exc(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def _val_exc(request: Request, exc: RequestValidationError) -> JSONResponse:
         details = [
             ErrorDetail(field=".".join(map(str, e["loc"])), reason=e["msg"]) for e in exc.errors()
         ]
         env = ErrorEnvelope(
             code=ErrorCode.VALIDATION_ERROR,
             message="Invalid request payload",
-            request_id=str(uuid4()),
+            request_id=_get_request_id(request),
             details=details,
         )
         return JSONResponse(status_code=422, content=env.model_dump())
+
+    @app.exception_handler(Exception)
+    async def _unhandled_exc(request: Request, exc: Exception) -> JSONResponse:
+        req_id = _get_request_id(request)
+        logger.exception("Unhandled server exception (request_id=%s): %s", req_id, exc)
+        env = ErrorEnvelope(
+            code=ErrorCode.INTERNAL_ERROR,
+            message="Internal server error",
+            request_id=req_id,
+        )
+        return JSONResponse(status_code=500, content=env.model_dump())
 
     @app.get("/healthz", response_model=HealthResponse, tags=["ops"])
     async def healthz() -> HealthResponse:
@@ -153,9 +234,12 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         comps = schema.setdefault("components", {}).setdefault("schemas", {})
         for extra_type in (
             ErrorEnvelope,
+            AiResponseMeta,
             KomaSseEvent,
             SignedVndAmount,
+            PhysicalWarehouseCode,
             WarehouseCode,
+            SortOrder,
             UserRole,
             OrderChannel,
             FulfillmentMethod,

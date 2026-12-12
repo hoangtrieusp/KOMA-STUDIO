@@ -343,6 +343,7 @@ def bulk_load_supabase(env: PipelineEnv) -> dict[str, int]:
 
     with psycopg.connect(env.dsn_session, autocommit=False) as conn:
         with conn.cursor() as cur:
+            cur.execute("SET LOCAL app.allow_audit_truncate = 'on'")
             cur.execute(truncate_stmt)
             for schema, table, cols in LOAD_ORDER:
                 path = _parquet_path_for(schema, table)

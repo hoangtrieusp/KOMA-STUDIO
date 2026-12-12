@@ -2,12 +2,19 @@ import type { NextConfig } from "next";
 
 const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://*.supabase.co";
 const apiOrigin = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+const internalApiBase = (
+  process.env.INTERNAL_API_BASE_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  "http://127.0.0.1:8000"
+).replace(/\/+$/, "");
 
 const csp = [
   "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.payos.vn",
   "style-src 'self' 'unsafe-inline'",
-  `connect-src 'self' ${supabaseOrigin} ${apiOrigin} https://payos.vn https://api-merchant.payos.vn`,
+  `connect-src 'self' blob: data: ${supabaseOrigin} ${apiOrigin} https://payos.vn https://api-merchant.payos.vn`,
   `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io`,
   "frame-src 'self' https://pay.payos.vn https://next.payos.vn",
   "form-action 'self' https://sandbox.vnpayment.vn https://pay.vnpay.vn",
@@ -18,12 +25,19 @@ const csp = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
-  transpilePackages: ["echarts", "zrender"],
   images: {
     loader: "custom",
     loaderFile: "./src/lib/image-loader.ts",
     imageSizes: [384],
     deviceSizes: [768, 1200],
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/api/backend/:path*",
+        destination: `${internalApiBase}/:path*`,
+      },
+    ];
   },
   async headers() {
     return [

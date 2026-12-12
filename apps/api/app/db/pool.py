@@ -15,7 +15,12 @@ async def init_pool(dsn: str) -> tuple[asyncpg.Pool | None, str | None]:
                 max_size=8,
                 statement_cache_size=0,
                 command_timeout=15,
+                max_queries=50000,
                 max_inactive_connection_lifetime=300,
+                server_settings={
+                    "application_name": "koma-api",
+                    "timezone": "UTC",
+                },
             ),
             timeout=5.0,
         )

@@ -212,11 +212,31 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AiResponseMeta */
+        AiResponseMeta: {
+            /**
+             * Degraded Fallback
+             * @default false
+             */
+            degraded_fallback: boolean;
+            /**
+             * Latency Ms
+             * @default null
+             */
+            latency_ms: number | null;
+            /** Model Version */
+            model_version: string;
+            /**
+             * Scored At
+             * @default null
+             */
+            scored_at: string | null;
+        };
         /**
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN_BRANCH_SCOPE" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_CONFLICT" | "IDEMPOTENCY_IN_PROGRESS" | "PAYMENT_ALREADY_SUCCEEDED" | "RATE_LIMITED" | "MODEL_NOT_LOADED" | "UPSTREAM_UNAVAILABLE" | "INTERNAL_ERROR";
+        ErrorCode: "BAD_REQUEST" | "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "FORBIDDEN_BRANCH_SCOPE" | "NOT_FOUND" | "CONFLICT" | "INSUFFICIENT_STOCK" | "RESERVATION_EXPIRED" | "VIRTUAL_WAREHOUSE_FORBIDDEN" | "VOUCHER_INVALID" | "IDEMPOTENCY_CONFLICT" | "IDEMPOTENCY_IN_PROGRESS" | "PAYMENT_ALREADY_SUCCEEDED" | "RATE_LIMITED" | "MODEL_NOT_LOADED" | "SERVICE_UNAVAILABLE" | "UPSTREAM_UNAVAILABLE" | "INTERNAL_ERROR";
         /** ErrorDetail */
         ErrorDetail: {
             /** Field */
@@ -302,7 +322,7 @@ export interface components {
          * OrderPaymentStatus
          * @enum {string}
          */
-        OrderPaymentStatus: "UNPAID" | "UNPAID_COD" | "PARTIALLY_PAID" | "PAID" | "PARTIALLY_REFUNDED" | "REFUNDED";
+        OrderPaymentStatus: "UNPAID" | "UNPAID_COD" | "PARTIALLY_PAID" | "PAID" | "PARTIALLY_REFUNDED" | "REFUNDED" | "FAILED";
         /**
          * OrderStatus
          * @enum {string}
@@ -324,6 +344,11 @@ export interface components {
          * @enum {string}
          */
         PaymentAttemptStatus: "INITIATED" | "PENDING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REFUNDED";
+        /**
+         * PhysicalWarehouseCode
+         * @enum {string}
+         */
+        PhysicalWarehouseCode: "HUB-HCM" | "HCM-Q1" | "HCM-TD" | "HN-CG";
         /** ReadyResponse */
         ReadyResponse: {
             /** Db Connected */
@@ -341,6 +366,11 @@ export interface components {
             /** Status */
             status: string;
         };
+        /**
+         * SortOrder
+         * @enum {string}
+         */
+        SortOrder: "asc" | "desc";
         /** StockUpdatedPayload */
         StockUpdatedPayload: {
             /** Available */
@@ -391,7 +421,7 @@ export interface components {
          * WarehouseCode
          * @enum {string}
          */
-        WarehouseCode: "HUB-HCM" | "HCM-Q1" | "HCM-TD" | "HN-CG";
+        WarehouseCode: "HUB-HCM" | "HCM-Q1" | "HCM-TD" | "HN-CG" | "IN-TRANSIT" | "HCM-Q1-QUARANTINE" | "HCM-TD-QUARANTINE" | "HN-CG-QUARANTINE" | "HUB-HCM-QUARANTINE";
     };
     responses: never;
     parameters: never;
@@ -751,16 +781,18 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN_BRANCH_SCOPE", "INSUFFICIENT_STOCK", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "PAYMENT_ALREADY_SUCCEEDED", "RATE_LIMITED", "MODEL_NOT_LOADED", "UPSTREAM_UNAVAILABLE", "INTERNAL_ERROR"];
+export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["BAD_REQUEST", "VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "FORBIDDEN_BRANCH_SCOPE", "NOT_FOUND", "CONFLICT", "INSUFFICIENT_STOCK", "RESERVATION_EXPIRED", "VIRTUAL_WAREHOUSE_FORBIDDEN", "VOUCHER_INVALID", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "PAYMENT_ALREADY_SUCCEEDED", "RATE_LIMITED", "MODEL_NOT_LOADED", "SERVICE_UNAVAILABLE", "UPSTREAM_UNAVAILABLE", "INTERNAL_ERROR"];
 export const fulfillmentMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FulfillmentMethod"]> = ["DELIVERY", "BOPIS", "POS_TAKEAWAY"];
 export const komaSseEventChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KomaSseEvent"]["channel"]> = ["koma_stock", "koma_orders", "koma_alerts"];
 export const orderChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderChannel"]> = ["WEB", "POS", "SHOPEE", "TIKTOK"];
-export const orderPaymentStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderPaymentStatus"]> = ["UNPAID", "UNPAID_COD", "PARTIALLY_PAID", "PAID", "PARTIALLY_REFUNDED", "REFUNDED"];
+export const orderPaymentStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderPaymentStatus"]> = ["UNPAID", "UNPAID_COD", "PARTIALLY_PAID", "PAID", "PARTIALLY_REFUNDED", "REFUNDED", "FAILED"];
 export const orderStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderStatus"]> = ["DRAFT", "PENDING_PAYMENT", "CONFIRMED", "PACKING", "READY_FOR_PICKUP", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED", "RETURN_REQUESTED", "RETURNED"];
 export const orderStatusChangedPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderStatusChangedPayload"]["event_type"]> = ["order_status_changed"];
 export const paymentAttemptStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PaymentAttemptStatus"]> = ["INITIATED", "PENDING", "SUCCEEDED", "FAILED", "EXPIRED", "CANCELLED", "REFUNDED"];
+export const physicalWarehouseCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PhysicalWarehouseCode"]> = ["HUB-HCM", "HCM-Q1", "HCM-TD", "HN-CG"];
+export const sortOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SortOrder"]> = ["asc", "desc"];
 export const stockUpdatedPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StockUpdatedPayload"]["event_type"]> = ["stock_updated"];
 export const systemAlertPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SystemAlertPayload"]["event_type"]> = ["system_alert"];
 export const systemAlertPayloadSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SystemAlertPayload"]["severity"]> = ["info", "warning", "critical"];
 export const userRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UserRole"]> = ["CUSTOMER", "POS_STAFF", "STORE_MANAGER", "SUPER_ADMIN"];
-export const warehouseCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WarehouseCode"]> = ["HUB-HCM", "HCM-Q1", "HCM-TD", "HN-CG"];
+export const warehouseCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WarehouseCode"]> = ["HUB-HCM", "HCM-Q1", "HCM-TD", "HN-CG", "IN-TRANSIT", "HCM-Q1-QUARANTINE", "HCM-TD-QUARANTINE", "HN-CG-QUARANTINE", "HUB-HCM-QUARANTINE"];

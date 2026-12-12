@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=20.18.0 <23.0.0"
+    "node": ">=20.18.0 <25.0.0"
+  },
+  "overrides": {
+    "magic-string": "0.30.17"
   },
   "workspaces": [
     "apps/web",
@@ -11,9 +14,11 @@
   ],
   "scripts": {
     "setup:local": "node scripts/dev-ops.mjs setup-local",
+    "preflight": "uv run python scripts/preflight_check.py",
     "sync:wasm": "node scripts/dev-ops.mjs sync-wasm",
     "repo:guard": "node scripts/dev-ops.mjs repo-guard",
     "db:migrate:pre": "node scripts/dev-ops.mjs db-migrate-pre-data",
+    "db:migrate:all": "uv run python scripts/db_ops.py migrate-all",
     "db:verify:pre": "node scripts/dev-ops.mjs db-verify-pre-data",
     "contracts:gen": "uv run python scripts/contracts.py generate",
     "contracts:check": "uv run python scripts/contracts.py check",

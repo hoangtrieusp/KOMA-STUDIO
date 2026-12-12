@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=20.18.0 <23.0.0"
+    "node": ">=20.18.0 <25.0.0"
   },
   "scripts": {
     "postinstall": "node ../../scripts/dev-ops.mjs sync-wasm",
@@ -16,18 +16,25 @@
   },
   "dependencies": {
     "@koma/contracts": "0.1.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.511.0",
     "next": "^16.2.5",
     "openapi-fetch": "^0.13.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "server-only": "^0.0.1",
+    "tailwind-merge": "^3.3.0",
+    "zod": "^3.24.4",
     "zxing-wasm": "^2.1.0"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "4.1.18",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.16.0",
     "eslint-config-next": "^16.2.5",
+    "tailwindcss": "4.1.18",
     "typescript": "^5.7.2"
   }
 }

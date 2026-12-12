@@ -20,6 +20,7 @@ export function KomaImage({
   alt,
   containerClassName = "",
   className = "",
+  sizes = "(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 25vw",
   ...rest
 }: KomaImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -34,6 +35,7 @@ export function KomaImage({
         src={resolvedSrc}
         alt={alt}
         fill
+        sizes={sizes}
         crossOrigin="anonymous"
         className={`object-cover ${className}`.trim()}
         onError={() => {

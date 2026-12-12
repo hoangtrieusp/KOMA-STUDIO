@@ -1,14 +1,22 @@
 # KOMA STUDIO — Root AI Agent Guide (<= 150 lines)
 
-- **Project:** Omnichannel Fashion AI (`Storefront` + `Web POS` + `Shopee/TikTok`), 1 Hub (`HUB-HCM`) + 3 branches (`HCM-Q1`, `HCM-TD`, `HN-CG`), `114 SP / 418 SKU`, 180 days history.
-- **Free-Tier Hard Ceiling (`$0/month`):** Vercel Hobby (`apps/web`) + Render Free `512 MB` (`apps/api`, `--workers 1`) + Supabase Free (`500 MB` PG 18 / `1 GB` Storage).
+- **Project:** Omnichannel Fashion AI (`Storefront` + `Web POS` + `Shopee/TikTok`), 1 Hub (`HUB-HCM`) + 3 branches (`HCM-Q1`, `HCM-TD`, `HN-CG`) + virtual warehouses (`IN-TRANSIT`, `*-QUARANTINE`), **300 SP / 1,684 SKU**, **540 days** history (`2025-06-20` -> `2026-12-11`), Option C2 Smart Hybrid.
+- **Free-Tier Hard Ceiling (`$0/month`):** Vercel Hobby (`apps/web`) + Render Free `512 MB` (`apps/api`, `--workers 1`, `max_rss_mb=380`) + Supabase Free (`500 MB` PostgreSQL 17.12 with `uuidv7()` polyfill / `1 GB` Storage / `5 GB` Cached Egress).
 - **Locked Stack & Invariants:**
   - Currency: `BIGINT` VND (`int` Python, `number` TS). No floats.
-  - Vectors: `768d` (`Marqo/marqo-fashionSigLIP` Vision-only ONNX INT8), Partial HNSW `WHERE available > 0`.
-  - Forbidden: `lleaves`, `Local-DIFFI`, `torch`/`transformers`/`pandas` in API runtime, Redis/Celery, Resend Free, SMTP `25/465/587`, `2.000 VND` payOS demo (use `KOMA-DEMO-15K` `15.000 VND`), raw IP hash.
+  - Vectors: `768d` `halfvec` (`Marqo/marqo-fashionSigLIP` on `product_images.embedding_half`); SigLIP inference offloaded to HF Spaces Free (16 GB RAM) or precomputed.
+  - Forbidden in API runtime: `lleaves`, `Local-DIFFI`, `torch`, `transformers`, `pandas`, `scikit-learn` (use `onnxruntime` for Model 4), Redis/Celery, Resend Free, SMTP `25/465/587`, `2.000 VND` payOS demo (use `KOMA-DEMO-15K` `15.000 VND`), raw IP hash.
+  - Forbidden in Model 4 features: `is_cod`, `orders.status`, `orders.payment_status`, `transfer_discrepancies`, `ml_eval.*` (must use temporal split + per-class PR-AUC).
   - Encoding: UTF-8 No BOM, LF (`eol=lf`).
 
+## Ownership Boundaries (SV1 / SV2 / SV3)
+- **SV1 (AI / Data / Infra):** `scripts/**`, `supabase/migrations/**`, `apps/api/app/core/**`, `apps/api/app/modules/{ai_inference,analytics_bi}/**`, `.github/**`, `render.yaml`, `docs/DECISIONS.md`.
+- **SV2 (Backend / POS / Checkout):** `apps/api/app/modules/{auth,catalog,inventory,orders,payments,pos,reviews_cms,admin_ops}/**`, `apps/api/tests/**`.
+- **SV3 (Frontend / Admin / UI):** `apps/web/src/**`, `apps/web/public/**`.
+- **Shared (SV1 review):** `packages/contracts/**`, `apps/api/app/modules/router_registry.py`, lockfiles.
+
 ## Scoped Rules Navigation
+- Team Handoff & Daily Workflow: `docs/TEAM_HANDOFF.md`
 - Data Pipeline & Invariants: `scripts/AGENTS.md`
 - FastAPI Backend (512 MB RAM): `apps/api/AGENTS.md`
 - Next.js 16 Storefront / POS / Admin: `apps/web/AGENTS.md`

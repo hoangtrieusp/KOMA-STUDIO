@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-koma-ink: #111111;
+  --color-koma-paper: #fafaf9;
+  --color-koma-accent: #9a3412;
+  --color-koma-muted: #78716c;
+}
+
+html,
+body {
+  background-color: var(--color-koma-paper);
+  color: var(--color-koma-ink);
+  -webkit-font-smoothing: antialiased;
+}
