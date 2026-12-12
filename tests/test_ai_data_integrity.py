@@ -1,12 +1,11 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-
-from scripts.data_pipeline.adapters.fashion_reviews import sanitize_review_text  # noqa: E402
-from scripts.data_pipeline.adapters.hm_adapter import _localize_strict  # noqa: E402
 
 
 def test_gate6_has_no_post_outcome_leakage() -> None:
@@ -19,7 +18,26 @@ def test_gate6_has_no_post_outcome_leakage() -> None:
     assert "average_precision_score" in src
 
 
+def test_pipeline_sources_contain_anti_leakage_guards() -> None:
+    sim_src = (REPO_ROOT / "scripts" / "data_pipeline" / "omnichannel_sim.py").read_text(
+        encoding="utf-8"
+    )
+    assert "def _pace_allows(" in sim_src
+    assert "rogue_cashiers" in sim_src
+    assert "burst_oid" in sim_src
+    assert "used_review_norms" in sim_src
+
+    rev_src = (
+        REPO_ROOT / "scripts" / "data_pipeline" / "adapters" / "fashion_reviews.py"
+    ).read_text(encoding="utf-8")
+    assert "STAR_LEAK_RE" in rev_src
+    assert "def sanitize_review_text(" in rev_src
+
+
 def test_review_sanitizer_strips_star_rating_leakage() -> None:
+    pytest.importorskip("polars")
+    from scripts.data_pipeline.adapters.fashion_reviews import sanitize_review_text
+
     cleaned = sanitize_review_text("Vải mềm đẹp, form chuẩn, ủng hộ shop 5 sao nhé!")
     assert "5 sao" not in cleaned.lower()
     cleaned2 = sanitize_review_text("Hàng ổn áp lắm, đánh giá 4* và 5/5 luôn")
@@ -28,6 +46,9 @@ def test_review_sanitizer_strips_star_rating_leakage() -> None:
 
 
 def test_accessory_localization_avoids_tropical_apparel_boilerplate() -> None:
+    pytest.importorskip("polars")
+    from scripts.data_pipeline.adapters.hm_adapter import _localize_strict
+
     name_vi, desc_vi, _, _ = _localize_strict(
         prod_name="Minimalist Claw",
         ptype="Hair clip",
