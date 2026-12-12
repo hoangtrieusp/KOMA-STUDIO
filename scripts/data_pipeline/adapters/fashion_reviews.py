@@ -26,6 +26,10 @@ STRONG_NEG_RE = re.compile(
     re.IGNORECASE,
 )
 NEGATED_DISAPPOINT_RE = re.compile(r"không\s+thất\s+vọng", re.IGNORECASE)
+STAR_LEAK_RE = re.compile(
+    r"(?:\b[1-5]\s*sao\b|\b[1-5]\s*[*★]+|\b[1-5]\s*/\s*5\b|\b(?:năm|bốn|ba|hai|một)\s+sao\b)",
+    re.IGNORECASE,
+)
 
 CAT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("vay_dam", re.compile(r"\b(?:váy|đầm|chân\s+váy|dress|skirt)\b", re.IGNORECASE)),
@@ -113,7 +117,13 @@ def product_category_to_review_group(category_slug: str) -> str:
     return "generic"
 
 
-def load_clean_vn_reviews(max_pool: int = 24_000) -> dict[str, dict[int, list[str]]]:
+def sanitize_review_text(raw_text: str) -> str:
+    cleaned = STAR_LEAK_RE.sub("", raw_text)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,.-")
+    return cleaned
+
+
+def load_clean_vn_reviews(max_pool: int = 40_000) -> dict[str, dict[int, list[str]]]:
     path = download_fashion_reviews_csv()
     df = pl.read_csv(path, ignore_errors=True)
     groups = ("ao", "quan", "vay_dam", "phu_kien", "generic")
@@ -126,7 +136,7 @@ def load_clean_vn_reviews(max_pool: int = 24_000) -> dict[str, dict[int, list[st
     text_col = "Nội dung review"
     for row in df.iter_rows(named=True):
         raw_text = str(row.get(text_col) or "").strip()
-        text = re.sub(r"\s+", " ", raw_text)
+        text = sanitize_review_text(raw_text)
         if len(text) < 18 or len(text) > 360:
             continue
         if PII_RE.search(text) or SPAM_RE.search(text):

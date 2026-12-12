@@ -32,7 +32,7 @@ jobs:
       - run: uv sync --frozen --all-packages --group dev
       - run: uv run ruff check apps/api packages/contracts scripts tests
       - run: uv run ty check apps/api packages/contracts/python
-      - run: uv run pytest apps/api/tests tests/test_statistical_fidelity.py
+      - run: uv run pytest apps/api/tests tests/test_statistical_fidelity.py tests/test_ai_data_integrity.py
 
   api-docker-smoke:
     runs-on: ubuntu-latest
