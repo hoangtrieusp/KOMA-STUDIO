@@ -12,7 +12,7 @@ export default function komaImageLoader({
   const baseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
   const bucket = process.env.NEXT_PUBLIC_STORAGE_BUCKET || "koma-products";
   const tier = width <= 384 ? "sm" : width <= 768 ? "md" : "lg";
-  const cleanKey = src.replace(/^\/+/, "");
+  const cleanKey = src.replace(/^\/+/, "").replace(/-(sm|md|lg)\.webp$/i, "");
   if (!baseUrl) {
     return `/images/placeholder-product.webp`;
   }

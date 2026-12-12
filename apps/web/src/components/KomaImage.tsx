@@ -22,7 +22,8 @@ export function KomaImage({
   className = "",
   ...rest
 }: KomaImageProps) {
-  const [imgSrc, setImgSrc] = useState<string>(src || FALLBACK_SRC);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const resolvedSrc = !src || failedSrc === src ? FALLBACK_SRC : src;
 
   return (
     <div
@@ -30,14 +31,14 @@ export function KomaImage({
     >
       <Image
         {...rest}
-        src={imgSrc}
+        src={resolvedSrc}
         alt={alt}
         fill
         crossOrigin="anonymous"
         className={`object-cover ${className}`.trim()}
         onError={() => {
-          if (imgSrc !== FALLBACK_SRC) {
-            setImgSrc(FALLBACK_SRC);
+          if (src && failedSrc !== src) {
+            setFailedSrc(src);
           }
         }}
       />

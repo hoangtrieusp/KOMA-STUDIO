@@ -18,17 +18,26 @@ IMAGES_RAW_DIR = ARTIFACTS_DIR / "images_raw"
 IMAGES_WEBP_DIR = ARTIFACTS_DIR / "images_webp"
 REPORTS_DIR = ARTIFACTS_DIR / "reports"
 GOLDEN_FIXTURE_PATH = ROOT / "tests" / "fixtures" / "data" / "golden_sample.json"
+HM_BASELINE_FIXTURE_PATH = ROOT / "tests" / "fixtures" / "data" / "hm_real_baseline.json"
 
 DATA_SEED = 42
 WINDOW_END_DATE = date(2026, 12, 11)
-WINDOW_DAYS = 180
+WINDOW_DAYS = 540
 WINDOW_START_DATE = WINDOW_END_DATE - timedelta(days=WINDOW_DAYS - 1)
-TARGET_PRODUCTS = 114
-TARGET_VARIANTS = 418
+TARGET_PRODUCTS = 300
+MIN_VARIANTS = 900
+MAX_VARIANTS = 2000
+TARGET_REAL_ORDERS = 50_000
 STORAGE_BUCKET = "koma-products"
-VIFASHION_PARQUET_URL = (
-    "https://huggingface.co/api/datasets/"
-    "vinhit220304/ViFashion-Retrieval-Benchmarks/parquet/kagl/test"
+LICENSE_TIER_DEFAULT = "NC_DEMO"
+SOURCE_ADAPTER_DEFAULT = "hm_hybrid_c2"
+
+HM_HF_BASE = "https://huggingface.co/datasets/einrafh/hnm-fashion-recommendations-data/resolve/main"
+HM_ARTICLES_URL = f"{HM_HF_BASE}/data/processed/articles.parquet"
+HM_TRANSACTIONS_URL = f"{HM_HF_BASE}/data/processed/transactions_train.parquet"
+HM_IMAGE_URL_TEMPLATE = f"{HM_HF_BASE}/data/raw/images/{{prefix}}/{{aid}}.jpg"
+FASHION_REVIEWS_VN_URL = (
+    "https://huggingface.co/datasets/vinhit220304/FashionReviews/resolve/main/FashionReviews.csv"
 )
 
 
@@ -54,7 +63,7 @@ def load_env() -> PipelineEnv:
     vals = dotenv_values(ROOT / "scripts" / ".env")
 
     def _get(k: str, default: str = "") -> str:
-        return (vals.get(k) or os.environ.get(k) or default).strip()
+        return (os.environ.get(k) or vals.get(k) or default).strip()
 
     dsn = _get("DATABASE_URL_SESSION")
     url = _get("SUPABASE_URL").rstrip("/")
@@ -82,6 +91,8 @@ def uuidv7_deterministic(dt: datetime, rng: random.Random) -> str:
 
 
 def make_ean13_vn(seq: int) -> str:
+    if not (0 <= seq <= 99_999):
+        raise ValueError(f"EAN-13 sequence out of range: {seq}")
     body = f"8938500{seq:05d}"
     total = sum(int(ch) * (1 if i % 2 == 0 else 3) for i, ch in enumerate(body))
     check = (10 - (total % 10)) % 10

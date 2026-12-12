@@ -13,9 +13,24 @@ _EXPECTED_FILES = {
 }
 
 
+def read_rss_mb() -> float | None:
+    """Read current process RSS in MiB on Linux containers (Render Free 512 MB guard)."""
+    statm = Path("/proc/self/statm")
+    if not statm.exists():
+        return None
+    try:
+        parts = statm.read_text(encoding="utf-8").split()
+        if len(parts) >= 2:
+            return round((int(parts[1]) * 4096) / (1024 * 1024), 2)
+    except OSError:
+        return None
+    return None
+
+
 class ModelRegistry:
-    def __init__(self, artifacts_dir: Path) -> None:
+    def __init__(self, artifacts_dir: Path, max_rss_mb: float = 380.0) -> None:
         self.artifacts_dir = artifacts_dir
+        self.max_rss_mb = max_rss_mb
         self._lock = asyncio.Lock()
         self.status: dict[str, str] = {k: "missing" for k in _EXPECTED_FILES}
 
@@ -27,6 +42,17 @@ class ModelRegistry:
         async with self._lock:
             gc.collect()
             for key, rel_path in _EXPECTED_FILES.items():
+                rss = read_rss_mb()
+                if rss is not None and rss >= self.max_rss_mb:
+                    logger.error(
+                        "Skipping %s load: RSS %.1f MB >= budget %.1f MB (Render 512 MB guard)",
+                        key,
+                        rss,
+                        self.max_rss_mb,
+                    )
+                    self.status[key] = "skipped_memory_budget"
+                    continue
+
                 target = self.artifacts_dir / rel_path
                 if not target.exists():
                     logger.warning("Pre-AI mode: missing artifact %s", target)

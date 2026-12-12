@@ -46,21 +46,28 @@ def test_sse_and_manifest_schemas() -> None:
     assert manifest.stage == "PRE_DATA_EMPTY"
 
 
-def test_graceful_boot_healthz_and_readyz_no_db() -> None:
-    app = create_app(enable_lifespan=True)
-    with TestClient(app) as client:
-        h = client.get("/healthz")
-        assert h.status_code == 200
-        assert h.json()["status"] == "ok"
+def test_graceful_boot_healthz_and_readyz_no_db(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.config import get_settings
 
-        r = client.get("/readyz")
-        assert r.status_code == 503
-        assert r.json()["models_loaded"] is False
+    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres:dummy@127.0.0.1:1/postgres")
+    get_settings.cache_clear()
+    try:
+        app = create_app(enable_lifespan=True)
+        with TestClient(app) as client:
+            h = client.get("/healthz")
+            assert h.status_code == 200
+            assert h.json()["status"] == "ok"
 
-        ai = client.get("/api/v1/ai/ping")
-        assert ai.status_code == 503
-        assert ai.json()["code"] == ErrorCode.MODEL_NOT_LOADED.value
-        ErrorEnvelope.model_validate(ai.json())
+            r = client.get("/readyz")
+            assert r.status_code == 503
+            assert r.json()["models_loaded"] is False
+
+            ai = client.get("/api/v1/ai/ping")
+            assert ai.status_code == 503
+            assert ai.json()["code"] == ErrorCode.MODEL_NOT_LOADED.value
+            ErrorEnvelope.model_validate(ai.json())
+    finally:
+        get_settings.cache_clear()
 
 
 @pytest.mark.parametrize("bad_phone", ["123", "+14155552671"])

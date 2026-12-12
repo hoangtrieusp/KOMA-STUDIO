@@ -10,9 +10,10 @@ from scripts.data_pipeline.config import PROCESSED_DIR, WINDOW_END_DATE, Pipelin
 
 LOGGER = logging.getLogger("koma.data_pipeline.loader")
 
-LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("categories", ("id", "slug", "name", "parent_id", "created_at")),
+LOAD_ORDER: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("public", "categories", ("id", "slug", "name", "parent_id", "created_at")),
     (
+        "public",
         "products",
         (
             "id",
@@ -23,10 +24,14 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
             "description",
             "embedding_model_version",
             "is_active",
+            "license_tier",
+            "source_adapter",
+            "external_ref",
             "created_at",
         ),
     ),
     (
+        "public",
         "product_variants",
         (
             "id",
@@ -43,8 +48,13 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
             "created_at",
         ),
     ),
-    ("product_images", ("id", "product_id", "image_key", "sort_order", "is_primary")),
     (
+        "public",
+        "product_images",
+        ("id", "product_id", "variant_id", "image_key", "image_role", "sort_order", "is_primary"),
+    ),
+    (
+        "public",
         "users",
         (
             "id",
@@ -59,8 +69,9 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
             "created_at",
         ),
     ),
-    ("consent_logs", ("id", "user_id", "purpose", "granted", "ip_hmac", "created_at")),
+    ("public", "consent_logs", ("id", "user_id", "purpose", "granted", "ip_hmac", "created_at")),
     (
+        "public",
         "vouchers",
         (
             "id",
@@ -73,16 +84,23 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
             "is_active",
         ),
     ),
-    ("cms_banners", ("id", "title", "image_key", "target_url", "start_at", "end_at", "is_active")),
     (
+        "public",
+        "cms_banners",
+        ("id", "title", "image_key", "target_url", "start_at", "end_at", "is_active"),
+    ),
+    (
+        "public",
         "stock_transfers",
         ("id", "from_warehouse_id", "to_warehouse_id", "status", "created_by", "created_at"),
     ),
     (
+        "public",
         "transfer_discrepancies",
         ("id", "transfer_id", "variant_id", "qty_diff", "note", "created_at"),
     ),
     (
+        "public",
         "orders",
         (
             "id",
@@ -107,6 +125,7 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "public",
         "order_items",
         (
             "id",
@@ -121,6 +140,7 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "public",
         "payment_attempts",
         (
             "id",
@@ -134,10 +154,12 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "public",
         "payment_ledger",
         ("id", "order_id", "attempt_id", "entry_type", "signed_amount_vnd", "created_at"),
     ),
     (
+        "public",
         "returns_exchanges",
         (
             "id",
@@ -151,6 +173,7 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "public",
         "inventory_ledger",
         (
             "id",
@@ -163,8 +186,13 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
             "created_at",
         ),
     ),
-    ("inventory_balances", ("variant_id", "warehouse_id", "on_hand", "reserved", "updated_at")),
     (
+        "public",
+        "inventory_balances",
+        ("variant_id", "warehouse_id", "on_hand", "reserved", "updated_at"),
+    ),
+    (
+        "public",
         "product_reviews",
         (
             "id",
@@ -179,6 +207,7 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "public",
         "user_events",
         (
             "id",
@@ -189,11 +218,27 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
             "rec_request_id",
             "variant_id",
             "ip_hmac",
+            "event_source",
             "created_at",
         ),
     ),
-    ("carts", ("id", "user_id", "session_token", "items_json", "updated_at")),
     (
+        "public",
+        "daily_funnel_agg",
+        (
+            "event_date",
+            "source_surface",
+            "event_source",
+            "views_cnt",
+            "atc_cnt",
+            "checkout_cnt",
+            "purchase_cnt",
+            "updated_at",
+        ),
+    ),
+    ("public", "carts", ("id", "user_id", "session_token", "items_json", "updated_at")),
+    (
+        "public",
         "stock_reservations",
         (
             "id",
@@ -207,6 +252,7 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "public",
         "audit_events",
         (
             "id",
@@ -219,6 +265,26 @@ LOAD_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
             "event_hash",
             "created_at",
         ),
+    ),
+    (
+        "ml_eval",
+        "anomaly_ground_truth",
+        (
+            "id",
+            "entity_type",
+            "entity_id",
+            "anomaly_type",
+            "is_anomaly",
+            "is_hard_negative",
+            "severity",
+            "metadata",
+            "created_at",
+        ),
+    ),
+    (
+        "ml_eval",
+        "recsys_eval_splits",
+        ("order_id", "user_id", "split", "event_ts"),
     ),
 )
 
@@ -234,14 +300,30 @@ def fetch_warehouse_ids(env: PipelineEnv) -> dict[str, str]:
     return mapping
 
 
-def _copy_parquet(cur: psycopg.Cursor, table: str, cols: tuple[str, ...], path: Path) -> int:
-    df = pl.read_parquet(path).select(list(cols))
+def _parquet_path_for(schema: str, table: str) -> Path:
+    fname = f"{table}.parquet" if schema == "public" else f"{schema}_{table}.parquet"
+    return PROCESSED_DIR / fname
+
+
+def _copy_parquet(
+    cur: psycopg.Cursor,
+    schema: str,
+    table: str,
+    cols: tuple[str, ...],
+    path: Path,
+) -> int:
+    df = pl.read_parquet(path)
+    if len(df) == 0:
+        return 0
+    df = df.select(list(cols))
+    str_cols = [c for c, dt in zip(df.columns, df.dtypes, strict=True) if dt == pl.String]
+    if str_cols:
+        df = df.with_columns([pl.col(c).str.replace_all("\x00", "") for c in str_cols])
     buf = io.BytesIO()
     df.write_csv(buf, include_header=False, null_value="")
     csv_bytes = buf.getvalue()
-    stmt = psql.SQL(
-        "COPY public.{} ({}) FROM STDIN WITH (FORMAT csv, NULL '', FREEZE true)"
-    ).format(
+    stmt = psql.SQL("COPY {}.{} ({}) FROM STDIN WITH (FORMAT csv, NULL '', FREEZE true)").format(
+        psql.Identifier(schema),
         psql.Identifier(table),
         psql.SQL(", ").join(psql.Identifier(c) for c in cols),
     )
@@ -252,27 +334,45 @@ def _copy_parquet(cur: psycopg.Cursor, table: str, cols: tuple[str, ...], path: 
 
 def bulk_load_supabase(env: PipelineEnv) -> dict[str, int]:
     loaded: dict[str, int] = {}
-    truncate_targets = [
-        psql.SQL("public.{}").format(psql.Identifier(t)) for t, _ in reversed(LOAD_ORDER)
+    truncate_targets: list[psql.Composable] = [
+        psql.SQL("{}.{}").format(psql.Identifier(s), psql.Identifier(t))
+        for s, t, _ in reversed(LOAD_ORDER)
     ]
-    truncate_targets.append(psql.SQL("public.{}").format(psql.Identifier("ai_insights")))
+    truncate_targets.append(psql.SQL("public.ai_insights"))
     truncate_stmt = psql.SQL("TRUNCATE TABLE {}").format(psql.SQL(", ").join(truncate_targets))
+
     with psycopg.connect(env.dsn_session, autocommit=False) as conn:
         with conn.cursor() as cur:
             cur.execute(truncate_stmt)
-            for table, cols in LOAD_ORDER:
-                path = PROCESSED_DIR / f"{table}.parquet"
-                count = _copy_parquet(cur, table, cols, path)
-                loaded[table] = count
-                LOGGER.info("Loaded public.%s (%d rows)", table, count)
+            for schema, table, cols in LOAD_ORDER:
+                path = _parquet_path_for(schema, table)
+                count = _copy_parquet(cur, schema, table, cols, path)
+                loaded[f"{schema}.{table}"] = count
+                LOGGER.info("Loaded %s.%s (%d rows)", schema, table, count)
             cur.execute(
                 "UPDATE public.bi_refresh_state SET refreshed_until_date = %s, updated_at = NOW()",
                 (WINDOW_END_DATE,),
             )
+            # Refresh all materialized views in public schema
+            cur.execute(
+                "SELECT matviewname FROM pg_matviews "
+                "WHERE schemaname = 'public' ORDER BY matviewname"
+            )
+            mvs = [r[0] for r in cur.fetchall()]
+            for mv in mvs:
+                cur.execute(
+                    psql.SQL("REFRESH MATERIALIZED VIEW public.{}").format(psql.Identifier(mv))
+                )
+                LOGGER.info("Refreshed MV public.%s", mv)
         conn.commit()
 
     with psycopg.connect(env.dsn_session, autocommit=True) as conn:
         with conn.cursor() as cur:
-            cur.execute("VACUUM ANALYZE")
-    LOGGER.info("Bulk load committed and VACUUM ANALYZE completed")
+            for schema, table, _ in LOAD_ORDER:
+                cur.execute(
+                    psql.SQL("VACUUM ANALYZE {}.{}").format(
+                        psql.Identifier(schema), psql.Identifier(table)
+                    )
+                )
+    LOGGER.info("Bulk load committed, MVs refreshed, and scoped VACUUM ANALYZE completed")
     return loaded

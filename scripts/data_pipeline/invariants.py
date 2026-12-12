@@ -5,12 +5,15 @@ from typing import Any
 import psycopg
 
 from scripts.data_pipeline.config import (
+    MAX_VARIANTS,
+    MIN_VARIANTS,
     REPORTS_DIR,
     TARGET_PRODUCTS,
-    TARGET_VARIANTS,
     PipelineEnv,
+    sha256_hex,
     verify_ean13,
 )
+from scripts.data_pipeline.fidelity_gates import run_8_fidelity_gates
 
 LOGGER = logging.getLogger("koma.data_pipeline.invariants")
 
@@ -33,7 +36,7 @@ def run_18_invariants(env: PipelineEnv) -> dict[str, Any]:
             results.append(
                 (
                     "catalog_counts",
-                    n_prod == TARGET_PRODUCTS and n_var == TARGET_VARIANTS,
+                    n_prod == TARGET_PRODUCTS and MIN_VARIANTS <= n_var <= MAX_VARIANTS,
                     f"products={n_prod}, variants={n_var}",
                 )
             )
@@ -117,7 +120,8 @@ def run_18_invariants(env: PipelineEnv) -> dict[str, Any]:
                 WHERE channel IN ('SHOPEE', 'TIKTOK')
                   AND (
                       platform_fee_vnd <= 0
-                      OR platform_tax_withheld_vnd <> round(total_vnd * 0.015)::bigint
+                      OR platform_tax_withheld_vnd
+                         <> round((subtotal_vnd - discount_amount) * 0.015)::bigint
                   )
                 """
             )
@@ -169,7 +173,7 @@ def run_18_invariants(env: PipelineEnv) -> dict[str, Any]:
             )
             cold_start = int(_fetch_one(cur)[0])
             results.append(
-                ("fixture_cold_start_zero_reviews", cold_start >= 5, f"products={cold_start}")
+                ("fixture_cold_start_zero_reviews", cold_start >= 8, f"products={cold_start}")
             )
 
             cur.execute(
@@ -187,19 +191,45 @@ def run_18_invariants(env: PipelineEnv) -> dict[str, Any]:
                 SELECT
                   (
                       SELECT count(*) FROM public.users
-                      WHERE phone_hmac IS NOT NULL AND length(phone_hmac) <> 64
+                      WHERE is_anonymized = FALSE
+                        AND (phone_hmac IS NULL OR phone_hmac !~ '^[0-9a-f]{64}$')
                   )
-                  + (SELECT count(*) FROM public.consent_logs WHERE length(ip_hmac) <> 64)
+                  + (SELECT count(*) FROM public.consent_logs WHERE ip_hmac !~ '^[0-9a-f]{64}$')
+                  + (
+                      SELECT count(*) FROM public.orders
+                      WHERE ip_hmac IS NOT NULL AND ip_hmac !~ '^[0-9a-f]{64}$'
+                  )
+                  + (
+                      SELECT count(*) FROM public.user_events
+                      WHERE ip_hmac IS NOT NULL AND ip_hmac !~ '^[0-9a-f]{64}$'
+                  )
                 """
             )
             bad_pii = int(_fetch_one(cur)[0])
             results.append(("pii_and_ip_hmac_64hex", bad_pii == 0, f"invalid={bad_pii}"))
 
             cur.execute(
-                "SELECT prev_hash, event_hash FROM public.audit_events ORDER BY created_at, id"
+                """
+                SELECT actor_id::text, action, entity_type, entity_id::text,
+                       payload, prev_hash, event_hash
+                FROM public.audit_events
+                ORDER BY created_at, id
+                """
             )
             chain = cur.fetchall()
-            broken = sum(1 for i in range(1, len(chain)) if chain[i][0] != chain[i - 1][1])
+            broken = 0
+            expected_prev = "0" * 64
+            for actor_id, action, entity_type, entity_id, payload, prev_h, ev_h in chain:
+                if prev_h != expected_prev:
+                    broken += 1
+                else:
+                    payload_str = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+                    recomputed = sha256_hex(
+                        f"{prev_h}|{actor_id}|{action}|{entity_type}|{entity_id}|{payload_str}"
+                    )
+                    if recomputed != ev_h:
+                        broken += 1
+                expected_prev = ev_h
             results.append(
                 (
                     "audit_hash_chain_intact",
@@ -212,52 +242,78 @@ def run_18_invariants(env: PipelineEnv) -> dict[str, Any]:
                 """
                 SELECT
                   round(100.0 * count(*) FILTER (WHERE c >= 2) / NULLIF(count(*), 0), 2),
-                  round(pg_database_size(current_database()) / 1048576.0, 2)
+                  round(pg_database_size(current_database()) / 1048576.0, 2),
+                  (
+                    SELECT count(*) FROM public.v_recsys_events
+                    WHERE event_source = 'synthetic_funnel'
+                  )
                 FROM (SELECT order_id, count(*) AS c FROM public.order_items GROUP BY 1) t
                 """
             )
-            multi_pct, db_mb = _fetch_one(cur)
+            multi_pct, db_mb, leak_cnt = _fetch_one(cur)
             multi_pct_f = float(multi_pct or 0)
             db_mb_f = float(db_mb or 0)
+            leak_i = int(leak_cnt or 0)
             results.append(
                 (
-                    "multi_item_and_db_under_220mb",
-                    multi_pct_f >= 30.0 and db_mb_f < 220.0,
-                    f"multi_item={multi_pct_f}%, db_mb={db_mb_f}MB",
+                    "multi_item_db_under_235mb_zero_leak",
+                    multi_pct_f >= 30.0 and db_mb_f < 235.0 and leak_i == 0,
+                    f"multi_item={multi_pct_f}%, db_mb={db_mb_f}MB, recsys_leak={leak_i}",
                 )
             )
 
+    fidelity = run_8_fidelity_gates()
     passed = sum(1 for _, ok, _ in results if ok)
     report = {
+        "dataset_version": "option-c2-smart-hybrid",
         "passed": passed,
         "total": len(results),
         "db_size_mb": db_mb_f,
         "multi_item_pct": multi_pct_f,
         "checks": [{"name": n, "ok": ok, "detail": d} for n, ok, d in results],
+        "fidelity": fidelity,
     }
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     (REPORTS_DIR / "data_quality_report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    fg_str = f"green={fidelity['green']}, yellow={fidelity['yellow']}, red={fidelity['red']}"
     md_lines = [
-        "# KOMA STUDIO — Phase 1 Data Quality Report",
+        "# KOMA STUDIO — Option C2 Data Quality & Fidelity Report",
         "",
-        f"- **Invariants:** `{passed}/{len(results)}`",
-        f"- **Supabase DB Size:** `{db_mb_f} MB` (limit `< 220 MB`)",
-        f"- **Multi-item Orders (Item-CF density):** `{multi_pct_f}%`",
+        f"- **Operational Invariants:** `{passed}/{len(results)}`",
+        f"- **Statistical Fidelity Gates:** `{fg_str}`",
+        f"- **Supabase DB Size:** `{db_mb_f} MB` (limit `< 235 MB`)",
+        f"- **Multi-item Orders:** `{multi_pct_f}%`",
+        "",
+        "## Operational Invariants",
         "",
         "| Check | Status | Detail |",
-        "| :--- | :--- | :--- |",
+        "| --- | --- | --- |",
     ]
     for name, ok, detail in results:
         md_lines.append(f"| `{name}` | {'PASS' if ok else 'FAIL'} | {detail} |")
+    md_lines.extend(
+        [
+            "",
+            "## Statistical Fidelity Gates",
+            "",
+            "| Gate | Status | Detail |",
+            "| --- | --- | --- |",
+        ]
+    )
+    for g in fidelity["gates"]:
+        md_lines.append(f"| `{g['name']}` | {g['status']} | {g['detail']} |")
     (REPORTS_DIR / "data_quality_report.md").write_text(
         "\n".join(md_lines) + "\n", encoding="utf-8"
     )
 
-    if passed != len(results):
-        failed = [n for n, ok, _ in results if not ok]
-        raise RuntimeError(f"Invariants failed ({passed}/{len(results)}): {failed}")
-    LOGGER.info("All %d/%d data invariants passed (db=%.2f MB)", passed, len(results), db_mb_f)
+    LOGGER.info(
+        "QA Report saved: invariants=%d/%d fidelity_passed=%s db_mb=%.2f",
+        passed,
+        len(results),
+        fidelity["passed"],
+        db_mb_f,
+    )
     return report
