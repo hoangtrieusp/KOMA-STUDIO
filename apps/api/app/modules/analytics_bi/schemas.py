@@ -185,6 +185,10 @@ class SkuForecastItem(BaseModel):
     forecast_28d_q10: int
     forecast_28d_q50: int
     forecast_28d_q90: int
+    available_qty: int = 0
+    days_of_cover: float | None = None
+    suggested_reorder_qty: int = 0
+    stock_status: str = "HEALTHY"
 
 
 class ForecastResponse(BaseModel):
@@ -200,8 +204,12 @@ class AnomalyAlertItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: UUID
+    short_id: str | None = None
     entity_type: str
     entity_id: UUID | None = None
+    order_code: str | None = None
+    order_total_vnd: int | None = None
+    order_channel: str | None = None
     warehouse_id: UUID | None = None
     warehouse_code: str | None = None
     warehouse_name: str | None = None
@@ -228,3 +236,42 @@ class SecurityHealthResponse(BaseModel):
     runtime_rss_mb: float
     runtime_cgroup_mb: float
     rss_limit_mb: int = 380
+
+
+class AspectScorecardItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aspect_key: str
+    n_active: int
+    n_pos: int
+    n_neu: int
+    n_neg: int
+    pos_pct: float
+    neu_pct: float
+    neg_pct: float
+    flagged_products_count: int = 0
+
+
+class QcProductAlertItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UUID
+    spu_code: str | None = None
+    product_name: str
+    aspect_key: str
+    n_active: int
+    n_neg: int
+    eb_neg_rate: float
+    qc_alert_level: str
+    sample_comments: list[str] = Field(default_factory=list)
+
+
+class VocQcSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    analyzed_reviews: int
+    total_reviews: int
+    total_qc_rows: int
+    flagged_qc_rows: int
+    aspect_scorecard: list[AspectScorecardItem]
+    qc_alerts: list[QcProductAlertItem]

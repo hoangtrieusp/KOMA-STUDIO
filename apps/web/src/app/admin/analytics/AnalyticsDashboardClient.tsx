@@ -1,17 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
   BarChart3,
   Building2,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronRight,
+  Copy,
   Cpu,
   Filter,
   Link2,
+  MapPin,
+  Package,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -20,8 +24,11 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { AiOpsPanels } from "./AiOpsPanels";
+import type { components } from "@koma/contracts/api-types";
+import { browserApi } from "@/lib/api/browser-client";
+import { AiOpsPanels, type SecurityAlertSummary } from "./AiOpsPanels";
 
+type ProductForecastResponse = components["schemas"]["ProductForecastResponse"];
 type DateRangeDays = 30 | 90 | 180 | 540;
 type ChannelCode = "ALL" | "WEB" | "SHOPEE" | "POS" | "TIKTOK";
 type BranchCode = "ALL" | "HUB-HCM" | "HCM-Q1" | "HCM-TD" | "HN-CG";
@@ -134,6 +141,7 @@ interface WarehouseHealthItem {
   stockout_skus: number;
   low_stock_skus: number;
   inventory_value_vnd: number;
+  address?: string | null;
 }
 
 interface SkuForecastItem {
@@ -150,6 +158,10 @@ interface SkuForecastItem {
   forecast_28d_q10: number;
   forecast_28d_q50: number;
   forecast_28d_q90: number;
+  available_qty?: number;
+  days_of_cover?: number | null;
+  suggested_reorder_qty?: number;
+  stock_status?: string;
 }
 
 interface ForecastResponse {
@@ -159,23 +171,10 @@ interface ForecastResponse {
   top_sku_forecasts: SkuForecastItem[];
 }
 
-interface AnomalyAlertItem {
-  id: string;
-  entity_type: string;
-  warehouse_code: string | null;
-  anomaly_type: string;
-  severity: string;
-  score: number;
-  status: string;
-  model_version: string | null;
-  scored_at: string;
-  explanation_json: Record<string, unknown>;
-}
-
 interface SecurityHealthResponse {
   open_alerts_count: number;
   severity_counts: Record<string, number>;
-  alerts: AnomalyAlertItem[];
+  alerts: SecurityAlertSummary[];
   order_cancel_rate_pct: number;
   order_return_rate_pct: number;
   payment_failure_rate_pct: number;
@@ -306,37 +305,29 @@ const WAREHOUSE_DISPLAY_NAMES: Record<string, string> = {
   "HCM-TD": "Chi nhánh Thủ Đức",
 };
 
-const ANOMALY_TYPE_LABELS: Record<string, string> = {
-  cod_refusal_ring: "Nghi vấn cụm bom hàng COD",
-  voucher_splitting_race: "Nghi vấn tách đơn trục lợi mã giảm giá",
-  voucher_abuse: "Nghi vấn lạm dụng mã giảm giá",
-  pos_discount_abuse: "Chiết khấu tại quầy bất thường",
-  pos_discount_anomaly: "Chiết khấu tại quầy bất thường",
-  contextual_pos_discount: "Chiết khấu tại quầy bất thường",
-  inventory_shrinkage: "Hao hụt tồn kho bất thường",
-  slow_drift_shrinkage: "Hao hụt tồn kho âm thầm theo thời gian",
+const STOCK_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
+  URGENT: {
+    label: "Cần nhập gấp",
+    className: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
+  },
+  WATCH: {
+    label: "Theo dõi",
+    className: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+  },
+  HEALTHY: {
+    label: "Đủ hàng",
+    className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
+  },
+  OVERSTOCK: {
+    label: "Tồn cao",
+    className: "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
+  },
 };
 
-const SEVERITY_LABELS: Record<string, string> = {
-  CRITICAL: "Nghiêm trọng",
-  HIGH: "Cao",
-  MEDIUM: "Trung bình",
-  LOW: "Thấp",
-};
-
-const FEATURE_LABELS: Record<string, string> = {
-  user_order_burst_15m: "Tần suất đặt đơn (15 phút)",
-  voucher_discount_ratio: "Tỷ lệ giảm giá mã ưu đãi",
-  ip_cod_refusal_rate_30d: "Tỷ lệ bom hàng COD theo IP (30 ngày)",
-  order_value_vnd: "Giá trị đơn hàng",
-  transfer_discrepancy_cusum: "Chênh lệch điều chuyển tích lũy",
-  warehouse_shrinkage_rate: "Tỷ lệ hao hụt kho",
-  cashier_discount_zscore_30d: "Độ lệch chiết khấu thu ngân (30 ngày)",
-  discount_vnd: "Mức chiết khấu",
-  ip_prior_orders_30d: "Số đơn cùng IP (30 ngày)",
-  addr_prior_unique_users_30d: "Số tài khoản trùng địa chỉ (30 ngày)",
-  user_orders_10m: "Số đơn trong 10 phút",
-  cashier_discount_ratio: "Tỷ lệ chiết khấu thu ngân",
+const FORECAST_SOURCE_LABELS: Record<string, string> = {
+  m2_batch_insight: "Dự báo định kỳ",
+  velocity_7d_fallback: "Ước tính nhanh theo sức bán 7 ngày",
+  velocity_fallback: "Ước tính nhanh theo sức bán 7 ngày",
 };
 
 function formatWarehouseName(code: string, fallback: string): string {
@@ -345,18 +336,6 @@ function formatWarehouseName(code: string, fallback: string): string {
 
 function formatPartnerName(name: string): string {
   return name.replace(/\bThu Duc\b/g, "Thủ Đức");
-}
-
-function extractReasonVi(explanation: Record<string, unknown>): string {
-  const raw = explanation.reason_vi;
-  if (typeof raw === "string" && raw.trim().length > 0) return raw;
-  return "Phát hiện sai lệch hành vi bất thường so với phân phối lịch sử.";
-}
-
-function extractTopFeatures(explanation: Record<string, unknown>): string[] {
-  const raw = explanation.top_features;
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((item): item is string => typeof item === "string").slice(0, 4);
 }
 
 function RevenueTimeSeriesChart({ data }: { data: DailyRevenuePoint[] }) {
@@ -407,7 +386,19 @@ function RevenueTimeSeriesChart({ data }: { data: DailyRevenuePoint[] }) {
     const lastX = coords[coords.length - 1]?.x ?? padLeft;
     const areaPath = `${linePath} L ${lastX.toFixed(1)} ${baselineY.toFixed(1)} L ${firstX.toFixed(1)} ${baselineY.toFixed(1)} Z`;
 
-    return { width, height, padLeft, padRight, padTop, plotW, plotH, maxRev, linePath, areaPath, coords };
+    return {
+      width,
+      height,
+      padLeft,
+      padRight,
+      padTop,
+      plotW,
+      plotH,
+      maxRev,
+      linePath,
+      areaPath,
+      coords,
+    };
   }, [data]);
 
   if (data.length === 0) {
@@ -551,10 +542,20 @@ function RevenueTimeSeriesChart({ data }: { data: DailyRevenuePoint[] }) {
 export default function AnalyticsDashboardClient() {
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [refreshTick, setRefreshTick] = useState(0);
-  const [selectedForecastProductId, setSelectedForecastProductId] = useState<string | null>(null);
+  const [statusPopoverOpen, setStatusPopoverOpen] = useState(false);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  // SKU Slide-over Drawer state
+  const [drawerSku, setDrawerSku] = useState<SkuForecastItem | null>(null);
+  const [drawerLoading, setDrawerLoading] = useState(false);
+  const [drawerForecast, setDrawerForecast] = useState<ProductForecastResponse | null>(null);
+  const [drawerError, setDrawerError] = useState<string | null>(null);
+
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  const [baseOverview, setBaseOverview] = useState<OverviewResponse | null>(null);
   const [funnel, setFunnel] = useState<FunnelResponse | null>(null);
   const [forecast, setForecast] = useState<ForecastResponse | null>(null);
+  const [allWarehouseHealth, setAllWarehouseHealth] = useState<WarehouseHealthItem[]>([]);
   const [security, setSecurity] = useState<SecurityHealthResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState<string[]>([]);
@@ -562,9 +563,11 @@ export default function AnalyticsDashboardClient() {
   const fetchAll = useCallback(async (active: FilterState, signal: AbortSignal) => {
     const { startDate, endDate } = computeDateWindow(active.days);
 
-    const overviewQs = new URLSearchParams();
-    if (startDate) overviewQs.set("start_date", startDate);
-    if (endDate) overviewQs.set("end_date", endDate);
+    const baseOverviewQs = new URLSearchParams();
+    if (startDate) baseOverviewQs.set("start_date", startDate);
+    if (endDate) baseOverviewQs.set("end_date", endDate);
+
+    const overviewQs = new URLSearchParams(baseOverviewQs);
     if (active.channel !== "ALL") overviewQs.set("channel", active.channel);
     if (active.warehouseCode !== "ALL") overviewQs.set("warehouse_code", active.warehouseCode);
 
@@ -576,29 +579,60 @@ export default function AnalyticsDashboardClient() {
     const forecastQs = new URLSearchParams({ limit: "12" });
     if (active.warehouseCode !== "ALL") forecastQs.set("warehouse_code", active.warehouseCode);
 
-    const results = await Promise.allSettled([
+    const needBaseOverview = active.channel !== "ALL" || active.warehouseCode !== "ALL";
+
+    const promises: Array<Promise<unknown>> = [
       fetchBffJson<OverviewResponse>(`/api/backend/api/v1/analytics/overview?${overviewQs}`, signal),
       fetchBffJson<FunnelResponse>(`/api/backend/api/v1/analytics/funnel?${funnelQs}`, signal),
       fetchBffJson<ForecastResponse>(`/api/backend/api/v1/analytics/forecast?${forecastQs}`, signal),
-      fetchBffJson<SecurityHealthResponse>("/api/backend/api/v1/analytics/security-health?limit=10", signal),
-    ]);
+      fetchBffJson<SecurityHealthResponse>(
+        "/api/backend/api/v1/analytics/security-health?limit=10",
+        signal,
+      ),
+    ];
 
+    if (needBaseOverview) {
+      promises.push(
+        fetchBffJson<OverviewResponse>(
+          `/api/backend/api/v1/analytics/overview?${baseOverviewQs}`,
+          signal,
+        ),
+      );
+    }
+
+    const results = await Promise.allSettled(promises);
     if (signal.aborted) return;
 
     const nextErrors: string[] = [];
-    const [ov, fn, fc, sec] = results;
+    const [ov, fn, fc, sec, baseOv] = results;
 
-    if (ov.status === "fulfilled") setOverview(ov.value);
-    else nextErrors.push(`Overview: ${ov.reason instanceof Error ? ov.reason.message : "Lỗi kết nối"}`);
+    if (ov.status === "fulfilled") {
+      const ovData = ov.value as OverviewResponse;
+      setOverview(ovData);
+      if (!needBaseOverview) setBaseOverview(ovData);
+    } else {
+      nextErrors.push(`Tổng quan: ${ov.reason instanceof Error ? ov.reason.message : "Lỗi kết nối"}`);
+    }
 
-    if (fn.status === "fulfilled") setFunnel(fn.value);
-    else nextErrors.push(`Funnel: ${fn.reason instanceof Error ? fn.reason.message : "Lỗi kết nối"}`);
+    if (needBaseOverview && baseOv && baseOv.status === "fulfilled") {
+      setBaseOverview(baseOv.value as OverviewResponse);
+    }
 
-    if (fc.status === "fulfilled") setForecast(fc.value);
-    else nextErrors.push(`Forecast: ${fc.reason instanceof Error ? fc.reason.message : "Lỗi kết nối"}`);
+    if (fn.status === "fulfilled") setFunnel(fn.value as FunnelResponse);
+    else nextErrors.push(`Phễu chuyển đổi: ${fn.reason instanceof Error ? fn.reason.message : "Lỗi kết nối"}`);
 
-    if (sec.status === "fulfilled") setSecurity(sec.value);
-    else nextErrors.push(`Security: ${sec.reason instanceof Error ? sec.reason.message : "Lỗi kết nối"}`);
+    if (fc.status === "fulfilled") {
+      const fcData = fc.value as ForecastResponse;
+      setForecast(fcData);
+      if (active.warehouseCode === "ALL") {
+        setAllWarehouseHealth(fcData.warehouse_health);
+      }
+    } else {
+      nextErrors.push(`Dự báo tồn kho: ${fc.reason instanceof Error ? fc.reason.message : "Lỗi kết nối"}`);
+    }
+
+    if (sec.status === "fulfilled") setSecurity(sec.value as SecurityHealthResponse);
+    else nextErrors.push(`An toàn vận hành: ${sec.reason instanceof Error ? sec.reason.message : "Lỗi kết nối"}`);
 
     setErrors(nextErrors);
     setLoading(false);
@@ -616,6 +650,55 @@ export default function AnalyticsDashboardClient() {
     };
   }, [filters, refreshTick, fetchAll]);
 
+  // Close SKU slide-over drawer with Escape key
+  useEffect(() => {
+    if (!drawerSku) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerSku(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerSku]);
+
+  const openSkuDrawer = useCallback(async (skuItem: SkuForecastItem) => {
+    setDrawerSku(skuItem);
+    setDrawerForecast(null);
+    setDrawerError(null);
+    if (!skuItem.product_id) {
+      setDrawerLoading(false);
+      return;
+    }
+    setDrawerLoading(true);
+    try {
+      const { data, error, response } = await browserApi.GET("/api/v1/ai/forecast/{product_id}", {
+        params: { path: { product_id: skuItem.product_id } },
+      });
+      if (error || !data) {
+        const msg =
+          typeof error === "object" && error && "message" in error
+            ? String((error as { message?: string }).message)
+            : `Chưa có dữ liệu dự báo chi tiết (mã ${response.status})`;
+        setDrawerError(msg);
+      } else {
+        setDrawerForecast(data);
+      }
+    } catch {
+      setDrawerError("Không thể kết nối tới dịch vụ dự báo sản phẩm.");
+    } finally {
+      setDrawerLoading(false);
+    }
+  }, []);
+
+  const handleCopyAffiliateCode = useCallback((code: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(code);
+    }
+    setCopiedCode(code);
+    window.setTimeout(() => {
+      setCopiedCode((prev) => (prev === code ? null : prev));
+    }, 1800);
+  }, []);
+
   const hasActiveFilters =
     filters.days !== DEFAULT_FILTERS.days ||
     filters.channel !== "ALL" ||
@@ -629,27 +712,60 @@ export default function AnalyticsDashboardClient() {
     return Array.from(set);
   }, [funnel, filters.utmSource]);
 
+  // Always keep all 4 channels visible for 1-click cross-highlighting
+  const displayChannels = useMemo(
+    () => baseOverview?.channel_breakdown ?? overview?.channel_breakdown ?? [],
+    [baseOverview, overview],
+  );
+
   const maxChannelRev = useMemo(() => {
-    if (!overview || overview.channel_breakdown.length === 0) return 1;
-    return Math.max(...overview.channel_breakdown.map((c) => c.gross_revenue_vnd), 1);
-  }, [overview]);
+    if (displayChannels.length === 0) return 1;
+    return Math.max(...displayChannels.map((c) => c.gross_revenue_vnd), 1);
+  }, [displayChannels]);
+
+  // Always keep all 4 branches visible for 1-click cross-highlighting + inline detail expansion
+  const displayBranches = useMemo(
+    () => baseOverview?.branch_breakdown ?? overview?.branch_breakdown ?? [],
+    [baseOverview, overview],
+  );
 
   const inventoryByCode = useMemo(() => {
     const map = new Map<string, WarehouseHealthItem>();
+    allWarehouseHealth.forEach((w) => map.set(w.warehouse_code, w));
     forecast?.warehouse_health.forEach((w) => map.set(w.warehouse_code, w));
     return map;
-  }, [forecast]);
+  }, [allWarehouseHealth, forecast]);
 
+  // 4 true non-duplicate conversion stages
   const funnelSteps = useMemo(() => {
     if (!funnel) return [];
     const t = funnel.totals;
     const r = funnel.conversion_rates;
     return [
-      { key: "page_views", label: "Xem trang", count: t.page_views, ratePct: t.page_views > 0 ? 100 : 0 },
-      { key: "product_views", label: "Xem sản phẩm", count: t.product_views, ratePct: r.view_to_product_pct },
-      { key: "add_to_carts", label: "Thêm vào giỏ", count: t.add_to_carts, ratePct: r.product_to_cart_pct },
-      { key: "begin_checkouts", label: "Bắt đầu thanh toán", count: t.begin_checkouts, ratePct: r.cart_to_checkout_pct },
-      { key: "purchases", label: "Hoàn tất đơn hàng", count: t.purchases, ratePct: r.checkout_to_purchase_pct },
+      {
+        key: "product_views",
+        label: "Xem sản phẩm",
+        count: t.product_views,
+        ratePct: t.product_views > 0 ? 100 : 0,
+      },
+      {
+        key: "add_to_carts",
+        label: "Thêm vào giỏ",
+        count: t.add_to_carts,
+        ratePct: r.product_to_cart_pct,
+      },
+      {
+        key: "begin_checkouts",
+        label: "Bắt đầu thanh toán",
+        count: t.begin_checkouts,
+        ratePct: r.cart_to_checkout_pct,
+      },
+      {
+        key: "purchases",
+        label: "Hoàn tất đơn hàng",
+        count: t.purchases,
+        ratePct: r.checkout_to_purchase_pct,
+      },
     ];
   }, [funnel]);
 
@@ -672,10 +788,11 @@ export default function AnalyticsDashboardClient() {
   const rssCurrent = security?.runtime_rss_mb ?? 0;
   const rssPct = Math.min(Math.max((rssCurrent / Math.max(rssLimit, 1)) * 100, 0), 100);
   const isRssHealthy = rssCurrent < rssLimit;
+  const isSystemHealthy = isRssHealthy && (security?.audit_chain_intact ?? true);
 
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      {/* Header */}
+      {/* Header with compact System Health Status Popover */}
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold tracking-wider text-indigo-600 uppercase dark:text-indigo-400">
@@ -685,14 +802,79 @@ export default function AnalyticsDashboardClient() {
             Bảng điều khiển Phân tích Đa kênh
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => setRefreshTick((n) => n + 1)}
-          className="inline-flex items-center gap-2 self-start rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-medium shadow-xs transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          Làm mới dữ liệu
-        </button>
+
+        <div className="relative flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setStatusPopoverOpen((open) => !open)}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium shadow-xs transition ${
+              isSystemHealthy
+                ? "border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100/70 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+                : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                isSystemHealthy ? "bg-emerald-500" : "bg-amber-500"
+              }`}
+            />
+            {isSystemHealthy ? "Hệ thống ổn định" : "Cần kiểm tra hệ thống"}
+          </button>
+
+          {statusPopoverOpen && (
+            <div className="absolute top-12 right-0 z-30 w-80 rounded-2xl border border-zinc-200 bg-white p-4 text-xs shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+              <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5 dark:border-zinc-800">
+                <span className="font-semibold">Tình trạng hạ tầng &amp; Bảo mật</span>
+                <button
+                  type="button"
+                  onClick={() => setStatusPopoverOpen(false)}
+                  aria-label="Đóng bảng tình trạng hệ thống"
+                  className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="mt-3 space-y-3">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400">
+                      <Cpu className="h-3.5 w-3.5 text-indigo-600" />
+                      Bộ nhớ máy chủ API
+                    </span>
+                    <span className={isRssHealthy ? "font-semibold text-emerald-600" : "font-semibold text-rose-600"}>
+                      {rssCurrent > 0 ? `${rssCurrent.toFixed(1)} MB / ${rssLimit} MB` : "Đang đo..."}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                    <div
+                      className={`h-full rounded-full ${isRssHealthy ? "bg-emerald-500" : "bg-rose-500"}`}
+                      style={{ width: `${rssPct}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between rounded-xl bg-zinc-50 px-3 py-2 dark:bg-zinc-950">
+                  <span className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                    Nhật ký kiểm toán
+                  </span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    {security?.audit_chain_intact ? "Toàn vẹn" : "Cần kiểm tra"} (
+                    {numberFormatter.format(security?.audit_events_count ?? 0)})
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setRefreshTick((n) => n + 1)}
+            className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-medium shadow-xs transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            Làm mới dữ liệu
+          </button>
+        </div>
       </header>
 
       {/* Dynamic Filter Bar */}
@@ -754,9 +936,7 @@ export default function AnalyticsDashboardClient() {
           <select
             aria-label="Nguồn UTM"
             value={filters.utmSource}
-            onChange={(e) =>
-              setFilters((prev) => ({ ...prev, utmSource: e.target.value }))
-            }
+            onChange={(e) => setFilters((prev) => ({ ...prev, utmSource: e.target.value }))}
             className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
           >
             {utmOptions.map((utm) => (
@@ -808,7 +988,7 @@ export default function AnalyticsDashboardClient() {
             {overview ? formatCompactVnd(overview.kpis.net_revenue_vnd) : "—"}
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Gộp: {overview ? formatVnd(overview.kpis.gross_revenue_vnd) : "—"}
+            Doanh thu gộp: {overview ? formatVnd(overview.kpis.gross_revenue_vnd) : "—"}
           </p>
         </div>
 
@@ -821,7 +1001,7 @@ export default function AnalyticsDashboardClient() {
             {overview ? numberFormatter.format(overview.kpis.order_count) : "—"}
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            AOV: {overview ? formatVnd(overview.kpis.aov_vnd) : "—"}
+            Giá trị TB/đơn: {overview ? formatVnd(overview.kpis.aov_vnd) : "—"}
           </p>
         </div>
 
@@ -834,11 +1014,17 @@ export default function AnalyticsDashboardClient() {
             {overview ? formatPct(overview.kpis.gross_margin_pct) : "—"}
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Lợi nhuận: {overview ? formatCompactVnd(overview.kpis.gross_margin_vnd) : "—"}
+            Lợi nhuận gộp: {overview ? formatCompactVnd(overview.kpis.gross_margin_vnd) : "—"}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <button
+          type="button"
+          onClick={() => {
+            document.getElementById("ai-ops-center")?.scrollIntoView({ behavior: "smooth" });
+          }}
+          className="rounded-2xl border border-zinc-200 bg-white p-5 text-left shadow-xs transition hover:border-rose-300 hover:bg-rose-50/30 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-rose-900"
+        >
           <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
             <span>Cảnh báo gian lận chờ xử lý</span>
             <ShieldAlert className="h-4 w-4 text-rose-600" />
@@ -846,13 +1032,13 @@ export default function AnalyticsDashboardClient() {
           <p className="mt-2 text-2xl font-bold">
             {security ? numberFormatter.format(security.open_alerts_count) : "—"}
           </p>
-          <p className="mt-1 text-xs text-zinc-500">
-            Nhật ký kiểm toán: {security?.audit_chain_intact ? "Toàn vẹn" : "Cần kiểm tra"}
+          <p className="mt-1 text-xs text-indigo-600 dark:text-indigo-400">
+            Bấm để mở trung tâm kiểm duyệt →
           </p>
-        </div>
+        </button>
       </section>
 
-      {/* Viz 1 & Viz 2: Revenue Time-Series + Channel Cross-Filter */}
+      {/* Viz 1 & Viz 2: Revenue Time-Series + Cross-Highlight Channel Mix */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-8 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="mb-4 flex items-center justify-between">
@@ -860,7 +1046,11 @@ export default function AnalyticsDashboardClient() {
               <Activity className="h-4 w-4 text-indigo-600" />
               Xu hướng doanh thu theo ngày
             </h2>
-            <span className="text-xs text-zinc-500">Di chuột để xem chi tiết</span>
+            <span className="text-xs text-zinc-500">
+              {filters.channel !== "ALL" || filters.warehouseCode !== "ALL"
+                ? `Đang lọc: ${filters.channel !== "ALL" ? filters.channel : "Tất cả kênh"} · ${filters.warehouseCode !== "ALL" ? filters.warehouseCode : "Tất cả kho"}`
+                : "Di chuột để xem chi tiết"}
+            </span>
           </div>
           <RevenueTimeSeriesChart data={overview?.daily_series ?? []} />
         </div>
@@ -874,9 +1064,10 @@ export default function AnalyticsDashboardClient() {
             <span className="text-xs text-zinc-500">Bấm để lọc chéo</span>
           </div>
           <div className="space-y-3">
-            {(overview?.channel_breakdown ?? []).map((item) => {
+            {displayChannels.map((item) => {
               const pct = Math.max((item.gross_revenue_vnd / maxChannelRev) * 100, 4);
               const isSelected = filters.channel === item.channel;
+              const isDimmed = filters.channel !== "ALL" && !isSelected;
               return (
                 <button
                   key={item.channel}
@@ -885,19 +1076,24 @@ export default function AnalyticsDashboardClient() {
                     setFilters((prev) => ({
                       ...prev,
                       channel:
-                        prev.channel === item.channel
-                          ? "ALL"
-                          : (item.channel as ChannelCode),
+                        prev.channel === item.channel ? "ALL" : (item.channel as ChannelCode),
                     }))
                   }
                   className={`w-full rounded-xl border p-3 text-left transition ${
                     isSelected
-                      ? "border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30"
+                      ? "border-indigo-500 bg-indigo-50/60 ring-1 ring-indigo-500/30 dark:bg-indigo-950/30"
                       : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800"
-                  }`}
+                  } ${isDimmed ? "opacity-50 hover:opacity-85" : ""}`}
                 >
                   <div className="flex items-center justify-between text-sm font-medium">
-                    <span>{item.channel}</span>
+                    <span className="flex items-center gap-1.5">
+                      {item.channel}
+                      {isSelected && (
+                        <span className="rounded-full bg-indigo-100 px-1.5 py-0.2 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                          Đang lọc
+                        </span>
+                      )}
+                    </span>
                     <span>{formatCompactVnd(item.gross_revenue_vnd)}</span>
                   </div>
                   <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
@@ -917,9 +1113,9 @@ export default function AnalyticsDashboardClient() {
         </div>
       </section>
 
-      {/* Viz 3: Branch Margin & Inventory Health + SKU 28d Forecast Drill-Down */}
+      {/* Viz 3: Expandable Branch Margin & Inventory Health + Replenishment Planner */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-5 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-semibold">
               <Building2 className="h-4 w-4 text-emerald-600" />
@@ -935,7 +1131,7 @@ export default function AnalyticsDashboardClient() {
                 <X className="h-3 w-3" />
               </button>
             ) : (
-              <span className="text-xs text-zinc-500">Bấm vào chi nhánh để lọc chi tiết</span>
+              <span className="text-xs text-zinc-500">Bấm chi nhánh để xem tồn kho &amp; lọc</span>
             )}
           </div>
           <div className="overflow-x-auto">
@@ -949,60 +1145,173 @@ export default function AnalyticsDashboardClient() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {(overview?.branch_breakdown ?? []).map((b) => {
+                {displayBranches.map((b) => {
                   const inv = inventoryByCode.get(b.warehouse_code);
                   const active = filters.warehouseCode === b.warehouse_code;
+                  const dimmed = filters.warehouseCode !== "ALL" && !active;
                   const stockout = inv?.stockout_skus ?? 0;
-                  const stockoutBadgeClass =
-                    !inv
-                      ? "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
-                      : stockout === 0
-                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                        : stockout < 10
-                          ? "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
-                          : "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300";
+                  const stockoutBadgeClass = !inv
+                    ? "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                    : stockout === 0
+                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                      : stockout < 10
+                        ? "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                        : "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300";
+                  return (
+                    <Fragment key={b.warehouse_id}>
+                      <tr
+                        onClick={() =>
+                          setFilters((prev) => ({
+                            ...prev,
+                            warehouseCode:
+                              prev.warehouseCode === b.warehouse_code
+                                ? "ALL"
+                                : (b.warehouse_code as BranchCode),
+                          }))
+                        }
+                        className={`cursor-pointer transition ${
+                          active
+                            ? "bg-indigo-50/70 dark:bg-indigo-950/30"
+                            : "hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+                        } ${dimmed ? "opacity-55 hover:opacity-90" : ""}`}
+                      >
+                        <td className="py-3 font-medium">
+                          <div className="flex items-center gap-1.5">
+                            <ChevronRight
+                              className={`h-3.5 w-3.5 transition-transform ${
+                                active ? "rotate-90 text-indigo-600" : "text-zinc-400"
+                              }`}
+                            />
+                            <span>{b.warehouse_code}</span>
+                          </div>
+                          <p className="pl-5 text-xs text-zinc-500">
+                            {formatWarehouseName(b.warehouse_code, b.warehouse_name)}
+                          </p>
+                        </td>
+                        <td className="py-3 text-right font-medium">
+                          {formatCompactVnd(b.net_revenue_vnd)}
+                        </td>
+                        <td className="py-3 text-right text-emerald-600 dark:text-emerald-400">
+                          {formatPct(b.margin_pct)}
+                        </td>
+                        <td className="py-3 text-right">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-medium ${stockoutBadgeClass}`}
+                          >
+                            {inv ? `${inv.stockout_skus}/${inv.total_skus}` : "—"}
+                          </span>
+                        </td>
+                      </tr>
+                      {active && inv && (
+                        <tr className="bg-indigo-50/40 dark:bg-indigo-950/20">
+                          <td colSpan={4} className="px-4 py-3 text-xs">
+                            <div className="grid grid-cols-3 gap-2">
+                              <div className="rounded-lg bg-white/90 p-2 dark:bg-zinc-900">
+                                <p className="text-[10px] text-zinc-500">Giá trị tồn kho</p>
+                                <p className="mt-0.5 font-semibold text-zinc-900 dark:text-zinc-100">
+                                  {formatCompactVnd(inv.inventory_value_vnd)}
+                                </p>
+                              </div>
+                              <div className="rounded-lg bg-white/90 p-2 dark:bg-zinc-900">
+                                <p className="text-[10px] text-zinc-500">Mã sắp hết hàng</p>
+                                <p className="mt-0.5 font-semibold text-amber-700 dark:text-amber-400">
+                                  {numberFormatter.format(inv.low_stock_skus)} SKU
+                                </p>
+                              </div>
+                              <div className="rounded-lg bg-white/90 p-2 dark:bg-zinc-900">
+                                <p className="text-[10px] text-zinc-500">Tổng mã đang lưu</p>
+                                <p className="mt-0.5 font-semibold text-zinc-900 dark:text-zinc-100">
+                                  {numberFormatter.format(inv.total_skus)} SKU
+                                </p>
+                              </div>
+                            </div>
+                            {inv.address && (
+                              <p className="mt-2 flex items-center gap-1 text-[11px] text-zinc-600 dark:text-zinc-400">
+                                <MapPin className="h-3 w-3 shrink-0 text-indigo-500" />
+                                {inv.address}
+                              </p>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Replenishment Planner Table */}
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-7 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-semibold">
+              <Package className="h-4 w-4 text-indigo-600" />
+              Kế hoạch nhập hàng &amp; Dự báo 28 ngày
+            </h2>
+            <span className="text-xs text-zinc-500">
+              {filters.warehouseCode === "ALL" ? "Toàn hệ thống" : filters.warehouseCode} · Bấm dòng
+              để mở bảng chi tiết
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-zinc-200 text-zinc-500 dark:border-zinc-800">
+                <tr>
+                  <th className="py-2">SKU / Sản phẩm</th>
+                  <th className="py-2 text-right">Tồn kho</th>
+                  <th className="py-2 text-right">Dự báo 28 ngày</th>
+                  <th className="py-2 text-right">Đủ bán</th>
+                  <th className="py-2 text-right">Đề xuất nhập</th>
+                  <th className="py-2 text-right">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                {(forecast?.top_sku_forecasts ?? []).slice(0, 8).map((sku) => {
+                  const statusCfg =
+                    STOCK_STATUS_CONFIG[sku.stock_status ?? "HEALTHY"] ??
+                    STOCK_STATUS_CONFIG.HEALTHY;
+                  const reorderQty = sku.suggested_reorder_qty ?? 0;
                   return (
                     <tr
-                      key={b.warehouse_id}
-                      onClick={() =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          warehouseCode:
-                            prev.warehouseCode === b.warehouse_code
-                              ? "ALL"
-                              : (b.warehouse_code as BranchCode),
-                        }))
-                      }
-                      className={`cursor-pointer transition ${
-                        active
-                          ? "bg-indigo-50/70 dark:bg-indigo-950/30"
-                          : "hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
-                      }`}
+                      key={`${sku.variant_id}-${sku.warehouse_code}`}
+                      onClick={() => void openSkuDrawer(sku)}
+                      className="cursor-pointer transition hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20"
                     >
-                      <td className="py-3 font-medium">
-                        <div className="flex items-center gap-1.5">
-                          <ChevronRight
-                            className={`h-3.5 w-3.5 transition-transform ${
-                              active ? "rotate-90 text-indigo-600" : "text-zinc-400"
-                            }`}
-                          />
-                          <span>{b.warehouse_code}</span>
-                        </div>
-                        <p className="pl-5 text-xs text-zinc-500">
-                          {formatWarehouseName(b.warehouse_code, b.warehouse_name)}
+                      <td className="py-2.5 pr-2">
+                        <p className="font-semibold text-zinc-900 dark:text-zinc-100">{sku.sku}</p>
+                        <p className="max-w-[230px] truncate text-zinc-500">
+                          {sku.product_name} · {sku.warehouse_code}
                         </p>
                       </td>
-                      <td className="py-3 text-right font-medium">
-                        {formatCompactVnd(b.net_revenue_vnd)}
+                      <td className="py-2.5 text-right font-medium">
+                        {numberFormatter.format(sku.available_qty ?? 0)}
                       </td>
-                      <td className="py-3 text-right text-emerald-600 dark:text-emerald-400">
-                        {formatPct(b.margin_pct)}
+                      <td className="py-2.5 text-right">
+                        <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+                          {sku.forecast_28d_q50}
+                        </span>
+                        <span className="block text-[10px] text-zinc-400">
+                          {sku.forecast_28d_q10}–{sku.forecast_28d_q90}
+                        </span>
                       </td>
-                      <td className="py-3 text-right">
+                      <td className="py-2.5 text-right text-zinc-600 dark:text-zinc-300">
+                        {sku.days_of_cover !== null && sku.days_of_cover !== undefined
+                          ? `${sku.days_of_cover.toFixed(0)} ngày`
+                          : "—"}
+                      </td>
+                      <td className="py-2.5 text-right font-semibold">
+                        {reorderQty > 0 ? (
+                          <span className="text-rose-600 dark:text-rose-400">+{reorderQty} sp</span>
+                        ) : (
+                          <span className="text-zinc-400">Đủ</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 text-right">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${stockoutBadgeClass}`}
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusCfg.className}`}
                         >
-                          {inv ? `${inv.stockout_skus}/${inv.total_skus}` : "—"}
+                          {statusCfg.label}
                         </span>
                       </td>
                     </tr>
@@ -1012,79 +1321,26 @@ export default function AnalyticsDashboardClient() {
             </table>
           </div>
         </div>
-
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">
-              Dự báo nhu cầu 28 ngày theo sản phẩm
-            </h2>
-            <span className="text-xs text-zinc-500">
-              {filters.warehouseCode === "ALL" ? "Toàn hệ thống" : filters.warehouseCode} · Bấm dòng để xem chi tiết
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-200 text-zinc-500 dark:border-zinc-800">
-                <tr>
-                  <th className="py-2">SKU / Sản phẩm</th>
-                  <th className="py-2 text-right">Bán 7 ngày</th>
-                  <th className="py-2 text-right">Thấp</th>
-                  <th className="py-2 text-right">Dự kiến</th>
-                  <th className="py-2 text-right">Cao</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {(forecast?.top_sku_forecasts ?? []).slice(0, 8).map((sku) => (
-                  <tr
-                    key={`${sku.variant_id}-${sku.warehouse_code}`}
-                    onClick={() => {
-                      if (sku.product_id) setSelectedForecastProductId(sku.product_id);
-                    }}
-                    className={
-                      sku.product_id
-                        ? "cursor-pointer transition hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20"
-                        : ""
-                    }
-                  >
-                    <td className="py-2.5">
-                      <p className="font-semibold">{sku.sku}</p>
-                      <p className="text-zinc-500">
-                        {sku.product_name} · {sku.warehouse_code}
-                      </p>
-                    </td>
-                    <td className="py-2.5 text-right">{sku.units_sold_7d}</td>
-                    <td className="py-2.5 text-right text-zinc-500">{sku.forecast_28d_q10}</td>
-                    <td className="py-2.5 text-right font-semibold text-indigo-600 dark:text-indigo-400">
-                      {sku.forecast_28d_q50}
-                    </td>
-                    <td className="py-2.5 text-right text-zinc-500">{sku.forecast_28d_q90}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
       </section>
 
-      {/* Viz 4 & Viz 5: Conversion Funnel + Operational Security Center */}
+      {/* Viz 4: 4-Step Non-Duplicate Funnel + Interactive Affiliate Performance Table */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-5 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-base font-semibold">
               <Link2 className="h-4 w-4 text-indigo-600" />
-              Phễu chuyển đổi 5 bước &amp; Affiliate
+              Phễu chuyển đổi 4 bước
             </h2>
             <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
-              Tỷ lệ chuyển đổi tổng:{" "}
+              Chuyển đổi tổng:{" "}
               {funnel ? formatPct(funnel.conversion_rates.overall_conversion_pct) : "—"}
             </span>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {funnelSteps.map((step, idx) => {
               const topCount = Math.max(funnelSteps[0]?.count ?? 0, 1);
-              const barPct =
-                step.count <= 0 ? 0 : Math.max((step.count / topCount) * 100, 3);
+              const barPct = step.count <= 0 ? 0 : Math.max((step.count / topCount) * 100, 3);
               return (
                 <div key={step.key}>
                   <div className="flex items-center justify-between text-xs">
@@ -1095,7 +1351,7 @@ export default function AnalyticsDashboardClient() {
                       {numberFormatter.format(step.count)} ({formatPct(step.ratePct)})
                     </span>
                   </div>
-                  <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                  <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
                     <div
                       className="h-full rounded-full bg-indigo-600 transition-all dark:bg-indigo-500"
                       style={{ width: `${barPct}%` }}
@@ -1105,139 +1361,222 @@ export default function AnalyticsDashboardClient() {
               );
             })}
           </div>
-
-          <div className="mt-5 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-            <h3 className="text-xs font-semibold text-zinc-500 uppercase">
-              Đối tác Affiliate đang hoạt động
-            </h3>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {(funnel?.affiliate_partners ?? []).map((partner) => (
-                <div
-                  key={partner.id}
-                  className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-950"
-                >
-                  <p className="font-semibold">{formatPartnerName(partner.display_name)}</p>
-                  <p className="mt-0.5 text-zinc-500">
-                    {partner.code} · Hoa hồng {(partner.commission_rate_bps / 100).toFixed(1)}%
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-base font-semibold">
-              <ShieldCheck className="h-4 w-4 text-rose-600" />
-              An toàn vận hành &amp; Kiểm soát gian lận
-            </h2>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                security?.audit_chain_intact
-                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                  : "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
-              }`}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Nhật ký toàn vẹn ({security?.audit_events_count ?? 0})
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-7 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold">Hiệu quả Đối tác Affiliate</h2>
+              <p className="text-xs text-zinc-500">
+                Theo dõi mã giới thiệu, tỷ lệ hoa hồng và đơn hàng ghi nhận qua liên kết đối tác
+              </p>
+            </div>
+            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+              {(funnel?.affiliate_partners ?? []).length} đối tác đang hoạt động
             </span>
           </div>
 
-          {/* Operational Rates + API Server Memory Bar */}
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            <div className="rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-950">
-              <p className="text-zinc-500">Tỷ lệ hủy đơn</p>
-              <p className="mt-1 text-sm font-bold">
-                {security ? formatPct(security.order_cancel_rate_pct) : "—"}
-              </p>
-            </div>
-            <div className="rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-950">
-              <p className="text-zinc-500">Tỷ lệ hoàn/trả</p>
-              <p className="mt-1 text-sm font-bold">
-                {security ? formatPct(security.order_return_rate_pct) : "—"}
-              </p>
-            </div>
-            <div className="rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-950">
-              <p className="text-zinc-500">Lỗi thanh toán</p>
-              <p className="mt-1 text-sm font-bold">
-                {security ? formatPct(security.payment_failure_rate_pct) : "—"}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 rounded-xl border border-zinc-200 p-3 text-xs dark:border-zinc-800">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-medium">
-                <Cpu className="h-3.5 w-3.5 text-indigo-600" />
-                Bộ nhớ máy chủ API
-              </span>
-              <span className={isRssHealthy ? "text-emerald-600" : "text-rose-600"}>
-                {rssCurrent > 0 ? `${rssCurrent.toFixed(1)} MB / ${rssLimit} MB` : "Đang đo..."}
-              </span>
-            </div>
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  isRssHealthy ? "bg-emerald-500" : "bg-rose-500"
-                }`}
-                style={{ width: `${rssPct}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="mt-4 space-y-2.5">
-            {(security?.alerts ?? []).slice(0, 4).map((alert) => {
-              const sevUpper = alert.severity.toUpperCase();
-              const isHigh = sevUpper === "HIGH" || sevUpper === "CRITICAL";
-              const features = extractTopFeatures(alert.explanation_json);
-              return (
-                <div
-                  key={alert.id}
-                  className="rounded-xl border border-zinc-200 p-3 text-xs dark:border-zinc-800"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">
-                      {ANOMALY_TYPE_LABELS[alert.anomaly_type] ?? alert.anomaly_type}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        isHigh
-                          ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
-                          : "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
-                      }`}
-                    >
-                      {SEVERITY_LABELS[sevUpper] ?? sevUpper} · {(alert.score * 100).toFixed(0)}%
-                    </span>
-                  </div>
-                  <p className="mt-1 text-zinc-600 dark:text-zinc-400">
-                    {extractReasonVi(alert.explanation_json)}
-                  </p>
-                  {features.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {features.map((feat) => (
-                        <span
-                          key={feat}
-                          className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-                        >
-                          {FEATURE_LABELS[feat] ?? feat}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-zinc-200 text-zinc-500 dark:border-zinc-800">
+                <tr>
+                  <th className="py-2">Đối tác &amp; Mã giới thiệu</th>
+                  <th className="py-2 text-right">Hoa hồng</th>
+                  <th className="py-2 text-right">Đơn ghi nhận</th>
+                  <th className="py-2 text-right">Doanh thu</th>
+                  <th className="py-2 text-right">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                {(funnel?.affiliate_partners ?? []).map((partner) => {
+                  const isCopied = copiedCode === partner.code;
+                  return (
+                    <tr key={partner.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
+                      <td className="py-3">
+                        <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                          {formatPartnerName(partner.display_name)}
+                        </p>
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                            {partner.code}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyAffiliateCode(partner.code)}
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="h-3 w-3" />
+                                Đã chép
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                Sao chép mã
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                      <td className="py-3 text-right font-semibold">
+                        {(partner.commission_rate_bps / 100).toFixed(1)}%
+                      </td>
+                      <td className="py-3 text-right text-zinc-500">0 đơn</td>
+                      <td className="py-3 text-right text-zinc-500">0 đ</td>
+                      <td className="py-3 text-right">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                          <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+                          Chưa phát sinh đơn
                         </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
 
+      {/* Unified AI Operations Center (Fraud + VoC/QC + Quick Forecast) */}
       <AiOpsPanels
         alerts={security?.alerts ?? []}
+        operationalRates={
+          security
+            ? {
+                cancelRatePct: security.order_cancel_rate_pct,
+                returnRatePct: security.order_return_rate_pct,
+                paymentFailureRatePct: security.payment_failure_rate_pct,
+              }
+            : null
+        }
         forecastProducts={forecastProductOptions}
-        selectedProductId={selectedForecastProductId}
+        refreshTick={refreshTick}
         onAlertUpdated={() => setRefreshTick((n) => n + 1)}
       />
+
+      {/* Right-Side Slide-Over Drawer for SKU Replenishment Detail */}
+      {drawerSku && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]"
+          onClick={() => setDrawerSku(null)}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chi tiết dự báo & đề xuất nhập hàng"
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-md flex-col overflow-y-auto border-l border-zinc-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800">
+              <div>
+                <p className="font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                  {drawerSku.sku} · {drawerSku.warehouse_code}
+                </p>
+                <h3 className="mt-1 text-base font-bold">{drawerSku.product_name}</h3>
+                {(drawerSku.size || drawerSku.color) && (
+                  <p className="mt-0.5 text-xs text-zinc-500">
+                    {[drawerSku.color, drawerSku.size].filter(Boolean).join(" · ")}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerSku(null)}
+                aria-label="Đóng bảng chi tiết"
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-4 text-xs">
+              {/* Instant KPIs from Replenishment Row */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                  <p className="text-zinc-500">Tồn kho hiện tại ({drawerSku.warehouse_code})</p>
+                  <p className="mt-1 text-xl font-bold">
+                    {numberFormatter.format(drawerSku.available_qty ?? 0)} sp
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-zinc-500">
+                    Đủ bán:{" "}
+                    {drawerSku.days_of_cover !== null && drawerSku.days_of_cover !== undefined
+                      ? `${drawerSku.days_of_cover.toFixed(1)} ngày`
+                      : "Chưa đủ dữ liệu"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                  <p className="text-zinc-500">Đề xuất nhập bổ sung</p>
+                  <p className="mt-1 text-xl font-bold text-indigo-600 dark:text-indigo-400">
+                    +{numberFormatter.format(drawerSku.suggested_reorder_qty ?? 0)} sp
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-zinc-500">
+                    Dự báo 28 ngày: {drawerSku.forecast_28d_q50} ({drawerSku.forecast_28d_q10}–
+                    {drawerSku.forecast_28d_q90})
+                  </p>
+                </div>
+              </div>
+
+              {/* Live Product-Level Forecast Breakdown */}
+              <div className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+                <h4 className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  Phân tích dự báo toàn hệ thống (28 ngày)
+                </h4>
+                {drawerLoading ? (
+                  <p className="mt-3 text-zinc-500">Đang tải dữ liệu dự báo chi tiết...</p>
+                ) : drawerError ? (
+                  <p className="mt-3 text-amber-700 dark:text-amber-400">{drawerError}</p>
+                ) : drawerForecast ? (
+                  <div className="mt-3 space-y-3">
+                    <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                      <span>
+                        Nguồn:{" "}
+                        {FORECAST_SOURCE_LABELS[drawerForecast.source] ?? drawerForecast.source}
+                      </span>
+                      <span>Khung {drawerForecast.horizon_days} ngày</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="rounded-lg bg-zinc-50 p-2.5 dark:bg-zinc-900">
+                        <p className="text-[11px] text-zinc-500">Dự kiến bán toàn SPU</p>
+                        <p className="mt-0.5 text-base font-bold">
+                          {numberFormatter.format(drawerForecast.forecast_28d_q50)} sp
+                        </p>
+                        <p className="text-[10px] text-zinc-500">
+                          Khoảng {drawerForecast.forecast_28d_q10}–{drawerForecast.forecast_28d_q90}{" "}
+                          sp
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-zinc-50 p-2.5 dark:bg-zinc-900">
+                        <p className="text-[11px] text-zinc-500">Bán 7 ngày gần nhất</p>
+                        <p className="mt-0.5 text-base font-bold">
+                          {numberFormatter.format(drawerForecast.units_sold_7d)} sp
+                        </p>
+                        <p className="text-[10px] text-zinc-500">
+                          {drawerForecast.is_fallback ? "Ước tính nhanh" : "Dự báo định kỳ"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 dark:border-indigo-950 dark:bg-indigo-950/30">
+                      <p className="text-[11px] text-indigo-800 dark:text-indigo-300">
+                        Doanh thu dự kiến 28 ngày (toàn SPU):{" "}
+                        <span className="font-bold">
+                          {formatVnd(drawerForecast.projected_revenue_q50_vnd)}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              <p className="text-[11px] text-zinc-500">
+                Nhấn <kbd className="rounded border px-1 py-0.5 font-mono">Esc</kbd> hoặc bấm ra
+                ngoài để đóng bảng chi tiết.
+              </p>
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

@@ -412,6 +412,124 @@ class AnalyticsBIRepo:
             warehouse_code,
         )
 
+    async def fetch_cross_filtered_overview_totals(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        channel: str | None,
+        warehouse_code: str | None,
+    ) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            WITH filtered_orders AS (
+                SELECT
+                    o.id,
+                    o.subtotal_vnd,
+                    o.discount_amount,
+                    o.platform_fee_vnd,
+                    o.platform_tax_withheld_vnd
+                FROM public.orders o
+                INNER JOIN public.warehouses w ON w.id = o.warehouse_id
+                WHERE o.status NOT IN ('DRAFT', 'CANCELLED', 'PENDING_PAYMENT', 'RETURNED')
+                  AND (
+                      $1::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+                  )
+                  AND (
+                      $2::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+                  )
+                  AND ($3::text IS NULL OR o.channel = $3::text)
+                  AND ($4::text IS NULL OR w.code = $4::text)
+            ),
+            oi_agg AS (
+                SELECT
+                    oi.order_id,
+                    COALESCE(SUM(oi.qty * oi.unit_cost), 0)::bigint AS cogs_vnd
+                FROM public.order_items oi
+                INNER JOIN filtered_orders fo ON fo.id = oi.order_id
+                GROUP BY oi.order_id
+            ),
+            re_agg AS (
+                SELECT
+                    re.order_id,
+                    COALESCE(
+                        SUM(re.refund_vnd) FILTER (
+                            WHERE re.status = 'COMPLETED' AND re.type = 'RETURN'
+                        ),
+                        0
+                    )::bigint AS refund_vnd
+                FROM public.returns_exchanges re
+                INNER JOIN filtered_orders fo ON fo.id = re.order_id
+                GROUP BY re.order_id
+            )
+            SELECT
+                COUNT(*)::bigint AS order_count,
+                COALESCE(SUM(fo.subtotal_vnd), 0)::bigint AS gross_revenue_vnd,
+                COALESCE(
+                    SUM(
+                        GREATEST(
+                            0,
+                            fo.subtotal_vnd - fo.discount_amount - COALESCE(re.refund_vnd, 0)
+                        )
+                    ),
+                    0
+                )::bigint AS net_revenue_vnd,
+                COALESCE(SUM(COALESCE(oi.cogs_vnd, 0)), 0)::bigint AS cogs_vnd,
+                COALESCE(SUM(fo.platform_fee_vnd), 0)::bigint AS fee_vnd,
+                COALESCE(SUM(fo.platform_tax_withheld_vnd), 0)::bigint AS tax_withheld_vnd
+            FROM filtered_orders fo
+            LEFT JOIN oi_agg oi ON oi.order_id = fo.id
+            LEFT JOIN re_agg re ON re.order_id = fo.id
+            """,
+            start_date,
+            end_date,
+            channel,
+            warehouse_code,
+        )
+
+    async def fetch_cross_filtered_daily_series(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        channel: str | None,
+        warehouse_code: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS revenue_date,
+                COUNT(*)::bigint AS order_count,
+                COALESCE(SUM(o.subtotal_vnd), 0)::bigint AS gross_subtotal_vnd,
+                COALESCE(SUM(o.discount_amount), 0)::bigint AS discount_total_vnd,
+                COALESCE(
+                    SUM(GREATEST(0, o.subtotal_vnd - o.discount_amount)),
+                    0
+                )::bigint AS gross_revenue_vnd
+            FROM public.orders o
+            INNER JOIN public.warehouses w ON w.id = o.warehouse_id
+            WHERE o.status NOT IN ('DRAFT', 'CANCELLED', 'PENDING_PAYMENT', 'RETURNED')
+              AND (
+                  $1::date IS NULL
+                  OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+              )
+              AND (
+                  $2::date IS NULL
+                  OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+              )
+              AND ($3::text IS NULL OR o.channel = $3::text)
+              AND ($4::text IS NULL OR w.code = $4::text)
+            GROUP BY (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            ORDER BY revenue_date ASC
+            """,
+            start_date,
+            end_date,
+            channel,
+            warehouse_code,
+        )
+
     async def fetch_top_sku_velocity(
         self,
         *,
@@ -432,11 +550,14 @@ class AnalyticsBIRepo:
                 w.code AS warehouse_code,
                 w.name AS warehouse_name,
                 COALESCE(v.units_sold_7d, 0)::bigint AS units_sold_7d,
-                COALESCE(v.net_sales_7d_vnd, 0)::bigint AS net_sales_7d_vnd
+                COALESCE(v.net_sales_7d_vnd, 0)::bigint AS net_sales_7d_vnd,
+                COALESCE(ib.available, 0)::bigint AS available_qty
             FROM public.mv_sku_velocity_7d v
             INNER JOIN public.product_variants pv ON pv.id = v.variant_id
             INNER JOIN public.products p ON p.id = pv.product_id
             INNER JOIN public.warehouses w ON w.id = v.warehouse_id
+            LEFT JOIN public.inventory_balances ib
+                ON ib.variant_id = v.variant_id AND ib.warehouse_id = v.warehouse_id
             WHERE ($1::text IS NULL OR w.code = $1::text)
             ORDER BY v.units_sold_7d DESC, v.net_sales_7d_vnd DESC, pv.sku ASC
             LIMIT $2::int
@@ -471,8 +592,12 @@ class AnalyticsBIRepo:
             """
             SELECT
                 a.id,
+                RIGHT(a.id::text, 8) AS short_id,
                 a.entity_type,
                 a.entity_id,
+                o.order_code,
+                o.total_vnd AS order_total_vnd,
+                o.channel AS order_channel,
                 a.warehouse_id,
                 w.code AS warehouse_code,
                 w.name AS warehouse_name,
@@ -485,6 +610,7 @@ class AnalyticsBIRepo:
                 a.explanation_json
             FROM public.anomaly_alerts a
             LEFT JOIN public.warehouses w ON w.id = a.warehouse_id
+            LEFT JOIN public.orders o ON o.id = a.entity_id
             ORDER BY
                 CASE UPPER(a.severity)
                     WHEN 'CRITICAL' THEN 4
@@ -495,6 +621,84 @@ class AnalyticsBIRepo:
                 a.score DESC,
                 a.scored_at DESC,
                 a.id DESC
+            LIMIT $1::int
+            """,
+            limit,
+        )
+
+    async def fetch_voc_coverage(self) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            SELECT
+                (SELECT COUNT(*)::bigint FROM public.review_absa_predictions) AS analyzed_reviews,
+                (SELECT COUNT(*)::bigint FROM public.product_reviews) AS total_reviews,
+                (SELECT COUNT(*)::bigint FROM public.product_aspect_qc_summary) AS total_qc_rows,
+                (
+                    SELECT COUNT(*)::bigint
+                    FROM public.product_aspect_qc_summary
+                    WHERE UPPER(qc_alert_level) != 'OK'
+                ) AS flagged_qc_rows
+            """
+        )
+
+    async def fetch_voc_aspect_scorecard(self) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                aspect_key,
+                COALESCE(SUM(n_active), 0)::bigint AS n_active,
+                COALESCE(SUM(n_pos), 0)::bigint AS n_pos,
+                COALESCE(SUM(n_neu), 0)::bigint AS n_neu,
+                COALESCE(SUM(n_neg), 0)::bigint AS n_neg,
+                COUNT(*) FILTER (
+                    WHERE UPPER(qc_alert_level) != 'OK'
+                )::bigint AS flagged_products_count
+            FROM public.product_aspect_qc_summary
+            GROUP BY aspect_key
+            ORDER BY COALESCE(SUM(n_neg), 0) DESC, aspect_key ASC
+            """
+        )
+
+    async def fetch_voc_qc_alerts(self, *, limit: int) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                q.product_id,
+                p.spu_code,
+                p.name AS product_name,
+                q.aspect_key,
+                q.n_active::bigint AS n_active,
+                q.n_neg::bigint AS n_neg,
+                q.eb_neg_rate::float8 AS eb_neg_rate,
+                q.qc_alert_level,
+                COALESCE(
+                    (
+                        SELECT ARRAY_AGG(sub.comment)
+                        FROM (
+                            SELECT pr.comment
+                            FROM public.product_reviews pr
+                            WHERE pr.product_id = q.product_id
+                              AND pr.rating <= 3
+                              AND pr.comment IS NOT NULL
+                              AND LENGTH(TRIM(pr.comment)) > 0
+                            ORDER BY pr.rating ASC, pr.created_at DESC
+                            LIMIT 2
+                        ) sub
+                    ),
+                    ARRAY[]::text[]
+                ) AS sample_comments
+            FROM public.product_aspect_qc_summary q
+            INNER JOIN public.products p ON p.id = q.product_id
+            WHERE q.n_neg > 0 OR UPPER(q.qc_alert_level) != 'OK'
+            ORDER BY
+                CASE UPPER(q.qc_alert_level)
+                    WHEN 'HIGH' THEN 3
+                    WHEN 'MEDIUM' THEN 2
+                    ELSE 1
+                END DESC,
+                q.eb_neg_rate DESC,
+                q.n_neg DESC,
+                p.name ASC
             LIMIT $1::int
             """,
             limit,

@@ -1412,6 +1412,61 @@
         }
       }
     },
+    "/api/v1/analytics/voc-qc": {
+      "get": {
+        "tags": [
+          "analytics_bi"
+        ],
+        "summary": "Analytics Voc Qc",
+        "operationId": "analytics_voc_qc",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 15,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VocQcSummaryResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/ping": {
       "get": {
         "tags": [
@@ -1831,6 +1886,17 @@
             "format": "uuid",
             "title": "Id"
           },
+          "short_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Id"
+          },
           "entity_type": {
             "type": "string",
             "title": "Entity Type"
@@ -1846,6 +1912,39 @@
               }
             ],
             "title": "Entity Id"
+          },
+          "order_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Code"
+          },
+          "order_total_vnd": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Total Vnd"
+          },
+          "order_channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Channel"
           },
           "warehouse_id": {
             "anyOf": [
@@ -2004,6 +2103,60 @@
           "polarity_probs"
         ],
         "title": "AspectPrediction"
+      },
+      "AspectScorecardItem": {
+        "properties": {
+          "aspect_key": {
+            "type": "string",
+            "title": "Aspect Key"
+          },
+          "n_active": {
+            "type": "integer",
+            "title": "N Active"
+          },
+          "n_pos": {
+            "type": "integer",
+            "title": "N Pos"
+          },
+          "n_neu": {
+            "type": "integer",
+            "title": "N Neu"
+          },
+          "n_neg": {
+            "type": "integer",
+            "title": "N Neg"
+          },
+          "pos_pct": {
+            "type": "number",
+            "title": "Pos Pct"
+          },
+          "neu_pct": {
+            "type": "number",
+            "title": "Neu Pct"
+          },
+          "neg_pct": {
+            "type": "number",
+            "title": "Neg Pct"
+          },
+          "flagged_products_count": {
+            "type": "integer",
+            "title": "Flagged Products Count",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "aspect_key",
+          "n_active",
+          "n_pos",
+          "n_neu",
+          "n_neg",
+          "pos_pct",
+          "neu_pct",
+          "neg_pct"
+        ],
+        "title": "AspectScorecardItem"
       },
       "Body_ai_inference_visual_search": {
         "properties": {
@@ -3160,6 +3313,69 @@
         ],
         "title": "ProductForecastResponse"
       },
+      "QcProductAlertItem": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "spu_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spu Code"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "aspect_key": {
+            "type": "string",
+            "title": "Aspect Key"
+          },
+          "n_active": {
+            "type": "integer",
+            "title": "N Active"
+          },
+          "n_neg": {
+            "type": "integer",
+            "title": "N Neg"
+          },
+          "eb_neg_rate": {
+            "type": "number",
+            "title": "Eb Neg Rate"
+          },
+          "qc_alert_level": {
+            "type": "string",
+            "title": "Qc Alert Level"
+          },
+          "sample_comments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sample Comments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "product_name",
+          "aspect_key",
+          "n_active",
+          "n_neg",
+          "eb_neg_rate",
+          "qc_alert_level"
+        ],
+        "title": "QcProductAlertItem"
+      },
       "RationaleSpan": {
         "properties": {
           "text": {
@@ -3706,6 +3922,32 @@
           "forecast_28d_q90": {
             "type": "integer",
             "title": "Forecast 28D Q90"
+          },
+          "available_qty": {
+            "type": "integer",
+            "title": "Available Qty",
+            "default": 0
+          },
+          "days_of_cover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Of Cover"
+          },
+          "suggested_reorder_qty": {
+            "type": "integer",
+            "title": "Suggested Reorder Qty",
+            "default": 0
+          },
+          "stock_status": {
+            "type": "string",
+            "title": "Stock Status",
+            "default": "HEALTHY"
           }
         },
         "additionalProperties": false,
@@ -3913,6 +4155,51 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VocQcSummaryResponse": {
+        "properties": {
+          "analyzed_reviews": {
+            "type": "integer",
+            "title": "Analyzed Reviews"
+          },
+          "total_reviews": {
+            "type": "integer",
+            "title": "Total Reviews"
+          },
+          "total_qc_rows": {
+            "type": "integer",
+            "title": "Total Qc Rows"
+          },
+          "flagged_qc_rows": {
+            "type": "integer",
+            "title": "Flagged Qc Rows"
+          },
+          "aspect_scorecard": {
+            "items": {
+              "$ref": "#/components/schemas/AspectScorecardItem"
+            },
+            "type": "array",
+            "title": "Aspect Scorecard"
+          },
+          "qc_alerts": {
+            "items": {
+              "$ref": "#/components/schemas/QcProductAlertItem"
+            },
+            "type": "array",
+            "title": "Qc Alerts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "analyzed_reviews",
+          "total_reviews",
+          "total_qc_rows",
+          "flagged_qc_rows",
+          "aspect_scorecard",
+          "qc_alerts"
+        ],
+        "title": "VocQcSummaryResponse"
       },
       "WarehouseHealthItem": {
         "properties": {

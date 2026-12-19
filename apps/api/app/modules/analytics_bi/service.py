@@ -17,6 +17,7 @@ from app.modules.analytics_bi.repo import AnalyticsBIRepo
 from app.modules.analytics_bi.schemas import (
     AffiliatePartnerItem,
     AnomalyAlertItem,
+    AspectScorecardItem,
     BranchBreakdownItem,
     ChannelBreakdownItem,
     CohortSeriesPoint,
@@ -29,9 +30,11 @@ from app.modules.analytics_bi.schemas import (
     ModulePingResponse,
     OverviewKPIs,
     OverviewResponse,
+    QcProductAlertItem,
     SecurityHealthResponse,
     SkuForecastItem,
     UtmBreakdownItem,
+    VocQcSummaryResponse,
     WarehouseHealthItem,
 )
 
@@ -186,18 +189,53 @@ async def get_overview_analytics(
 
     async with pool.acquire() as conn:
         repo = AnalyticsBIRepo(conn)
-        rev_row = await repo.fetch_revenue_totals(
-            start_date=start_date, end_date=end_date, channel=norm_channel
-        )
-        branch_row = await repo.fetch_branch_margin_totals(
-            start_date=start_date, end_date=end_date, warehouse_code=norm_wh
-        )
-        payout_row = await repo.fetch_marketplace_payout_totals(
-            start_date=start_date, end_date=end_date, channel=norm_channel
-        )
-        daily_rows = await repo.fetch_daily_revenue_series(
-            start_date=start_date, end_date=end_date, channel=norm_channel
-        )
+        cross_row = None
+        if norm_channel is not None or norm_wh is not None:
+            cross_row = await repo.fetch_cross_filtered_overview_totals(
+                start_date=start_date,
+                end_date=end_date,
+                channel=norm_channel,
+                warehouse_code=norm_wh,
+            )
+
+        if cross_row is not None and "order_count" in cross_row:
+            order_count = int(cross_row["order_count"])
+            gross_revenue_vnd = int(cross_row["gross_revenue_vnd"])
+            net_revenue_vnd = min(int(cross_row["net_revenue_vnd"]), gross_revenue_vnd)
+            cogs_vnd = int(cross_row["cogs_vnd"])
+            marketplace_fee_vnd = int(cross_row["fee_vnd"])
+            tax_withheld_vnd = int(cross_row["tax_withheld_vnd"])
+            daily_rows = await repo.fetch_cross_filtered_daily_series(
+                start_date=start_date,
+                end_date=end_date,
+                channel=norm_channel,
+                warehouse_code=norm_wh,
+            )
+            if not daily_rows:
+                daily_rows = await repo.fetch_daily_revenue_series(
+                    start_date=start_date, end_date=end_date, channel=norm_channel
+                )
+        else:
+            rev_row = await repo.fetch_revenue_totals(
+                start_date=start_date, end_date=end_date, channel=norm_channel
+            )
+            branch_row = await repo.fetch_branch_margin_totals(
+                start_date=start_date, end_date=end_date, warehouse_code=norm_wh
+            )
+            payout_row = await repo.fetch_marketplace_payout_totals(
+                start_date=start_date, end_date=end_date, channel=norm_channel
+            )
+            daily_rows = await repo.fetch_daily_revenue_series(
+                start_date=start_date, end_date=end_date, channel=norm_channel
+            )
+            order_count = int(rev_row["order_count"]) if rev_row else 0
+            gross_revenue_vnd = int(rev_row["gross_revenue_vnd"]) if rev_row else 0
+            raw_net = int(branch_row["net_revenue_vnd"]) if branch_row else 0
+            net_revenue_vnd = min(raw_net, gross_revenue_vnd) if gross_revenue_vnd > 0 else raw_net
+            cogs_vnd = int(branch_row["cogs_vnd"]) if branch_row else 0
+            marketplace_fee_vnd = int(payout_row["fee_vnd"]) if payout_row else 0
+            tax_withheld_vnd = int(payout_row["tax_withheld_vnd"]) if payout_row else 0
+
         channel_rows = await repo.fetch_channel_breakdown(
             start_date=start_date, end_date=end_date, channel=norm_channel
         )
@@ -206,13 +244,7 @@ async def get_overview_analytics(
         )
         cohort_rows = await repo.fetch_cohort_series(start_date=start_date, end_date=end_date)
 
-    order_count = int(rev_row["order_count"]) if rev_row else 0
-    gross_revenue_vnd = int(rev_row["gross_revenue_vnd"]) if rev_row else 0
-    net_revenue_vnd = int(branch_row["net_revenue_vnd"]) if branch_row else 0
-    cogs_vnd = int(branch_row["cogs_vnd"]) if branch_row else 0
     gross_margin_vnd = int(net_revenue_vnd - cogs_vnd)
-    marketplace_fee_vnd = int(payout_row["fee_vnd"]) if payout_row else 0
-    tax_withheld_vnd = int(payout_row["tax_withheld_vnd"]) if payout_row else 0
     aov_vnd = int(gross_revenue_vnd // order_count) if order_count > 0 else 0
 
     kpis = OverviewKPIs(
@@ -435,6 +467,22 @@ async def get_forecast_analytics(
     for r in sku_rows:
         units_7d = int(r["units_sold_7d"])
         q10, q50, q90 = _compute_28d_quantiles(units_7d)
+        raw_avail = r["available_qty"] if "available_qty" in r else None
+        available_qty = int(raw_avail) if raw_avail is not None else 0
+        daily_rate = q50 / 28.0 if q50 > 0 else 0.0
+        days_of_cover = round(available_qty / daily_rate, 1) if daily_rate > 0 else None
+        suggested_reorder_qty = max(0, q90 - available_qty)
+        if (available_qty <= 0 and q50 > 0) or (
+            days_of_cover is not None and days_of_cover < 7.0
+        ):
+            stock_status = "URGENT"
+        elif days_of_cover is not None and days_of_cover < 14.0:
+            stock_status = "WATCH"
+        elif days_of_cover is not None and days_of_cover <= 45.0:
+            stock_status = "HEALTHY"
+        else:
+            stock_status = "OVERSTOCK"
+
         top_sku_forecasts.append(
             SkuForecastItem(
                 variant_id=r["variant_id"],
@@ -452,6 +500,10 @@ async def get_forecast_analytics(
                 forecast_28d_q10=q10,
                 forecast_28d_q50=q50,
                 forecast_28d_q90=q90,
+                available_qty=available_qty,
+                days_of_cover=days_of_cover,
+                suggested_reorder_qty=suggested_reorder_qty,
+                stock_status=stock_status,
             )
         )
 
@@ -476,24 +528,37 @@ async def get_security_health_analytics(
         payment_row = await repo.fetch_payment_health_counts()
         audit_events_count, audit_chain_intact = await repo.fetch_audit_chain_status()
 
-    alerts = [
-        AnomalyAlertItem(
-            id=r["id"],
-            entity_type=str(r["entity_type"]),
-            entity_id=r["entity_id"],
-            warehouse_id=r["warehouse_id"],
-            warehouse_code=str(r["warehouse_code"]) if r["warehouse_code"] is not None else None,
-            warehouse_name=str(r["warehouse_name"]) if r["warehouse_name"] is not None else None,
-            anomaly_type=str(r["anomaly_type"]),
-            severity=str(r["severity"]),
-            score=round(float(r["score"]), 4),
-            status=str(r["status"]),
-            model_version=str(r["model_version"]) if r["model_version"] is not None else None,
-            scored_at=r["scored_at"],
-            explanation_json=_parse_explanation_json(r["explanation_json"]),
+    alerts: list[AnomalyAlertItem] = []
+    for r in alert_rows:
+        raw_short = r["short_id"] if "short_id" in r else None
+        raw_code = r["order_code"] if "order_code" in r else None
+        raw_total = r["order_total_vnd"] if "order_total_vnd" in r else None
+        raw_ch = r["order_channel"] if "order_channel" in r else None
+        alerts.append(
+            AnomalyAlertItem(
+                id=r["id"],
+                short_id=str(raw_short) if raw_short is not None else str(r["id"])[-8:],
+                entity_type=str(r["entity_type"]),
+                entity_id=r["entity_id"],
+                order_code=str(raw_code) if raw_code is not None else None,
+                order_total_vnd=int(raw_total) if raw_total is not None else None,
+                order_channel=str(raw_ch) if raw_ch is not None else None,
+                warehouse_id=r["warehouse_id"],
+                warehouse_code=(
+                    str(r["warehouse_code"]) if r["warehouse_code"] is not None else None
+                ),
+                warehouse_name=(
+                    str(r["warehouse_name"]) if r["warehouse_name"] is not None else None
+                ),
+                anomaly_type=str(r["anomaly_type"]),
+                severity=str(r["severity"]),
+                score=round(float(r["score"]), 4),
+                status=str(r["status"]),
+                model_version=str(r["model_version"]) if r["model_version"] is not None else None,
+                scored_at=r["scored_at"],
+                explanation_json=_parse_explanation_json(r["explanation_json"]),
+            )
         )
-        for r in alert_rows
-    ]
 
     total_orders = int(order_row["total_orders"]) if order_row else 0
     cancelled_orders = int(order_row["cancelled_orders"]) if order_row else 0
@@ -516,4 +581,55 @@ async def get_security_health_analytics(
         runtime_rss_mb=rss_mb,
         runtime_cgroup_mb=cgroup_mb,
         rss_limit_mb=RSS_LIMIT_MB,
+    )
+
+
+async def get_voc_qc_summary(
+    pool: asyncpg.Pool,
+    *,
+    limit: int,
+) -> VocQcSummaryResponse:
+    async with pool.acquire() as conn:
+        repo = AnalyticsBIRepo(conn)
+        cov_row = await repo.fetch_voc_coverage()
+        scorecard_rows = await repo.fetch_voc_aspect_scorecard()
+        alert_rows = await repo.fetch_voc_qc_alerts(limit=limit)
+
+    aspect_scorecard = [
+        AspectScorecardItem(
+            aspect_key=str(r["aspect_key"]),
+            n_active=int(r["n_active"]),
+            n_pos=int(r["n_pos"]),
+            n_neu=int(r["n_neu"]),
+            n_neg=int(r["n_neg"]),
+            pos_pct=_safe_pct(int(r["n_pos"]), int(r["n_active"])),
+            neu_pct=_safe_pct(int(r["n_neu"]), int(r["n_active"])),
+            neg_pct=_safe_pct(int(r["n_neg"]), int(r["n_active"])),
+            flagged_products_count=int(r["flagged_products_count"]),
+        )
+        for r in scorecard_rows
+    ]
+
+    qc_alerts = [
+        QcProductAlertItem(
+            product_id=r["product_id"],
+            spu_code=str(r["spu_code"]) if r["spu_code"] is not None else None,
+            product_name=str(r["product_name"]),
+            aspect_key=str(r["aspect_key"]),
+            n_active=int(r["n_active"]),
+            n_neg=int(r["n_neg"]),
+            eb_neg_rate=round(float(r["eb_neg_rate"]), 4),
+            qc_alert_level=str(r["qc_alert_level"]),
+            sample_comments=[str(c) for c in (r["sample_comments"] or []) if str(c).strip()],
+        )
+        for r in alert_rows
+    ]
+
+    return VocQcSummaryResponse(
+        analyzed_reviews=int(cov_row["analyzed_reviews"]) if cov_row else 0,
+        total_reviews=int(cov_row["total_reviews"]) if cov_row else 0,
+        total_qc_rows=int(cov_row["total_qc_rows"]) if cov_row else 0,
+        flagged_qc_rows=int(cov_row["flagged_qc_rows"]) if cov_row else 0,
+        aspect_scorecard=aspect_scorecard,
+        qc_alerts=qc_alerts,
     )

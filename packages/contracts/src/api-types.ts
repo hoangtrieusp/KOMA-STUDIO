@@ -361,6 +361,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/voc-qc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analytics Voc Qc */
+        get: operations["analytics_voc_qc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/ping": {
         parameters: {
             query?: never;
@@ -521,10 +538,18 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Short Id */
+            short_id?: string | null;
             /** Entity Type */
             entity_type: string;
             /** Entity Id */
             entity_id?: string | null;
+            /** Order Code */
+            order_code?: string | null;
+            /** Order Total Vnd */
+            order_total_vnd?: number | null;
+            /** Order Channel */
+            order_channel?: string | null;
             /** Warehouse Id */
             warehouse_id?: string | null;
             /** Warehouse Code */
@@ -575,6 +600,30 @@ export interface components {
             };
             /** Rationales */
             rationales?: components["schemas"]["RationaleSpan"][];
+        };
+        /** AspectScorecardItem */
+        AspectScorecardItem: {
+            /** Aspect Key */
+            aspect_key: string;
+            /** N Active */
+            n_active: number;
+            /** N Pos */
+            n_pos: number;
+            /** N Neu */
+            n_neu: number;
+            /** N Neg */
+            n_neg: number;
+            /** Pos Pct */
+            pos_pct: number;
+            /** Neu Pct */
+            neu_pct: number;
+            /** Neg Pct */
+            neg_pct: number;
+            /**
+             * Flagged Products Count
+             * @default 0
+             */
+            flagged_products_count: number;
         };
         /** Body_ai_inference_visual_search */
         Body_ai_inference_visual_search: {
@@ -1011,6 +1060,30 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** QcProductAlertItem */
+        QcProductAlertItem: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Spu Code */
+            spu_code?: string | null;
+            /** Product Name */
+            product_name: string;
+            /** Aspect Key */
+            aspect_key: string;
+            /** N Active */
+            n_active: number;
+            /** N Neg */
+            n_neg: number;
+            /** Eb Neg Rate */
+            eb_neg_rate: number;
+            /** Qc Alert Level */
+            qc_alert_level: string;
+            /** Sample Comments */
+            sample_comments?: string[];
+        };
         /** RationaleSpan */
         RationaleSpan: {
             /** Text */
@@ -1226,6 +1299,23 @@ export interface components {
             forecast_28d_q50: number;
             /** Forecast 28D Q90 */
             forecast_28d_q90: number;
+            /**
+             * Available Qty
+             * @default 0
+             */
+            available_qty: number;
+            /** Days Of Cover */
+            days_of_cover?: number | null;
+            /**
+             * Suggested Reorder Qty
+             * @default 0
+             */
+            suggested_reorder_qty: number;
+            /**
+             * Stock Status
+             * @default HEALTHY
+             */
+            stock_status: string;
         };
         /** StoreListResponse */
         StoreListResponse: {
@@ -1284,6 +1374,21 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VocQcSummaryResponse */
+        VocQcSummaryResponse: {
+            /** Analyzed Reviews */
+            analyzed_reviews: number;
+            /** Total Reviews */
+            total_reviews: number;
+            /** Total Qc Rows */
+            total_qc_rows: number;
+            /** Flagged Qc Rows */
+            flagged_qc_rows: number;
+            /** Aspect Scorecard */
+            aspect_scorecard: components["schemas"]["AspectScorecardItem"][];
+            /** Qc Alerts */
+            qc_alerts: components["schemas"]["QcProductAlertItem"][];
         };
         /** WarehouseHealthItem */
         WarehouseHealthItem: {
@@ -2361,6 +2466,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecurityHealthResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_voc_qc: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocQcSummaryResponse"];
                 };
             };
             /** @description Validation Error */

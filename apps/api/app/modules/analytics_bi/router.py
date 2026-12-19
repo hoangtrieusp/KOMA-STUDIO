@@ -16,6 +16,7 @@ from app.modules.analytics_bi.schemas import (
     ModulePingResponse,
     OverviewResponse,
     SecurityHealthResponse,
+    VocQcSummaryResponse,
 )
 from app.modules.analytics_bi.service import (
     get_forecast_analytics,
@@ -23,6 +24,7 @@ from app.modules.analytics_bi.service import (
     get_overview_analytics,
     get_ping_payload,
     get_security_health_analytics,
+    get_voc_qc_summary,
 )
 
 router = APIRouter(prefix="/analytics", tags=["analytics_bi"])
@@ -109,3 +111,16 @@ async def analytics_security_health(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> SecurityHealthResponse:
     return await get_security_health_analytics(pool, limit=limit)
+
+
+@router.get(
+    "/voc-qc",
+    operation_id="analytics_voc_qc",
+    response_model=VocQcSummaryResponse,
+    responses={503: {"model": ErrorEnvelope}},
+)
+async def analytics_voc_qc(
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 15,
+) -> VocQcSummaryResponse:
+    return await get_voc_qc_summary(pool, limit=limit)
