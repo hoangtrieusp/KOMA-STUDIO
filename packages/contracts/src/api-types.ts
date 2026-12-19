@@ -243,7 +243,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "parquet" | "onnx" | "npz" | "lgbm_txt" | "joblib";
+            kind: "parquet" | "onnx" | "npz" | "lgbm_txt" | "joblib" | "json";
             /** Path */
             path: string;
             /**
@@ -826,7 +826,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const artifactEntryKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArtifactEntry"]["kind"]> = ["parquet", "onnx", "npz", "lgbm_txt", "joblib"];
+export const artifactEntryKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArtifactEntry"]["kind"]> = ["parquet", "onnx", "npz", "lgbm_txt", "joblib", "json"];
 export const artifactsManifestStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArtifactsManifest"]["stage"]> = ["PRE_DATA_EMPTY", "DATA_READY", "AI_READY"];
 export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["BAD_REQUEST", "VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "FORBIDDEN_BRANCH_SCOPE", "NOT_FOUND", "CONFLICT", "INSUFFICIENT_STOCK", "RESERVATION_EXPIRED", "VIRTUAL_WAREHOUSE_FORBIDDEN", "VOUCHER_INVALID", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "PAYMENT_ALREADY_SUCCEEDED", "RATE_LIMITED", "MODEL_NOT_LOADED", "SERVICE_UNAVAILABLE", "UPSTREAM_UNAVAILABLE", "INTERNAL_ERROR"];
 export const fulfillmentMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FulfillmentMethod"]> = ["DELIVERY", "BOPIS", "POS_TAKEAWAY"];

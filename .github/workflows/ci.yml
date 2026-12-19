@@ -71,6 +71,7 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci
+      - run: npm run web:guard
       - run: npm --workspace=apps/web run typecheck
       - run: npm --workspace=apps/web run lint
       - run: npm --workspace=apps/web run build

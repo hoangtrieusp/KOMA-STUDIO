@@ -22,8 +22,13 @@
     "db:verify:pre": "node scripts/dev-ops.mjs db-verify-pre-data",
     "contracts:gen": "uv run python scripts/contracts.py generate",
     "contracts:check": "uv run python scripts/contracts.py check",
+    "models:fetch:local": "uv run python scripts/fetch_models.py --source local --verify",
+    "models:fetch:hf": "uv run python scripts/fetch_models.py --source hf --verify",
+    "models:verify": "uv run python scripts/fetch_models.py --verify",
+    "web:guard": "node scripts/check_web_invariants.mjs",
     "web:typecheck": "npm --workspace=apps/web run typecheck",
     "web:lint": "npm --workspace=apps/web run lint",
-    "web:build": "npm --workspace=apps/web run build"
+    "web:build": "npm --workspace=apps/web run build",
+    "guard:all": "node scripts/dev-ops.mjs guard-all"
   }
 }

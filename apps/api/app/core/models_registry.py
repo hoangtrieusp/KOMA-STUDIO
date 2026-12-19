@@ -9,11 +9,26 @@ from koma_contracts import ArtifactsManifest
 
 logger = logging.getLogger(__name__)
 
-_EXPECTED_FILES = {
-    "model1_siglip": "models/model1_siglip_int8.onnx",
-    "model2_forecast": "models/model2_tweedie.txt",
-    "model3_recsys": "models/model3_itemcf.npz",
-    "model4_anomaly": "models/model4_isoforest.joblib",
+# Canonical 5-model slots for KOMA STUDIO (ADR-02 / ADR-10):
+# - m1_retrieval: HF Spaces Free (16 GB) online encoder + Supabase pgvector
+# - m2_forecast:  GitHub Actions offline batch -> Supabase ai_insights
+# - m3_recsys:    Precomputed Top-K / lightweight .npz bundle
+# - m4_fraud:     3-seed bagged ONNX + Pure-NumPy SPC/Saabas (replaces IsolationForest)
+# - m5_absa:      Distilled INT8 ONNX (15.16 MB, 94.9 MB peak RSS) + hourly ST6 QC
+MODEL_SLOTS: tuple[str, ...] = (
+    "m1_retrieval",
+    "m2_forecast",
+    "m3_recsys",
+    "m4_fraud",
+    "m5_absa",
+)
+
+_SLOT_PREFIX_MAP: dict[str, str] = {
+    "m1_": "m1_retrieval",
+    "m2_": "m2_forecast",
+    "m3_": "m3_recsys",
+    "m4_": "m4_fraud",
+    "m5_": "m5_absa",
 }
 
 
@@ -50,6 +65,16 @@ def _load_manifest(manifest_path: Path | None) -> ArtifactsManifest | None:
         return None
 
 
+def _slot_for_key(key: str, rel_path: str) -> str | None:
+    for prefix, slot in _SLOT_PREFIX_MAP.items():
+        if key.startswith(prefix):
+            return slot
+    for slot in MODEL_SLOTS:
+        if f"models/{slot}/" in rel_path:
+            return slot
+    return None
+
+
 class ModelRegistry:
     def __init__(
         self,
@@ -62,42 +87,63 @@ class ModelRegistry:
         self.manifest_path = manifest_path
         self.manifest: ArtifactsManifest | None = _load_manifest(manifest_path)
         self._lock = asyncio.Lock()
-        self.status: dict[str, str] = {k: "missing" for k in _EXPECTED_FILES}
+        self.status: dict[str, str] = {slot: "missing" for slot in MODEL_SLOTS}
+        self.artifact_status: dict[str, str] = {}
 
     @property
     def models_loaded(self) -> bool:
-        return all(v == "loaded" for v in self.status.values())
+        return bool(self.status) and all(v == "loaded" for v in self.status.values())
 
     async def try_load_all(self) -> dict[str, str]:
         async with self._lock:
             gc.collect()
             manifest_entries = self.manifest.artifacts if self.manifest else {}
-            targets: dict[str, tuple[str, str | None]] = {
-                k: (rel, None) for k, rel in _EXPECTED_FILES.items()
+            grouped: dict[str, list[tuple[str, str, str, bool]]] = {
+                slot: [] for slot in MODEL_SLOTS
             }
             for key, entry in manifest_entries.items():
-                if entry.kind in ("onnx", "lgbm_txt", "npz", "joblib"):
-                    targets[key] = (entry.path, entry.sha256)
+                slot = _slot_for_key(key, entry.path)
+                if slot is not None:
+                    grouped[slot].append(
+                        (key, entry.path, entry.sha256, entry.required_at_boot)
+                    )
 
-            for key, (rel_path, expected_sha) in targets.items():
+            for slot in MODEL_SLOTS:
+                entries = grouped[slot]
+                if not entries:
+                    self.status[slot] = "missing"
+                    continue
+
                 rss = read_rss_mb()
                 if rss is not None and rss >= self.max_rss_mb:
                     logger.error(
-                        "Skipping %s load: RSS %.1f MB >= budget %.1f MB (Render 512 MB guard)",
-                        key,
+                        "Skipping %s check: RSS %.1f MB >= budget %.1f MB (Render 512 MB guard)",
+                        slot,
                         rss,
                         self.max_rss_mb,
                     )
-                    self.status[key] = "skipped_memory_budget"
+                    self.status[slot] = "skipped_memory_budget"
                     continue
 
-                target = self.artifacts_dir / rel_path
-                if not target.exists():
-                    logger.warning("Pre-AI mode: missing artifact %s", target)
-                    self.status[key] = "missing"
-                elif expected_sha and not verify_file_sha256(target, expected_sha):
-                    logger.error("Checksum mismatch for artifact %s", target)
-                    self.status[key] = "checksum_mismatch"
+                slot_states: list[str] = []
+                for key, rel_path, expected_sha, _required in entries:
+                    target = self.artifacts_dir / rel_path
+                    if not target.exists():
+                        logger.warning("Pre-AI mode: missing artifact %s", target)
+                        st = "missing"
+                    elif expected_sha and not verify_file_sha256(target, expected_sha):
+                        logger.error("Checksum mismatch for artifact %s", target)
+                        st = "checksum_mismatch"
+                    else:
+                        st = "ready_file_present"
+                    self.artifact_status[key] = st
+                    slot_states.append(st)
+
+                if "checksum_mismatch" in slot_states:
+                    self.status[slot] = "checksum_mismatch"
+                elif "missing" in slot_states:
+                    self.status[slot] = "missing"
                 else:
-                    self.status[key] = "ready_file_present"
+                    self.status[slot] = "ready_file_present"
+
             return dict(self.status)

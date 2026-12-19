@@ -100,7 +100,7 @@ class KomaSseEvent(BaseModel):
 class ArtifactEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["parquet", "onnx", "npz", "lgbm_txt", "joblib"]
+    kind: Literal["parquet", "onnx", "npz", "lgbm_txt", "joblib", "json"]
     version: str
     path: str = Field(pattern=r"^[^\\]+$")
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")

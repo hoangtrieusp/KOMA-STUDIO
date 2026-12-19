@@ -72,15 +72,35 @@ function setupLocal() {
   run(`${NPM} ci`);
   syncWasm();
   console.log("SETUP_LOCAL_OK");
+  console.log("Next steps:");
+  console.log("  1) Fill scripts/.env, apps/api/.env, apps/web/.env.local -> run `npm run preflight`");
+  console.log("  2) Pull 5 AI models (52 files, gitignored): `npm run models:fetch:hf` (or `npm run models:fetch:local`)");
+  console.log("  3) Run full local guard before PR: `npm run guard:all`");
+}
+
+function guardAll() {
+  repoGuard();
+  run("uv run python scripts/contracts.py check");
+  run("uv run ruff check apps/api packages/contracts scripts tests");
+  run("uv run ty check apps/api packages/contracts/python");
+  run("uv run pytest apps/api/tests tests/test_statistical_fidelity.py tests/test_ai_data_integrity.py");
+  run("node scripts/check_web_invariants.mjs");
+  run(`${NPM} --workspace=apps/web run typecheck`);
+  run(`${NPM} --workspace=apps/web run lint`);
+  run(`${NPM} --workspace=apps/web run build`);
+  console.log("GUARD_ALL_OK");
 }
 
 const cmd = process.argv[2] || "";
 if (cmd === "sync-wasm") syncWasm();
 else if (cmd === "repo-guard") repoGuard();
 else if (cmd === "setup-local") setupLocal();
+else if (cmd === "guard-all") guardAll();
 else if (cmd === "db-migrate-pre-data") run("uv run python scripts/db_ops.py migrate-pre");
 else if (cmd === "db-verify-pre-data") run("uv run python scripts/db_ops.py verify-pre");
 else {
-  console.error("Usage: node scripts/dev-ops.mjs [setup-local|sync-wasm|repo-guard|db-migrate-pre-data|db-verify-pre-data]");
+  console.error(
+    "Usage: node scripts/dev-ops.mjs [setup-local|sync-wasm|repo-guard|guard-all|db-migrate-pre-data|db-verify-pre-data]",
+  );
   process.exit(1);
 }
