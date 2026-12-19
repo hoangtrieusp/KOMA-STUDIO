@@ -1,6 +1,41 @@
 {
   "components": {
     "schemas": {
+      "AffiliatePartnerItem": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "commission_rate_bps": {
+            "title": "Commission Rate Bps",
+            "type": "integer"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "display_name",
+          "commission_rate_bps",
+          "status"
+        ],
+        "title": "AffiliatePartnerItem",
+        "type": "object"
+      },
       "AiResponseMeta": {
         "properties": {
           "degraded_fallback": {
@@ -43,6 +78,114 @@
           "model_version"
         ],
         "title": "AiResponseMeta",
+        "type": "object"
+      },
+      "AnomalyAlertItem": {
+        "additionalProperties": false,
+        "properties": {
+          "anomaly_type": {
+            "title": "Anomaly Type",
+            "type": "string"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "explanation_json": {
+            "additionalProperties": true,
+            "title": "Explanation Json",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "scored_at": {
+            "format": "date-time",
+            "title": "Scored At",
+            "type": "string"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "warehouse_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Code"
+          },
+          "warehouse_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Id"
+          },
+          "warehouse_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Name"
+          }
+        },
+        "required": [
+          "id",
+          "entity_type",
+          "anomaly_type",
+          "severity",
+          "score",
+          "status",
+          "scored_at"
+        ],
+        "title": "AnomalyAlertItem",
         "type": "object"
       },
       "ArtifactEntry": {
@@ -161,6 +304,200 @@
         "title": "ArtifactsManifest",
         "type": "object"
       },
+      "BranchBreakdownItem": {
+        "additionalProperties": false,
+        "properties": {
+          "cogs_vnd": {
+            "title": "Cogs Vnd",
+            "type": "integer"
+          },
+          "gross_margin_vnd": {
+            "title": "Gross Margin Vnd",
+            "type": "integer"
+          },
+          "margin_pct": {
+            "title": "Margin Pct",
+            "type": "number"
+          },
+          "net_revenue_vnd": {
+            "title": "Net Revenue Vnd",
+            "type": "integer"
+          },
+          "warehouse_code": {
+            "title": "Warehouse Code",
+            "type": "string"
+          },
+          "warehouse_id": {
+            "format": "uuid",
+            "title": "Warehouse Id",
+            "type": "string"
+          },
+          "warehouse_name": {
+            "title": "Warehouse Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouse_id",
+          "warehouse_code",
+          "warehouse_name",
+          "net_revenue_vnd",
+          "cogs_vnd",
+          "gross_margin_vnd",
+          "margin_pct"
+        ],
+        "title": "BranchBreakdownItem",
+        "type": "object"
+      },
+      "ChannelBreakdownItem": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "discount_total_vnd": {
+            "title": "Discount Total Vnd",
+            "type": "integer"
+          },
+          "fee_vnd": {
+            "title": "Fee Vnd",
+            "type": "integer"
+          },
+          "gross_revenue_vnd": {
+            "title": "Gross Revenue Vnd",
+            "type": "integer"
+          },
+          "gross_subtotal_vnd": {
+            "title": "Gross Subtotal Vnd",
+            "type": "integer"
+          },
+          "net_payout_vnd": {
+            "title": "Net Payout Vnd",
+            "type": "integer"
+          },
+          "order_count": {
+            "title": "Order Count",
+            "type": "integer"
+          },
+          "tax_withheld_vnd": {
+            "title": "Tax Withheld Vnd",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel",
+          "order_count",
+          "gross_subtotal_vnd",
+          "discount_total_vnd",
+          "gross_revenue_vnd",
+          "fee_vnd",
+          "tax_withheld_vnd",
+          "net_payout_vnd"
+        ],
+        "title": "ChannelBreakdownItem",
+        "type": "object"
+      },
+      "CohortSeriesPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "cohort_ltv_vnd": {
+            "title": "Cohort Ltv Vnd",
+            "type": "integer"
+          },
+          "cohort_month": {
+            "format": "date",
+            "title": "Cohort Month",
+            "type": "string"
+          },
+          "customer_count": {
+            "title": "Customer Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cohort_month",
+          "customer_count",
+          "cohort_ltv_vnd"
+        ],
+        "title": "CohortSeriesPoint",
+        "type": "object"
+      },
+      "DailyFunnelPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "add_to_carts": {
+            "title": "Add To Carts",
+            "type": "integer"
+          },
+          "begin_checkouts": {
+            "title": "Begin Checkouts",
+            "type": "integer"
+          },
+          "event_date": {
+            "format": "date",
+            "title": "Event Date",
+            "type": "string"
+          },
+          "page_views": {
+            "title": "Page Views",
+            "type": "integer"
+          },
+          "product_views": {
+            "title": "Product Views",
+            "type": "integer"
+          },
+          "purchases": {
+            "title": "Purchases",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event_date",
+          "page_views",
+          "product_views",
+          "add_to_carts",
+          "begin_checkouts",
+          "purchases"
+        ],
+        "title": "DailyFunnelPoint",
+        "type": "object"
+      },
+      "DailyRevenuePoint": {
+        "additionalProperties": false,
+        "properties": {
+          "discount_total_vnd": {
+            "title": "Discount Total Vnd",
+            "type": "integer"
+          },
+          "gross_revenue_vnd": {
+            "title": "Gross Revenue Vnd",
+            "type": "integer"
+          },
+          "gross_subtotal_vnd": {
+            "title": "Gross Subtotal Vnd",
+            "type": "integer"
+          },
+          "order_count": {
+            "title": "Order Count",
+            "type": "integer"
+          },
+          "revenue_date": {
+            "format": "date",
+            "title": "Revenue Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revenue_date",
+          "order_count",
+          "gross_subtotal_vnd",
+          "discount_total_vnd",
+          "gross_revenue_vnd"
+        ],
+        "title": "DailyRevenuePoint",
+        "type": "object"
+      },
       "ErrorCode": {
         "enum": [
           "BAD_REQUEST",
@@ -257,6 +594,47 @@
         "title": "ErrorEnvelope",
         "type": "object"
       },
+      "ForecastResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "top_sku_forecasts": {
+            "items": {
+              "$ref": "#/components/schemas/SkuForecastItem"
+            },
+            "title": "Top Sku Forecasts",
+            "type": "array"
+          },
+          "warehouse_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Code"
+          },
+          "warehouse_health": {
+            "items": {
+              "$ref": "#/components/schemas/WarehouseHealthItem"
+            },
+            "title": "Warehouse Health",
+            "type": "array"
+          }
+        },
+        "required": [
+          "limit",
+          "warehouse_health",
+          "top_sku_forecasts"
+        ],
+        "title": "ForecastResponse",
+        "type": "object"
+      },
       "FulfillmentMethod": {
         "enum": [
           "DELIVERY",
@@ -265,6 +643,150 @@
         ],
         "title": "FulfillmentMethod",
         "type": "string"
+      },
+      "FunnelConversionRates": {
+        "additionalProperties": false,
+        "properties": {
+          "cart_to_checkout_pct": {
+            "title": "Cart To Checkout Pct",
+            "type": "number"
+          },
+          "checkout_to_purchase_pct": {
+            "title": "Checkout To Purchase Pct",
+            "type": "number"
+          },
+          "overall_conversion_pct": {
+            "title": "Overall Conversion Pct",
+            "type": "number"
+          },
+          "product_to_cart_pct": {
+            "title": "Product To Cart Pct",
+            "type": "number"
+          },
+          "view_to_product_pct": {
+            "title": "View To Product Pct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "view_to_product_pct",
+          "product_to_cart_pct",
+          "cart_to_checkout_pct",
+          "checkout_to_purchase_pct",
+          "overall_conversion_pct"
+        ],
+        "title": "FunnelConversionRates",
+        "type": "object"
+      },
+      "FunnelResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "affiliate_partners": {
+            "items": {
+              "$ref": "#/components/schemas/AffiliatePartnerItem"
+            },
+            "title": "Affiliate Partners",
+            "type": "array"
+          },
+          "conversion_rates": {
+            "$ref": "#/components/schemas/FunnelConversionRates"
+          },
+          "daily_funnel": {
+            "items": {
+              "$ref": "#/components/schemas/DailyFunnelPoint"
+            },
+            "title": "Daily Funnel",
+            "type": "array"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/FunnelTotals"
+          },
+          "utm_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/UtmBreakdownItem"
+            },
+            "title": "Utm Breakdown",
+            "type": "array"
+          },
+          "utm_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utm Source"
+          }
+        },
+        "required": [
+          "totals",
+          "conversion_rates",
+          "utm_breakdown",
+          "daily_funnel",
+          "affiliate_partners"
+        ],
+        "title": "FunnelResponse",
+        "type": "object"
+      },
+      "FunnelTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "add_to_carts": {
+            "title": "Add To Carts",
+            "type": "integer"
+          },
+          "begin_checkouts": {
+            "title": "Begin Checkouts",
+            "type": "integer"
+          },
+          "page_views": {
+            "title": "Page Views",
+            "type": "integer"
+          },
+          "product_views": {
+            "title": "Product Views",
+            "type": "integer"
+          },
+          "purchases": {
+            "title": "Purchases",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page_views",
+          "product_views",
+          "add_to_carts",
+          "begin_checkouts",
+          "purchases"
+        ],
+        "title": "FunnelTotals",
+        "type": "object"
       },
       "HTTPValidationError": {
         "properties": {
@@ -460,6 +982,151 @@
         "title": "OrderStatusChangedPayload",
         "type": "object"
       },
+      "OverviewKPIs": {
+        "additionalProperties": false,
+        "properties": {
+          "aov_vnd": {
+            "title": "Aov Vnd",
+            "type": "integer"
+          },
+          "cogs_vnd": {
+            "title": "Cogs Vnd",
+            "type": "integer"
+          },
+          "gross_margin_pct": {
+            "title": "Gross Margin Pct",
+            "type": "number"
+          },
+          "gross_margin_vnd": {
+            "title": "Gross Margin Vnd",
+            "type": "integer"
+          },
+          "gross_revenue_vnd": {
+            "title": "Gross Revenue Vnd",
+            "type": "integer"
+          },
+          "marketplace_fee_vnd": {
+            "title": "Marketplace Fee Vnd",
+            "type": "integer"
+          },
+          "net_revenue_vnd": {
+            "title": "Net Revenue Vnd",
+            "type": "integer"
+          },
+          "order_count": {
+            "title": "Order Count",
+            "type": "integer"
+          },
+          "tax_withheld_vnd": {
+            "title": "Tax Withheld Vnd",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "gross_revenue_vnd",
+          "net_revenue_vnd",
+          "cogs_vnd",
+          "gross_margin_vnd",
+          "gross_margin_pct",
+          "marketplace_fee_vnd",
+          "tax_withheld_vnd",
+          "order_count",
+          "aov_vnd"
+        ],
+        "title": "OverviewKPIs",
+        "type": "object"
+      },
+      "OverviewResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "branch_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/BranchBreakdownItem"
+            },
+            "title": "Branch Breakdown",
+            "type": "array"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "channel_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelBreakdownItem"
+            },
+            "title": "Channel Breakdown",
+            "type": "array"
+          },
+          "cohort_series": {
+            "items": {
+              "$ref": "#/components/schemas/CohortSeriesPoint"
+            },
+            "title": "Cohort Series",
+            "type": "array"
+          },
+          "daily_series": {
+            "items": {
+              "$ref": "#/components/schemas/DailyRevenuePoint"
+            },
+            "title": "Daily Series",
+            "type": "array"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/OverviewKPIs"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "warehouse_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Code"
+          }
+        },
+        "required": [
+          "kpis",
+          "daily_series",
+          "channel_breakdown",
+          "branch_breakdown",
+          "cohort_series"
+        ],
+        "title": "OverviewResponse",
+        "type": "object"
+      },
       "PaymentAttemptStatus": {
         "enum": [
           "INITIATED",
@@ -528,6 +1195,169 @@
           "models"
         ],
         "title": "ReadyResponse",
+        "type": "object"
+      },
+      "SecurityHealthResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalyAlertItem"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "audit_chain_intact": {
+            "title": "Audit Chain Intact",
+            "type": "boolean"
+          },
+          "audit_events_count": {
+            "title": "Audit Events Count",
+            "type": "integer"
+          },
+          "open_alerts_count": {
+            "title": "Open Alerts Count",
+            "type": "integer"
+          },
+          "order_cancel_rate_pct": {
+            "title": "Order Cancel Rate Pct",
+            "type": "number"
+          },
+          "order_return_rate_pct": {
+            "title": "Order Return Rate Pct",
+            "type": "number"
+          },
+          "payment_failure_rate_pct": {
+            "title": "Payment Failure Rate Pct",
+            "type": "number"
+          },
+          "rss_limit_mb": {
+            "default": 380,
+            "title": "Rss Limit Mb",
+            "type": "integer"
+          },
+          "runtime_cgroup_mb": {
+            "title": "Runtime Cgroup Mb",
+            "type": "number"
+          },
+          "runtime_rss_mb": {
+            "title": "Runtime Rss Mb",
+            "type": "number"
+          },
+          "severity_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Severity Counts",
+            "type": "object"
+          }
+        },
+        "required": [
+          "open_alerts_count",
+          "severity_counts",
+          "alerts",
+          "order_cancel_rate_pct",
+          "order_return_rate_pct",
+          "payment_failure_rate_pct",
+          "audit_events_count",
+          "audit_chain_intact",
+          "runtime_rss_mb",
+          "runtime_cgroup_mb"
+        ],
+        "title": "SecurityHealthResponse",
+        "type": "object"
+      },
+      "SkuForecastItem": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "forecast_28d_q10": {
+            "title": "Forecast 28D Q10",
+            "type": "integer"
+          },
+          "forecast_28d_q50": {
+            "title": "Forecast 28D Q50",
+            "type": "integer"
+          },
+          "forecast_28d_q90": {
+            "title": "Forecast 28D Q90",
+            "type": "integer"
+          },
+          "net_sales_7d_vnd": {
+            "title": "Net Sales 7D Vnd",
+            "type": "integer"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "product_slug": {
+            "title": "Product Slug",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "units_sold_7d": {
+            "title": "Units Sold 7D",
+            "type": "integer"
+          },
+          "variant_id": {
+            "format": "uuid",
+            "title": "Variant Id",
+            "type": "string"
+          },
+          "warehouse_code": {
+            "title": "Warehouse Code",
+            "type": "string"
+          },
+          "warehouse_id": {
+            "format": "uuid",
+            "title": "Warehouse Id",
+            "type": "string"
+          },
+          "warehouse_name": {
+            "title": "Warehouse Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "sku",
+          "product_name",
+          "product_slug",
+          "warehouse_id",
+          "warehouse_code",
+          "warehouse_name",
+          "units_sold_7d",
+          "net_sales_7d_vnd",
+          "forecast_28d_q10",
+          "forecast_28d_q50",
+          "forecast_28d_q90"
+        ],
+        "title": "SkuForecastItem",
         "type": "object"
       },
       "SortOrder": {
@@ -710,6 +1540,50 @@
         "title": "UserRole",
         "type": "string"
       },
+      "UtmBreakdownItem": {
+        "additionalProperties": false,
+        "properties": {
+          "add_to_carts": {
+            "title": "Add To Carts",
+            "type": "integer"
+          },
+          "begin_checkouts": {
+            "title": "Begin Checkouts",
+            "type": "integer"
+          },
+          "conversion_rate_pct": {
+            "title": "Conversion Rate Pct",
+            "type": "number"
+          },
+          "page_views": {
+            "title": "Page Views",
+            "type": "integer"
+          },
+          "product_views": {
+            "title": "Product Views",
+            "type": "integer"
+          },
+          "purchases": {
+            "title": "Purchases",
+            "type": "integer"
+          },
+          "utm_source": {
+            "title": "Utm Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "utm_source",
+          "page_views",
+          "product_views",
+          "add_to_carts",
+          "begin_checkouts",
+          "purchases",
+          "conversion_rate_pct"
+        ],
+        "title": "UtmBreakdownItem",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -764,6 +1638,84 @@
         ],
         "title": "WarehouseCode",
         "type": "string"
+      },
+      "WarehouseHealthItem": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "inventory_value_vnd": {
+            "title": "Inventory Value Vnd",
+            "type": "integer"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "low_stock_skus": {
+            "title": "Low Stock Skus",
+            "type": "integer"
+          },
+          "stockout_skus": {
+            "title": "Stockout Skus",
+            "type": "integer"
+          },
+          "total_skus": {
+            "title": "Total Skus",
+            "type": "integer"
+          },
+          "warehouse_code": {
+            "title": "Warehouse Code",
+            "type": "string"
+          },
+          "warehouse_id": {
+            "format": "uuid",
+            "title": "Warehouse Id",
+            "type": "string"
+          },
+          "warehouse_name": {
+            "title": "Warehouse Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouse_id",
+          "warehouse_code",
+          "warehouse_name",
+          "total_skus",
+          "stockout_skus",
+          "low_stock_skus",
+          "inventory_value_vnd"
+        ],
+        "title": "WarehouseHealthItem",
+        "type": "object"
       }
     }
   },
@@ -835,6 +1787,303 @@
         ]
       }
     },
+    "/api/v1/analytics/forecast": {
+      "get": {
+        "operationId": "analytics_forecast",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "warehouse_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 15,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Analytics Forecast",
+        "tags": [
+          "analytics_bi"
+        ]
+      }
+    },
+    "/api/v1/analytics/funnel": {
+      "get": {
+        "operationId": "analytics_funnel",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "utm_source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Utm Source"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunnelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Analytics Funnel",
+        "tags": [
+          "analytics_bi"
+        ]
+      }
+    },
+    "/api/v1/analytics/overview": {
+      "get": {
+        "operationId": "analytics_overview",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channel"
+            }
+          },
+          {
+            "in": "query",
+            "name": "warehouse_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Analytics Overview",
+        "tags": [
+          "analytics_bi"
+        ]
+      }
+    },
     "/api/v1/analytics/ping": {
       "get": {
         "operationId": "analytics_bi_ping",
@@ -861,6 +2110,61 @@
           }
         },
         "summary": "Ping",
+        "tags": [
+          "analytics_bi"
+        ]
+      }
+    },
+    "/api/v1/analytics/security-health": {
+      "get": {
+        "operationId": "analytics_security_health",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityHealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Analytics Security Health",
         "tags": [
           "analytics_bi"
         ]

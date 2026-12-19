@@ -1,8 +1,29 @@
-from fastapi import APIRouter
+"""FastAPI router for KOMA STUDIO Analytics & BI endpoints."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Annotated
+
+import asyncpg
+from fastapi import APIRouter, Depends, Query
 from koma_contracts import ErrorEnvelope
 
-from app.modules.analytics_bi.schemas import ModulePingResponse
-from app.modules.analytics_bi.service import get_ping_payload
+from app.core.deps import get_db_pool
+from app.modules.analytics_bi.schemas import (
+    ForecastResponse,
+    FunnelResponse,
+    ModulePingResponse,
+    OverviewResponse,
+    SecurityHealthResponse,
+)
+from app.modules.analytics_bi.service import (
+    get_forecast_analytics,
+    get_funnel_analytics,
+    get_overview_analytics,
+    get_ping_payload,
+    get_security_health_analytics,
+)
 
 router = APIRouter(prefix="/analytics", tags=["analytics_bi"])
 
@@ -15,3 +36,76 @@ router = APIRouter(prefix="/analytics", tags=["analytics_bi"])
 )
 async def ping() -> ModulePingResponse:
     return get_ping_payload("analytics_bi")
+
+
+@router.get(
+    "/overview",
+    operation_id="analytics_overview",
+    response_model=OverviewResponse,
+    responses={400: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+async def analytics_overview(
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    start_date: Annotated[date | None, Query()] = None,
+    end_date: Annotated[date | None, Query()] = None,
+    channel: Annotated[str | None, Query(max_length=32)] = None,
+    warehouse_code: Annotated[str | None, Query(max_length=32)] = None,
+) -> OverviewResponse:
+    return await get_overview_analytics(
+        pool,
+        start_date=start_date,
+        end_date=end_date,
+        channel=channel,
+        warehouse_code=warehouse_code,
+    )
+
+
+@router.get(
+    "/funnel",
+    operation_id="analytics_funnel",
+    response_model=FunnelResponse,
+    responses={400: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+async def analytics_funnel(
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    start_date: Annotated[date | None, Query()] = None,
+    end_date: Annotated[date | None, Query()] = None,
+    utm_source: Annotated[str | None, Query(max_length=64)] = None,
+) -> FunnelResponse:
+    return await get_funnel_analytics(
+        pool,
+        start_date=start_date,
+        end_date=end_date,
+        utm_source=utm_source,
+    )
+
+
+@router.get(
+    "/forecast",
+    operation_id="analytics_forecast",
+    response_model=ForecastResponse,
+    responses={503: {"model": ErrorEnvelope}},
+)
+async def analytics_forecast(
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    warehouse_code: Annotated[str | None, Query(max_length=32)] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 15,
+) -> ForecastResponse:
+    return await get_forecast_analytics(
+        pool,
+        warehouse_code=warehouse_code,
+        limit=limit,
+    )
+
+
+@router.get(
+    "/security-health",
+    operation_id="analytics_security_health",
+    response_model=SecurityHealthResponse,
+    responses={503: {"model": ErrorEnvelope}},
+)
+async def analytics_security_health(
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> SecurityHealthResponse:
+    return await get_security_health_analytics(pool, limit=limit)

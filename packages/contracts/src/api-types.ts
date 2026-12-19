@@ -38,6 +38,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analytics Forecast */
+        get: operations["analytics_forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analytics Funnel */
+        get: operations["analytics_funnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analytics Overview */
+        get: operations["analytics_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/ping": {
         parameters: {
             query?: never;
@@ -47,6 +98,23 @@ export interface paths {
         };
         /** Ping */
         get: operations["analytics_bi_ping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/security-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analytics Security Health */
+        get: operations["analytics_security_health"];
         put?: never;
         post?: never;
         delete?: never;
@@ -229,6 +297,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AffiliatePartnerItem */
+        AffiliatePartnerItem: {
+            /** Code */
+            code: string;
+            /** Commission Rate Bps */
+            commission_rate_bps: number;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Status */
+            status: string;
+        };
         /** AiResponseMeta */
         AiResponseMeta: {
             /**
@@ -248,6 +332,43 @@ export interface components {
              * @default null
              */
             scored_at: string | null;
+        };
+        /** AnomalyAlertItem */
+        AnomalyAlertItem: {
+            /** Anomaly Type */
+            anomaly_type: string;
+            /** Entity Id */
+            entity_id?: string | null;
+            /** Entity Type */
+            entity_type: string;
+            /** Explanation Json */
+            explanation_json?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Model Version */
+            model_version?: string | null;
+            /** Score */
+            score: number;
+            /**
+             * Scored At
+             * Format: date-time
+             */
+            scored_at: string;
+            /** Severity */
+            severity: string;
+            /** Status */
+            status: string;
+            /** Warehouse Code */
+            warehouse_code?: string | null;
+            /** Warehouse Id */
+            warehouse_id?: string | null;
+            /** Warehouse Name */
+            warehouse_name?: string | null;
         };
         /** ArtifactEntry */
         ArtifactEntry: {
@@ -303,6 +424,91 @@ export interface components {
              */
             stage: "PRE_DATA_EMPTY" | "DATA_READY" | "AI_READY";
         };
+        /** BranchBreakdownItem */
+        BranchBreakdownItem: {
+            /** Cogs Vnd */
+            cogs_vnd: number;
+            /** Gross Margin Vnd */
+            gross_margin_vnd: number;
+            /** Margin Pct */
+            margin_pct: number;
+            /** Net Revenue Vnd */
+            net_revenue_vnd: number;
+            /** Warehouse Code */
+            warehouse_code: string;
+            /**
+             * Warehouse Id
+             * Format: uuid
+             */
+            warehouse_id: string;
+            /** Warehouse Name */
+            warehouse_name: string;
+        };
+        /** ChannelBreakdownItem */
+        ChannelBreakdownItem: {
+            /** Channel */
+            channel: string;
+            /** Discount Total Vnd */
+            discount_total_vnd: number;
+            /** Fee Vnd */
+            fee_vnd: number;
+            /** Gross Revenue Vnd */
+            gross_revenue_vnd: number;
+            /** Gross Subtotal Vnd */
+            gross_subtotal_vnd: number;
+            /** Net Payout Vnd */
+            net_payout_vnd: number;
+            /** Order Count */
+            order_count: number;
+            /** Tax Withheld Vnd */
+            tax_withheld_vnd: number;
+        };
+        /** CohortSeriesPoint */
+        CohortSeriesPoint: {
+            /** Cohort Ltv Vnd */
+            cohort_ltv_vnd: number;
+            /**
+             * Cohort Month
+             * Format: date
+             */
+            cohort_month: string;
+            /** Customer Count */
+            customer_count: number;
+        };
+        /** DailyFunnelPoint */
+        DailyFunnelPoint: {
+            /** Add To Carts */
+            add_to_carts: number;
+            /** Begin Checkouts */
+            begin_checkouts: number;
+            /**
+             * Event Date
+             * Format: date
+             */
+            event_date: string;
+            /** Page Views */
+            page_views: number;
+            /** Product Views */
+            product_views: number;
+            /** Purchases */
+            purchases: number;
+        };
+        /** DailyRevenuePoint */
+        DailyRevenuePoint: {
+            /** Discount Total Vnd */
+            discount_total_vnd: number;
+            /** Gross Revenue Vnd */
+            gross_revenue_vnd: number;
+            /** Gross Subtotal Vnd */
+            gross_subtotal_vnd: number;
+            /** Order Count */
+            order_count: number;
+            /**
+             * Revenue Date
+             * Format: date
+             */
+            revenue_date: string;
+        };
         /**
          * ErrorCode
          * @enum {string}
@@ -327,11 +533,65 @@ export interface components {
             /** Retry After Sec */
             retry_after_sec?: number | null;
         };
+        /** ForecastResponse */
+        ForecastResponse: {
+            /** Limit */
+            limit: number;
+            /** Top Sku Forecasts */
+            top_sku_forecasts: components["schemas"]["SkuForecastItem"][];
+            /** Warehouse Code */
+            warehouse_code?: string | null;
+            /** Warehouse Health */
+            warehouse_health: components["schemas"]["WarehouseHealthItem"][];
+        };
         /**
          * FulfillmentMethod
          * @enum {string}
          */
         FulfillmentMethod: "DELIVERY" | "BOPIS" | "POS_TAKEAWAY";
+        /** FunnelConversionRates */
+        FunnelConversionRates: {
+            /** Cart To Checkout Pct */
+            cart_to_checkout_pct: number;
+            /** Checkout To Purchase Pct */
+            checkout_to_purchase_pct: number;
+            /** Overall Conversion Pct */
+            overall_conversion_pct: number;
+            /** Product To Cart Pct */
+            product_to_cart_pct: number;
+            /** View To Product Pct */
+            view_to_product_pct: number;
+        };
+        /** FunnelResponse */
+        FunnelResponse: {
+            /** Affiliate Partners */
+            affiliate_partners: components["schemas"]["AffiliatePartnerItem"][];
+            conversion_rates: components["schemas"]["FunnelConversionRates"];
+            /** Daily Funnel */
+            daily_funnel: components["schemas"]["DailyFunnelPoint"][];
+            /** End Date */
+            end_date?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            totals: components["schemas"]["FunnelTotals"];
+            /** Utm Breakdown */
+            utm_breakdown: components["schemas"]["UtmBreakdownItem"][];
+            /** Utm Source */
+            utm_source?: string | null;
+        };
+        /** FunnelTotals */
+        FunnelTotals: {
+            /** Add To Carts */
+            add_to_carts: number;
+            /** Begin Checkouts */
+            begin_checkouts: number;
+            /** Page Views */
+            page_views: number;
+            /** Product Views */
+            product_views: number;
+            /** Purchases */
+            purchases: number;
+        };
         /** HealthResponse */
         HealthResponse: {
             /** Cgroup Mb */
@@ -410,6 +670,47 @@ export interface components {
             order_id: string;
             status: components["schemas"]["OrderStatus"];
         };
+        /** OverviewKPIs */
+        OverviewKPIs: {
+            /** Aov Vnd */
+            aov_vnd: number;
+            /** Cogs Vnd */
+            cogs_vnd: number;
+            /** Gross Margin Pct */
+            gross_margin_pct: number;
+            /** Gross Margin Vnd */
+            gross_margin_vnd: number;
+            /** Gross Revenue Vnd */
+            gross_revenue_vnd: number;
+            /** Marketplace Fee Vnd */
+            marketplace_fee_vnd: number;
+            /** Net Revenue Vnd */
+            net_revenue_vnd: number;
+            /** Order Count */
+            order_count: number;
+            /** Tax Withheld Vnd */
+            tax_withheld_vnd: number;
+        };
+        /** OverviewResponse */
+        OverviewResponse: {
+            /** Branch Breakdown */
+            branch_breakdown: components["schemas"]["BranchBreakdownItem"][];
+            /** Channel */
+            channel?: string | null;
+            /** Channel Breakdown */
+            channel_breakdown: components["schemas"]["ChannelBreakdownItem"][];
+            /** Cohort Series */
+            cohort_series: components["schemas"]["CohortSeriesPoint"][];
+            /** Daily Series */
+            daily_series: components["schemas"]["DailyRevenuePoint"][];
+            /** End Date */
+            end_date?: string | null;
+            kpis: components["schemas"]["OverviewKPIs"];
+            /** Start Date */
+            start_date?: string | null;
+            /** Warehouse Code */
+            warehouse_code?: string | null;
+        };
         /**
          * PaymentAttemptStatus
          * @enum {string}
@@ -436,6 +737,73 @@ export interface components {
             schema_ready: boolean;
             /** Status */
             status: string;
+        };
+        /** SecurityHealthResponse */
+        SecurityHealthResponse: {
+            /** Alerts */
+            alerts: components["schemas"]["AnomalyAlertItem"][];
+            /** Audit Chain Intact */
+            audit_chain_intact: boolean;
+            /** Audit Events Count */
+            audit_events_count: number;
+            /** Open Alerts Count */
+            open_alerts_count: number;
+            /** Order Cancel Rate Pct */
+            order_cancel_rate_pct: number;
+            /** Order Return Rate Pct */
+            order_return_rate_pct: number;
+            /** Payment Failure Rate Pct */
+            payment_failure_rate_pct: number;
+            /**
+             * Rss Limit Mb
+             * @default 380
+             */
+            rss_limit_mb: number;
+            /** Runtime Cgroup Mb */
+            runtime_cgroup_mb: number;
+            /** Runtime Rss Mb */
+            runtime_rss_mb: number;
+            /** Severity Counts */
+            severity_counts: {
+                [key: string]: number;
+            };
+        };
+        /** SkuForecastItem */
+        SkuForecastItem: {
+            /** Color */
+            color?: string | null;
+            /** Forecast 28D Q10 */
+            forecast_28d_q10: number;
+            /** Forecast 28D Q50 */
+            forecast_28d_q50: number;
+            /** Forecast 28D Q90 */
+            forecast_28d_q90: number;
+            /** Net Sales 7D Vnd */
+            net_sales_7d_vnd: number;
+            /** Product Name */
+            product_name: string;
+            /** Product Slug */
+            product_slug: string;
+            /** Size */
+            size?: string | null;
+            /** Sku */
+            sku: string;
+            /** Units Sold 7D */
+            units_sold_7d: number;
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+            /** Warehouse Code */
+            warehouse_code: string;
+            /**
+             * Warehouse Id
+             * Format: uuid
+             */
+            warehouse_id: string;
+            /** Warehouse Name */
+            warehouse_name: string;
         };
         /**
          * SortOrder
@@ -503,6 +871,23 @@ export interface components {
          * @enum {string}
          */
         UserRole: "CUSTOMER" | "POS_STAFF" | "STORE_MANAGER" | "SUPER_ADMIN";
+        /** UtmBreakdownItem */
+        UtmBreakdownItem: {
+            /** Add To Carts */
+            add_to_carts: number;
+            /** Begin Checkouts */
+            begin_checkouts: number;
+            /** Conversion Rate Pct */
+            conversion_rate_pct: number;
+            /** Page Views */
+            page_views: number;
+            /** Product Views */
+            product_views: number;
+            /** Purchases */
+            purchases: number;
+            /** Utm Source */
+            utm_source: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -521,6 +906,32 @@ export interface components {
          * @enum {string}
          */
         WarehouseCode: "HUB-HCM" | "HCM-Q1" | "HCM-TD" | "HN-CG" | "IN-TRANSIT" | "HCM-Q1-QUARANTINE" | "HCM-TD-QUARANTINE" | "HN-CG-QUARANTINE" | "HUB-HCM-QUARANTINE";
+        /** WarehouseHealthItem */
+        WarehouseHealthItem: {
+            /** Address */
+            address?: string | null;
+            /** Inventory Value Vnd */
+            inventory_value_vnd: number;
+            /** Latitude */
+            latitude?: number | null;
+            /** Longitude */
+            longitude?: number | null;
+            /** Low Stock Skus */
+            low_stock_skus: number;
+            /** Stockout Skus */
+            stockout_skus: number;
+            /** Total Skus */
+            total_skus: number;
+            /** Warehouse Code */
+            warehouse_code: string;
+            /**
+             * Warehouse Id
+             * Format: uuid
+             */
+            warehouse_id: string;
+            /** Warehouse Name */
+            warehouse_name: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -588,6 +999,150 @@ export interface operations {
             };
         };
     };
+    analytics_forecast: {
+        parameters: {
+            query?: {
+                limit?: number;
+                warehouse_code?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_funnel: {
+        parameters: {
+            query?: {
+                end_date?: string | null;
+                start_date?: string | null;
+                utm_source?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunnelResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_overview: {
+        parameters: {
+            query?: {
+                channel?: string | null;
+                end_date?: string | null;
+                start_date?: string | null;
+                warehouse_code?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     analytics_bi_ping: {
         parameters: {
             query?: never;
@@ -604,6 +1159,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModulePingResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_security_health: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityHealthResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Service Unavailable */
