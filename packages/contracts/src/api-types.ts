@@ -492,6 +492,21 @@ export interface components {
             commission_rate_bps: number;
             /** Status */
             status: string;
+            /**
+             * Orders Count
+             * @default 0
+             */
+            orders_count: number;
+            /**
+             * Revenue Vnd
+             * @default 0
+             */
+            revenue_vnd: number;
+            /**
+             * Commission Vnd
+             * @default 0
+             */
+            commission_vnd: number;
         };
         /** AlertTriageRequest */
         AlertTriageRequest: {

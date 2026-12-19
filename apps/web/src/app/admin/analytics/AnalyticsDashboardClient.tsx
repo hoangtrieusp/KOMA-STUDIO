@@ -124,6 +124,9 @@ interface AffiliatePartnerItem {
   display_name: string;
   commission_rate_bps: number;
   status: string;
+  orders_count?: number;
+  revenue_vnd?: number;
+  commission_vnd?: number;
 }
 
 interface FunnelResponse {
@@ -311,7 +314,7 @@ const STOCK_STATUS_CONFIG: Record<string, { label: string; className: string }> 
     className: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
   },
   WATCH: {
-    label: "Theo dõi",
+    label: "Cần nhập",
     className: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
   },
   HEALTHY: {
@@ -1390,6 +1393,9 @@ export default function AnalyticsDashboardClient() {
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                 {(funnel?.affiliate_partners ?? []).map((partner) => {
                   const isCopied = copiedCode === partner.code;
+                  const ordersCount = partner.orders_count ?? 0;
+                  const revenueVnd = partner.revenue_vnd ?? 0;
+                  const commissionVnd = partner.commission_vnd ?? 0;
                   return (
                     <tr key={partner.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
                       <td className="py-3">
@@ -1419,16 +1425,34 @@ export default function AnalyticsDashboardClient() {
                           </button>
                         </div>
                       </td>
-                      <td className="py-3 text-right font-semibold">
-                        {(partner.commission_rate_bps / 100).toFixed(1)}%
-                      </td>
-                      <td className="py-3 text-right text-zinc-500">0 đơn</td>
-                      <td className="py-3 text-right text-zinc-500">0 đ</td>
                       <td className="py-3 text-right">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                          <CheckCircle2 className="h-3 w-3 text-emerald-500" />
-                          Chưa phát sinh đơn
+                        <span className="font-semibold">
+                          {(partner.commission_rate_bps / 100).toFixed(1)}%
                         </span>
+                        {commissionVnd > 0 && (
+                          <span className="block text-[10px] text-zinc-500">
+                            {formatCompactVnd(commissionVnd)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 text-right font-medium text-zinc-800 dark:text-zinc-200">
+                        {numberFormatter.format(ordersCount)} đơn
+                      </td>
+                      <td className="py-3 text-right font-semibold text-indigo-600 dark:text-indigo-400">
+                        {formatCompactVnd(revenueVnd)}
+                      </td>
+                      <td className="py-3 text-right">
+                        {ordersCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                            <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+                            Đang sinh doanh thu
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                            <CheckCircle2 className="h-3 w-3 text-zinc-400" />
+                            Chưa phát sinh đơn
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );

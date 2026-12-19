@@ -1726,6 +1726,21 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "orders_count": {
+            "type": "integer",
+            "title": "Orders Count",
+            "default": 0
+          },
+          "revenue_vnd": {
+            "type": "integer",
+            "title": "Revenue Vnd",
+            "default": 0
+          },
+          "commission_vnd": {
+            "type": "integer",
+            "title": "Commission Vnd",
+            "default": 0
           }
         },
         "additionalProperties": false,

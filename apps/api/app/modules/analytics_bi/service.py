@@ -362,7 +362,9 @@ async def get_funnel_analytics(
                 daily_rows = await repo.fetch_daily_funnel_agg_series(
                     start_date=start_date, end_date=end_date, utm_source=norm_utm
                 )
-        affiliate_rows = await repo.fetch_affiliate_partners()
+        affiliate_rows = await repo.fetch_affiliate_partners(
+            start_date=start_date, end_date=end_date
+        )
 
     pv = int(totals_row["page_views"]) if totals_row else 0
     prod_v = int(totals_row["product_views"]) if totals_row else 0
@@ -418,6 +420,21 @@ async def get_funnel_analytics(
             display_name=str(r["display_name"]),
             commission_rate_bps=int(r["commission_rate_bps"]),
             status=str(r["status"]),
+            orders_count=(
+                int(r["orders_count"])
+                if "orders_count" in r and r["orders_count"] is not None
+                else 0
+            ),
+            revenue_vnd=(
+                int(r["revenue_vnd"])
+                if "revenue_vnd" in r and r["revenue_vnd"] is not None
+                else 0
+            ),
+            commission_vnd=(
+                int(r["commission_vnd"])
+                if "commission_vnd" in r and r["commission_vnd"] is not None
+                else 0
+            ),
         )
         for r in affiliate_rows
     ]
@@ -473,12 +490,12 @@ async def get_forecast_analytics(
         days_of_cover = round(available_qty / daily_rate, 1) if daily_rate > 0 else None
         suggested_reorder_qty = max(0, q90 - available_qty)
         if (available_qty <= 0 and q50 > 0) or (
-            days_of_cover is not None and days_of_cover < 7.0
+            days_of_cover is not None and days_of_cover < 10.0
         ):
             stock_status = "URGENT"
-        elif days_of_cover is not None and days_of_cover < 14.0:
+        elif (days_of_cover is not None and days_of_cover < 21.0) or suggested_reorder_qty >= 10:
             stock_status = "WATCH"
-        elif days_of_cover is not None and days_of_cover <= 45.0:
+        elif days_of_cover is not None and days_of_cover <= 60.0:
             stock_status = "HEALTHY"
         else:
             stock_status = "OVERSTOCK"
@@ -506,6 +523,14 @@ async def get_forecast_analytics(
                 stock_status=stock_status,
             )
         )
+
+    top_sku_forecasts.sort(
+        key=lambda item: (
+            -item.suggested_reorder_qty,
+            item.days_of_cover if item.days_of_cover is not None else 9999.0,
+            -item.units_sold_7d,
+        )
+    )
 
     return ForecastResponse(
         warehouse_code=norm_wh,

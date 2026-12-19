@@ -137,6 +137,9 @@ class AffiliatePartnerItem(BaseModel):
     display_name: str
     commission_rate_bps: int
     status: str
+    orders_count: int = 0
+    revenue_vnd: int = 0
+    commission_vnd: int = 0
 
 
 class FunnelResponse(BaseModel):

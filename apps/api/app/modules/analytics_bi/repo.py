@@ -372,18 +372,40 @@ class AnalyticsBIRepo:
             utm_source,
         )
 
-    async def fetch_affiliate_partners(self) -> list[asyncpg.Record]:
+    async def fetch_affiliate_partners(
+        self,
+        *,
+        start_date: date | None = None,
+        end_date: date | None = None,
+    ) -> list[asyncpg.Record]:
         return await self._conn.fetch(
             """
             SELECT
-                id,
-                code,
-                display_name,
-                commission_rate_bps,
-                status
-            FROM public.affiliate_partners
-            ORDER BY status ASC, commission_rate_bps DESC, code ASC
-            """
+                ap.id,
+                ap.code,
+                ap.display_name,
+                ap.commission_rate_bps,
+                ap.status,
+                COUNT(aa.id)::bigint AS orders_count,
+                COALESCE(SUM(aa.order_net_vnd), 0)::bigint AS revenue_vnd,
+                COALESCE(SUM(aa.commission_vnd), 0)::bigint AS commission_vnd
+            FROM public.affiliate_partners ap
+            LEFT JOIN public.affiliate_attributions aa
+                ON aa.partner_id = ap.id
+               AND UPPER(aa.status) != 'VOIDED'
+               AND (
+                   $1::date IS NULL
+                   OR (aa.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+               )
+               AND (
+                   $2::date IS NULL
+                   OR (aa.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+               )
+            GROUP BY ap.id, ap.code, ap.display_name, ap.commission_rate_bps, ap.status
+            ORDER BY revenue_vnd DESC, orders_count DESC, ap.commission_rate_bps DESC, ap.code ASC
+            """,
+            start_date,
+            end_date,
         )
 
     async def fetch_warehouse_health(
@@ -559,7 +581,18 @@ class AnalyticsBIRepo:
             LEFT JOIN public.inventory_balances ib
                 ON ib.variant_id = v.variant_id AND ib.warehouse_id = v.warehouse_id
             WHERE ($1::text IS NULL OR w.code = $1::text)
-            ORDER BY v.units_sold_7d DESC, v.net_sales_7d_vnd DESC, pv.sku ASC
+            ORDER BY
+                GREATEST(
+                    0,
+                    ROUND(COALESCE(v.units_sold_7d, 0) * 4.0 * 1.3)::bigint
+                    - COALESCE(ib.available, 0)
+                ) DESC,
+                (
+                    COALESCE(ib.available, 0)::float8
+                    / GREATEST(COALESCE(v.units_sold_7d, 0)::float8 / 7.0, 0.01)
+                ) ASC,
+                v.units_sold_7d DESC,
+                pv.sku ASC
             LIMIT $2::int
             """,
             warehouse_code,
