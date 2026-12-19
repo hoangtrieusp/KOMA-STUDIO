@@ -32,10 +32,17 @@ class AIInferenceRepo:
                 p.name,
                 p.slug,
                 c.slug AS category_slug,
-                p.base_price_vnd::int AS price_vnd,
+                COALESCE(
+                    (
+                        SELECT MIN(COALESCE(pv.sale_price, pv.list_price))
+                        FROM public.product_variants pv
+                        WHERE pv.product_id = p.id AND pv.is_active = TRUE
+                    ),
+                    0
+                )::int AS price_vnd,
                 GREATEST(0.0, LEAST(1.0, 1.0 - (p.embedding <=> $1::vector)))::float8 AS similarity,
                 (
-                    SELECT pi.url
+                    SELECT pi.image_key
                     FROM public.product_images pi
                     WHERE pi.product_id = p.id
                     ORDER BY pi.is_primary DESC, pi.sort_order ASC
@@ -69,14 +76,21 @@ class AIInferenceRepo:
                 p.name,
                 p.slug,
                 c.slug AS category_slug,
-                p.base_price_vnd::int AS price_vnd,
+                COALESCE(
+                    (
+                        SELECT MIN(COALESCE(pv.sale_price, pv.list_price))
+                        FROM public.product_variants pv
+                        WHERE pv.product_id = p.id AND pv.is_active = TRUE
+                    ),
+                    0
+                )::int AS price_vnd,
                 CASE
                     WHEN LOWER(p.name) = LOWER($1) THEN 1.0
                     WHEN LOWER(p.name) LIKE LOWER($2) THEN 0.8
                     ELSE 0.55
                 END::float8 AS similarity,
                 (
-                    SELECT pi.url
+                    SELECT pi.image_key
                     FROM public.product_images pi
                     WHERE pi.product_id = p.id
                     ORDER BY pi.is_primary DESC, pi.sort_order ASC
@@ -108,10 +122,17 @@ class AIInferenceRepo:
                 p.name,
                 p.slug,
                 c.slug AS category_slug,
-                p.base_price_vnd::int AS price_vnd,
+                COALESCE(
+                    (
+                        SELECT MIN(COALESCE(pv.sale_price, pv.list_price))
+                        FROM public.product_variants pv
+                        WHERE pv.product_id = p.id AND pv.is_active = TRUE
+                    ),
+                    0
+                )::int AS price_vnd,
                 0.5::float8 AS similarity,
                 (
-                    SELECT pi.url
+                    SELECT pi.image_key
                     FROM public.product_images pi
                     WHERE pi.product_id = p.id
                     ORDER BY pi.is_primary DESC, pi.sort_order ASC
@@ -135,9 +156,19 @@ class AIInferenceRepo:
     async def fetch_product_basic(self, *, product_id: UUID) -> asyncpg.Record | None:
         return await self._conn.fetchrow(
             """
-            SELECT id, name, base_price_vnd::int AS base_price_vnd
-            FROM public.products
-            WHERE id = $1
+            SELECT
+                p.id,
+                p.name,
+                COALESCE(
+                    (
+                        SELECT MIN(COALESCE(pv.sale_price, pv.list_price))
+                        FROM public.product_variants pv
+                        WHERE pv.product_id = p.id AND pv.is_active = TRUE
+                    ),
+                    0
+                )::int AS base_price_vnd
+            FROM public.products p
+            WHERE p.id = $1
             """,
             product_id,
         )
@@ -185,10 +216,10 @@ class AIInferenceRepo:
             stock_by_product AS (
                 SELECT
                     pv.product_id,
-                    COALESCE(SUM(GREATEST(0, inv.qty_on_hand - inv.qty_reserved)), 0)::int
+                    COALESCE(SUM(GREATEST(0, inv.available)), 0)::int
                         AS available_qty
                 FROM public.product_variants pv
-                JOIN public.inventory inv ON inv.variant_id = pv.id
+                JOIN public.inventory_balances inv ON inv.variant_id = pv.id
                 JOIN public.warehouses w ON w.id = inv.warehouse_id
                 WHERE w.code = $1
                 GROUP BY pv.product_id
@@ -204,7 +235,14 @@ class AIInferenceRepo:
                 p.name,
                 p.slug,
                 c.slug AS category_slug,
-                p.base_price_vnd::int AS price_vnd,
+                COALESCE(
+                    (
+                        SELECT MIN(COALESCE(pv.sale_price, pv.list_price))
+                        FROM public.product_variants pv
+                        WHERE pv.product_id = p.id AND pv.is_active = TRUE
+                    ),
+                    0
+                )::int AS price_vnd,
                 COALESCE(st.available_qty, 0)::int AS available_qty
             FROM public.products p
             LEFT JOIN public.categories c ON c.id = p.category_id
