@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,6 +36,7 @@ from app.core.config import get_settings
 from app.core.logging import configure_logging, redact_text, request_id_ctx
 from app.core.models_registry import ModelRegistry
 from app.db.pool import init_pool
+from app.modules.ai_inference.circuit_breaker import AsyncCircuitBreaker
 from app.modules.router_registry import api_v1_router
 
 logger = logging.getLogger(__name__)
@@ -109,7 +111,19 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         )
         await registry.try_load_all()
         app.state.models = registry
+        app.state.ai_http_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(
+                timeout=settings.hf_space_timeout_sec,
+                connect=settings.hf_space_connect_timeout_sec,
+            ),
+            follow_redirects=False,
+        )
+        app.state.ai_breaker = AsyncCircuitBreaker(
+            failure_threshold=settings.ai_circuit_breaker_failures,
+            cooldown_sec=settings.ai_circuit_breaker_cooldown_sec,
+        )
         yield
+        await app.state.ai_http_client.aclose()
         if app.state.pool is not None:
             await app.state.pool.close()
 
@@ -119,6 +133,7 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         lifespan=lifespan if enable_lifespan else None,
         generate_unique_id_function=lambda r: f"{r.tags[0]}_{r.name}" if r.tags else r.name,
     )
+
     @app.middleware("http")
     async def _request_context_and_security_headers(
         request: Request,
@@ -186,10 +201,13 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
             request_id=req_id,
             retry_after_sec=retry_after,
         )
+        headers = dict(exc.headers) if exc.headers else {}
+        if retry_after is not None and "Retry-After" not in headers:
+            headers["Retry-After"] = str(retry_after)
         return JSONResponse(
             status_code=exc.status_code,
             content=env.model_dump(),
-            headers=exc.headers,
+            headers=headers or None,
         )
 
     @app.exception_handler(RequestValidationError)

@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""KOMA STUDIO SV1 Chặng 3B — Automated AI Batch Sync & Free-Tier Keepalive.
+
+Jobs:
+  - m2_forecast : Compute 28-day demand quantiles (q10 <= q50 <= q90), atomic
+                  run_id/is_latest swap into public.ai_insights, 30-day pruning,
+                  and non-blocking mv_sku_velocity_7d refresh.
+  - m5_backfill : Chunked, resumable ABSA backfill from public.product_reviews
+                  into public.review_absa_predictions + Empirical Bayes rollup
+                  in public.product_aspect_qc_summary.
+  - keepalive   : Lightweight Supabase SQL heartbeat + optional HF Space /health ping.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+from urllib.request import Request, urlopen
+from uuid import UUID, uuid4
+
+import asyncpg
+
+# Allow running from repo root without installing apps/api as site-package
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_API_ROOT = _REPO_ROOT / "apps" / "api"
+if str(_API_ROOT) not in sys.path:
+    sys.path.insert(0, str(_API_ROOT))
+
+from app.modules.ai_inference.engines import (  # noqa: E402
+    compute_28d_velocity_quantiles,
+    predict_absa_fallback_lexicon,
+)
+from app.modules.ai_inference.repo import AIInferenceRepo  # noqa: E402
+
+_MV_REFRESH_LOCK_KEY = 43098401
+
+
+def _resolve_dsn() -> str:
+    dsn = (os.environ.get("DATABASE_URL_SESSION") or os.environ.get("DATABASE_URL") or "").strip()
+    if not dsn:
+        raise RuntimeError("Missing DATABASE_URL_SESSION or DATABASE_URL environment variable")
+    return dsn
+
+
+async def run_m2_forecast_batch(
+    conn: asyncpg.Connection,
+    *,
+    model_version: str = "m2_velocity_batch_v1",
+    dry_run: bool = False,
+) -> dict[str, int | str]:
+    rows = await conn.fetch(
+        """
+        SELECT
+            p.id AS product_id,
+            COALESCE(SUM(v.units_sold_7d), 0)::int AS units_sold_7d
+        FROM public.products p
+        LEFT JOIN public.product_variants pv ON pv.product_id = p.id
+        LEFT JOIN public.mv_sku_velocity_7d v ON v.variant_id = pv.id
+        WHERE p.is_active = TRUE
+        GROUP BY p.id
+        ORDER BY p.id
+        """
+    )
+
+    run_id = uuid4()
+    records: list[tuple[UUID, float, str, str]] = []
+    for r in rows:
+        units_7d = int(r["units_sold_7d"])
+        q10, q50, q90 = compute_28d_velocity_quantiles(units_7d)
+        payload = json.dumps(
+            {"q10": q10, "q50": q50, "q90": q90, "horizon_days": 28, "units_sold_7d": units_7d},
+            ensure_ascii=False,
+        )
+        explanation = json.dumps(
+            {"method": "batch_velocity_28d_quantile", "units_sold_7d": units_7d},
+            ensure_ascii=False,
+        )
+        records.append((r["product_id"], float(q50), payload, explanation))
+
+    if dry_run:
+        return {"job": "m2_forecast", "run_id": str(run_id), "staged_rows": len(records)}
+
+    async with conn.transaction():
+        prev_count = int(
+            await conn.fetchval(
+                """
+                SELECT COUNT(*)::int
+                FROM public.ai_insights
+                WHERE insight_type = 'm2_forecast' AND is_latest = TRUE
+                """
+            )
+            or 0
+        )
+
+        if len(records) == 0 or (prev_count > 0 and len(records) < int(prev_count * 0.8)):
+            raise RuntimeError(f"M2 row-count gate failed: new={len(records)}, prev={prev_count}")
+
+        await conn.executemany(
+            """
+            INSERT INTO public.ai_insights (
+                insight_type,
+                target_id,
+                run_id,
+                is_latest,
+                score,
+                model_version,
+                scored_at,
+                payload,
+                explanation_json
+            )
+            VALUES ('m2_forecast', $1, $2, FALSE, $3, $4, NOW(), $5::jsonb, $6::jsonb)
+            """,
+            [
+                (pid, run_id, score, model_version, payload, expl)
+                for pid, score, payload, expl in records
+            ],
+        )
+
+        await conn.execute(
+            """
+            UPDATE public.ai_insights
+            SET is_latest = FALSE
+            WHERE insight_type = 'm2_forecast'
+              AND is_latest = TRUE
+              AND run_id <> $1
+            """,
+            run_id,
+        )
+        await conn.execute(
+            """
+            UPDATE public.ai_insights
+            SET is_latest = TRUE
+            WHERE insight_type = 'm2_forecast'
+              AND run_id = $1
+            """,
+            run_id,
+        )
+
+    # Retention pruning outside swap transaction to protect Supabase 500 MB free quota
+    await conn.execute(
+        """
+        DELETE FROM public.ai_insights
+        WHERE insight_type = 'm2_forecast'
+          AND is_latest = FALSE
+          AND created_at < NOW() - INTERVAL '30 days'
+        """
+    )
+
+    # Non-blocking MV refresh guarded by advisory lock
+    locked = bool(await conn.fetchval("SELECT pg_try_advisory_lock($1)", _MV_REFRESH_LOCK_KEY))
+    if locked:
+        try:
+            try:
+                await conn.execute(
+                    "REFRESH MATERIALIZED VIEW CONCURRENTLY public.mv_sku_velocity_7d"
+                )
+            except asyncpg.PostgresError:
+                await conn.execute("REFRESH MATERIALIZED VIEW public.mv_sku_velocity_7d")
+        finally:
+            await conn.execute("SELECT pg_advisory_unlock($1)", _MV_REFRESH_LOCK_KEY)
+
+    return {"job": "m2_forecast", "run_id": str(run_id), "written_rows": len(records)}
+
+
+async def run_m5_absa_backfill(
+    conn: asyncpg.Connection,
+    *,
+    model_version: str = "m5_lexicon_fallback_v1",
+    batch_size: int = 200,
+    dry_run: bool = False,
+) -> dict[str, int | str]:
+    pending = await conn.fetch(
+        """
+        SELECT r.id AS review_id, r.product_id, COALESCE(r.comment, '') AS comment
+        FROM public.product_reviews r
+        LEFT JOIN public.review_absa_predictions p
+          ON p.review_id = r.id AND p.model_version = $1
+        WHERE p.review_id IS NULL
+          AND LENGTH(TRIM(COALESCE(r.comment, ''))) > 0
+        ORDER BY r.id
+        LIMIT $2
+        """,
+        model_version,
+        batch_size,
+    )
+
+    if dry_run:
+        return {"job": "m5_backfill", "pending_batch": len(pending)}
+
+    processed = 0
+    for row in pending:
+        aspects, has_uncertainty = predict_absa_fallback_lexicon(str(row["comment"]))
+        class_ids = {str(a.aspect): a.class_id for a in aspects}
+        calibrated_probs = {
+            str(a.aspect): {str(k): v for k, v in a.polarity_probs.items()} for a in aspects
+        }
+        evidence_spans = {
+            str(a.aspect): [{str(k): v for k, v in r.model_dump().items()} for r in a.rationales]
+            for a in aspects
+            if a.rationales
+        }
+        async with conn.transaction():
+            repo = AIInferenceRepo(conn)
+            await repo.upsert_absa_and_recompute_qc(
+                review_id=row["review_id"],
+                product_id=row["product_id"],
+                model_version=model_version,
+                class_ids=class_ids,
+                calibrated_probs=calibrated_probs,
+                evidence_spans=evidence_spans,
+                has_uncertainty=has_uncertainty,
+            )
+        processed += 1
+
+    return {"job": "m5_backfill", "processed_reviews": processed}
+
+
+async def run_keepalive(conn: asyncpg.Connection) -> dict[str, Any]:
+    db_now = await conn.fetchval("SELECT NOW()::text")
+    hf_url = (os.environ.get("HF_SPACE_M1_URL") or "").strip().rstrip("/")
+    hf_status: str = "skipped"
+    if hf_url:
+        req = Request(f"{hf_url}/health", headers={"User-Agent": "koma-keepalive/1.0"})
+        try:
+            with urlopen(req, timeout=30) as resp:  # noqa: S310
+                hf_status = f"http_{resp.status}"
+        except Exception as exc:
+            hf_status = f"degraded:{type(exc).__name__}"
+    return {"job": "keepalive", "db_now": str(db_now), "hf_status": hf_status}
+
+
+async def _main_async(args: argparse.Namespace) -> None:
+    dsn = _resolve_dsn()
+    # statement_cache_size=0 prevents DuplicatePreparedStatementError on PgBouncer port 6543
+    conn = await asyncpg.connect(dsn, statement_cache_size=0, timeout=20.0)
+    try:
+        if args.job == "m2_forecast":
+            result = await run_m2_forecast_batch(conn, dry_run=args.dry_run)
+        elif args.job == "m5_backfill":
+            result = await run_m5_absa_backfill(
+                conn, batch_size=args.batch_size, dry_run=args.dry_run
+            )
+        else:
+            result = await run_keepalive(conn)
+        print(json.dumps(result, ensure_ascii=False))
+    finally:
+        await conn.close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="KOMA STUDIO AI Batch & Keepalive runner")
+    parser.add_argument(
+        "--job",
+        choices=["m2_forecast", "m5_backfill", "keepalive"],
+        required=True,
+    )
+    parser.add_argument("--batch-size", type=int, default=200)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    asyncio.run(_main_async(args))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,1 +1,464 @@
-"""Database repository for analytics_bi module (asyncpg :6543, statement_cache_size=0)."""
+"""Parameterized asyncpg queries for KOMA STUDIO Analytics & BI."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import asyncpg
+
+
+class AnalyticsBIRepo:
+    def __init__(self, conn: asyncpg.Connection) -> None:
+        self._conn = conn
+
+    async def fetch_revenue_totals(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        channel: str | None,
+    ) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            SELECT
+                COALESCE(SUM(order_count), 0)::bigint AS order_count,
+                COALESCE(SUM(gross_subtotal_vnd), 0)::bigint AS gross_subtotal_vnd,
+                COALESCE(SUM(discount_total_vnd), 0)::bigint AS discount_total_vnd,
+                COALESCE(SUM(gross_revenue_vnd), 0)::bigint AS gross_revenue_vnd
+            FROM public.mv_daily_channel_revenue
+            WHERE ($1::date IS NULL OR revenue_date >= $1::date)
+              AND ($2::date IS NULL OR revenue_date <= $2::date)
+              AND ($3::text IS NULL OR channel = $3::text)
+            """,
+            start_date,
+            end_date,
+            channel,
+        )
+
+    async def fetch_branch_margin_totals(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        warehouse_code: str | None,
+    ) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            SELECT
+                COALESCE(SUM(m.net_revenue_vnd), 0)::bigint AS net_revenue_vnd,
+                COALESCE(SUM(m.cogs_vnd), 0)::bigint AS cogs_vnd
+            FROM public.mv_branch_margin_daily m
+            INNER JOIN public.warehouses w ON w.id = m.warehouse_id
+            WHERE ($1::date IS NULL OR m.order_date >= $1::date)
+              AND ($2::date IS NULL OR m.order_date <= $2::date)
+              AND ($3::text IS NULL OR w.code = $3::text)
+            """,
+            start_date,
+            end_date,
+            warehouse_code,
+        )
+
+    async def fetch_marketplace_payout_totals(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        channel: str | None,
+    ) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            SELECT
+                COALESCE(SUM(gross_vnd), 0)::bigint AS gross_vnd,
+                COALESCE(SUM(fee_vnd), 0)::bigint AS fee_vnd,
+                COALESCE(SUM(tax_withheld_vnd), 0)::bigint AS tax_withheld_vnd,
+                COALESCE(SUM(net_payout_vnd), 0)::bigint AS net_payout_vnd
+            FROM public.mv_marketplace_payout_daily
+            WHERE ($1::date IS NULL OR order_date >= $1::date)
+              AND ($2::date IS NULL OR order_date <= $2::date)
+              AND ($3::text IS NULL OR channel = $3::text)
+            """,
+            start_date,
+            end_date,
+            channel,
+        )
+
+    async def fetch_daily_revenue_series(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        channel: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                revenue_date,
+                COALESCE(SUM(order_count), 0)::bigint AS order_count,
+                COALESCE(SUM(gross_subtotal_vnd), 0)::bigint AS gross_subtotal_vnd,
+                COALESCE(SUM(discount_total_vnd), 0)::bigint AS discount_total_vnd,
+                COALESCE(SUM(gross_revenue_vnd), 0)::bigint AS gross_revenue_vnd
+            FROM public.mv_daily_channel_revenue
+            WHERE ($1::date IS NULL OR revenue_date >= $1::date)
+              AND ($2::date IS NULL OR revenue_date <= $2::date)
+              AND ($3::text IS NULL OR channel = $3::text)
+            GROUP BY revenue_date
+            ORDER BY revenue_date ASC
+            """,
+            start_date,
+            end_date,
+            channel,
+        )
+
+    async def fetch_channel_breakdown(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        channel: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            WITH rev AS (
+                SELECT
+                    channel,
+                    COALESCE(SUM(order_count), 0)::bigint AS order_count,
+                    COALESCE(SUM(gross_subtotal_vnd), 0)::bigint AS gross_subtotal_vnd,
+                    COALESCE(SUM(discount_total_vnd), 0)::bigint AS discount_total_vnd,
+                    COALESCE(SUM(gross_revenue_vnd), 0)::bigint AS gross_revenue_vnd
+                FROM public.mv_daily_channel_revenue
+                WHERE ($1::date IS NULL OR revenue_date >= $1::date)
+                  AND ($2::date IS NULL OR revenue_date <= $2::date)
+                  AND ($3::text IS NULL OR channel = $3::text)
+                GROUP BY channel
+            ),
+            payout AS (
+                SELECT
+                    channel,
+                    COALESCE(SUM(fee_vnd), 0)::bigint AS fee_vnd,
+                    COALESCE(SUM(tax_withheld_vnd), 0)::bigint AS tax_withheld_vnd,
+                    COALESCE(SUM(net_payout_vnd), 0)::bigint AS net_payout_vnd
+                FROM public.mv_marketplace_payout_daily
+                WHERE ($1::date IS NULL OR order_date >= $1::date)
+                  AND ($2::date IS NULL OR order_date <= $2::date)
+                  AND ($3::text IS NULL OR channel = $3::text)
+                GROUP BY channel
+            )
+            SELECT
+                COALESCE(r.channel, p.channel) AS channel,
+                COALESCE(r.order_count, 0)::bigint AS order_count,
+                COALESCE(r.gross_subtotal_vnd, 0)::bigint AS gross_subtotal_vnd,
+                COALESCE(r.discount_total_vnd, 0)::bigint AS discount_total_vnd,
+                COALESCE(r.gross_revenue_vnd, 0)::bigint AS gross_revenue_vnd,
+                COALESCE(p.fee_vnd, 0)::bigint AS fee_vnd,
+                COALESCE(p.tax_withheld_vnd, 0)::bigint AS tax_withheld_vnd,
+                COALESCE(p.net_payout_vnd, 0)::bigint AS net_payout_vnd
+            FROM rev r
+            FULL OUTER JOIN payout p ON p.channel = r.channel
+            ORDER BY gross_revenue_vnd DESC, channel ASC
+            """,
+            start_date,
+            end_date,
+            channel,
+        )
+
+    async def fetch_branch_breakdown(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        warehouse_code: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                w.id AS warehouse_id,
+                w.code AS warehouse_code,
+                w.name AS warehouse_name,
+                COALESCE(SUM(m.net_revenue_vnd), 0)::bigint AS net_revenue_vnd,
+                COALESCE(SUM(m.cogs_vnd), 0)::bigint AS cogs_vnd
+            FROM public.mv_branch_margin_daily m
+            INNER JOIN public.warehouses w ON w.id = m.warehouse_id
+            WHERE ($1::date IS NULL OR m.order_date >= $1::date)
+              AND ($2::date IS NULL OR m.order_date <= $2::date)
+              AND ($3::text IS NULL OR w.code = $3::text)
+            GROUP BY w.id, w.code, w.name
+            ORDER BY net_revenue_vnd DESC, w.code ASC
+            """,
+            start_date,
+            end_date,
+            warehouse_code,
+        )
+
+    async def fetch_cohort_series(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                cohort_month,
+                COALESCE(customer_count, 0)::bigint AS customer_count,
+                COALESCE(cohort_ltv_vnd, 0)::bigint AS cohort_ltv_vnd
+            FROM public.mv_customer_cohort_monthly
+            WHERE ($1::date IS NULL OR cohort_month >= date_trunc('month', $1::date)::date)
+              AND ($2::date IS NULL OR cohort_month <= date_trunc('month', $2::date)::date)
+            ORDER BY cohort_month ASC
+            """,
+            start_date,
+            end_date,
+        )
+
+    async def fetch_funnel_totals(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        utm_source: str | None,
+    ) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            SELECT
+                COALESCE(SUM(page_views), 0)::bigint AS page_views,
+                COALESCE(SUM(product_views), 0)::bigint AS product_views,
+                COALESCE(SUM(add_to_carts), 0)::bigint AS add_to_carts,
+                COALESCE(SUM(begin_checkouts), 0)::bigint AS begin_checkouts,
+                COALESCE(SUM(purchases), 0)::bigint AS purchases
+            FROM public.mv_conversion_funnel_daily
+            WHERE ($1::date IS NULL OR event_date >= $1::date)
+              AND ($2::date IS NULL OR event_date <= $2::date)
+              AND ($3::text IS NULL OR utm_source = $3::text)
+            """,
+            start_date,
+            end_date,
+            utm_source,
+        )
+
+    async def fetch_funnel_utm_breakdown(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        utm_source: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                COALESCE(utm_source, 'direct') AS utm_source,
+                COALESCE(SUM(page_views), 0)::bigint AS page_views,
+                COALESCE(SUM(product_views), 0)::bigint AS product_views,
+                COALESCE(SUM(add_to_carts), 0)::bigint AS add_to_carts,
+                COALESCE(SUM(begin_checkouts), 0)::bigint AS begin_checkouts,
+                COALESCE(SUM(purchases), 0)::bigint AS purchases
+            FROM public.mv_conversion_funnel_daily
+            WHERE ($1::date IS NULL OR event_date >= $1::date)
+              AND ($2::date IS NULL OR event_date <= $2::date)
+              AND ($3::text IS NULL OR utm_source = $3::text)
+            GROUP BY COALESCE(utm_source, 'direct')
+            ORDER BY purchases DESC, page_views DESC, utm_source ASC
+            """,
+            start_date,
+            end_date,
+            utm_source,
+        )
+
+    async def fetch_daily_funnel(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        utm_source: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                event_date,
+                COALESCE(SUM(page_views), 0)::bigint AS page_views,
+                COALESCE(SUM(product_views), 0)::bigint AS product_views,
+                COALESCE(SUM(add_to_carts), 0)::bigint AS add_to_carts,
+                COALESCE(SUM(begin_checkouts), 0)::bigint AS begin_checkouts,
+                COALESCE(SUM(purchases), 0)::bigint AS purchases
+            FROM public.mv_conversion_funnel_daily
+            WHERE ($1::date IS NULL OR event_date >= $1::date)
+              AND ($2::date IS NULL OR event_date <= $2::date)
+              AND ($3::text IS NULL OR utm_source = $3::text)
+            GROUP BY event_date
+            ORDER BY event_date ASC
+            """,
+            start_date,
+            end_date,
+            utm_source,
+        )
+
+    async def fetch_affiliate_partners(self) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                id,
+                code,
+                display_name,
+                commission_rate_bps,
+                status
+            FROM public.affiliate_partners
+            ORDER BY status ASC, commission_rate_bps DESC, code ASC
+            """
+        )
+
+    async def fetch_warehouse_health(
+        self,
+        *,
+        warehouse_code: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                h.warehouse_id,
+                h.warehouse_code,
+                w.name AS warehouse_name,
+                COALESCE(h.total_skus, 0)::bigint AS total_skus,
+                COALESCE(h.stockout_skus, 0)::bigint AS stockout_skus,
+                COALESCE(h.low_stock_skus, 0)::bigint AS low_stock_skus,
+                COALESCE(h.inventory_value_vnd, 0)::bigint AS inventory_value_vnd,
+                w.latitude,
+                w.longitude,
+                w.address
+            FROM public.mv_inventory_health_daily h
+            INNER JOIN public.warehouses w ON w.id = h.warehouse_id
+            WHERE ($1::text IS NULL OR h.warehouse_code = $1::text)
+            ORDER BY h.warehouse_code ASC
+            """,
+            warehouse_code,
+        )
+
+    async def fetch_top_sku_velocity(
+        self,
+        *,
+        warehouse_code: str | None,
+        limit: int,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                v.variant_id,
+                pv.sku,
+                p.name AS product_name,
+                p.slug AS product_slug,
+                pv.size,
+                pv.color,
+                v.warehouse_id,
+                w.code AS warehouse_code,
+                w.name AS warehouse_name,
+                COALESCE(v.units_sold_7d, 0)::bigint AS units_sold_7d,
+                COALESCE(v.net_sales_7d_vnd, 0)::bigint AS net_sales_7d_vnd
+            FROM public.mv_sku_velocity_7d v
+            INNER JOIN public.product_variants pv ON pv.id = v.variant_id
+            INNER JOIN public.products p ON p.id = pv.product_id
+            INNER JOIN public.warehouses w ON w.id = v.warehouse_id
+            WHERE ($1::text IS NULL OR w.code = $1::text)
+            ORDER BY v.units_sold_7d DESC, v.net_sales_7d_vnd DESC, pv.sku ASC
+            LIMIT $2::int
+            """,
+            warehouse_code,
+            limit,
+        )
+
+    async def fetch_alert_counts(self) -> tuple[int, dict[str, int]]:
+        open_count = await self._conn.fetchval(
+            """
+            SELECT COUNT(*)::bigint
+            FROM public.anomaly_alerts
+            WHERE LOWER(status) = 'open'
+            """
+        )
+        rows = await self._conn.fetch(
+            """
+            SELECT
+                UPPER(severity) AS severity,
+                COUNT(*)::bigint AS count
+            FROM public.anomaly_alerts
+            GROUP BY UPPER(severity)
+            ORDER BY severity ASC
+            """
+        )
+        severity_counts = {str(r["severity"]): int(r["count"]) for r in rows}
+        return int(open_count or 0), severity_counts
+
+    async def fetch_recent_alerts(self, *, limit: int) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                a.id,
+                a.entity_type,
+                a.entity_id,
+                a.warehouse_id,
+                w.code AS warehouse_code,
+                w.name AS warehouse_name,
+                a.anomaly_type,
+                a.severity,
+                a.score,
+                a.status,
+                a.model_version,
+                a.scored_at,
+                a.explanation_json
+            FROM public.anomaly_alerts a
+            LEFT JOIN public.warehouses w ON w.id = a.warehouse_id
+            ORDER BY a.scored_at DESC, a.id DESC
+            LIMIT $1::int
+            """,
+            limit,
+        )
+
+    async def fetch_order_health_counts(self) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            SELECT
+                COUNT(*)::bigint AS total_orders,
+                COUNT(*) FILTER (
+                    WHERE LOWER(status) IN ('cancelled', 'canceled')
+                )::bigint AS cancelled_orders,
+                COUNT(*) FILTER (
+                    WHERE LOWER(status) IN ('returned', 'refunded')
+                )::bigint AS returned_orders
+            FROM public.orders
+            """
+        )
+
+    async def fetch_payment_health_counts(self) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            SELECT
+                COUNT(*)::bigint AS total_attempts,
+                COUNT(*) FILTER (
+                    WHERE LOWER(status) IN ('failed', 'error', 'declined', 'expired')
+                )::bigint AS failed_attempts
+            FROM public.payment_attempts
+            """
+        )
+
+    async def fetch_audit_chain_status(self) -> tuple[int, bool]:
+        row = await self._conn.fetchrow(
+            """
+            WITH ordered AS (
+                SELECT
+                    id,
+                    prev_hash,
+                    event_hash,
+                    LAG(event_hash) OVER (ORDER BY created_at ASC, id ASC) AS expected_prev_hash
+                FROM public.audit_events
+            )
+            SELECT
+                COUNT(*)::bigint AS total_events,
+                COALESCE(
+                    BOOL_AND(
+                        event_hash IS NOT NULL
+                        AND (expected_prev_hash IS NULL OR prev_hash = expected_prev_hash)
+                    ),
+                    TRUE
+                ) AS chain_intact
+            FROM ordered
+            """
+        )
+        if row is None:
+            return 0, True
+        return int(row["total_events"] or 0), bool(row["chain_intact"])
