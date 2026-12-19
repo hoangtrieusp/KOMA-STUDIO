@@ -449,11 +449,12 @@ class AnalyticsBIRepo:
                     o.id,
                     o.subtotal_vnd,
                     o.discount_amount,
+                    o.total_vnd,
                     o.platform_fee_vnd,
                     o.platform_tax_withheld_vnd
                 FROM public.orders o
                 INNER JOIN public.warehouses w ON w.id = o.warehouse_id
-                WHERE o.status NOT IN ('DRAFT', 'CANCELLED', 'PENDING_PAYMENT', 'RETURNED')
+                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
                   AND (
                       $1::date IS NULL
                       OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
@@ -476,19 +477,18 @@ class AnalyticsBIRepo:
             re_agg AS (
                 SELECT
                     re.order_id,
-                    COALESCE(
-                        SUM(re.refund_vnd) FILTER (
-                            WHERE re.status = 'COMPLETED' AND re.type = 'RETURN'
-                        ),
-                        0
-                    )::bigint AS refund_vnd
+                    COALESCE(SUM(re.refund_vnd), 0)::bigint AS refund_vnd
                 FROM public.returns_exchanges re
                 INNER JOIN filtered_orders fo ON fo.id = re.order_id
+                WHERE re.status IN ('APPROVED', 'RECEIVED', 'COMPLETED')
                 GROUP BY re.order_id
             )
             SELECT
                 COUNT(*)::bigint AS order_count,
-                COALESCE(SUM(fo.subtotal_vnd), 0)::bigint AS gross_revenue_vnd,
+                COALESCE(
+                    SUM(GREATEST(0, fo.total_vnd - COALESCE(re.refund_vnd, 0))),
+                    0
+                )::bigint AS gross_revenue_vnd,
                 COALESCE(
                     SUM(
                         GREATEST(
@@ -521,30 +521,49 @@ class AnalyticsBIRepo:
     ) -> list[asyncpg.Record]:
         return await self._conn.fetch(
             """
+            WITH filtered_orders AS (
+                SELECT
+                    o.id,
+                    (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS revenue_date,
+                    o.subtotal_vnd,
+                    o.discount_amount,
+                    o.total_vnd
+                FROM public.orders o
+                INNER JOIN public.warehouses w ON w.id = o.warehouse_id
+                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
+                  AND (
+                      $1::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+                  )
+                  AND (
+                      $2::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+                  )
+                  AND ($3::text IS NULL OR o.channel = $3::text)
+                  AND ($4::text IS NULL OR w.code = $4::text)
+            ),
+            re_agg AS (
+                SELECT
+                    re.order_id,
+                    COALESCE(SUM(re.refund_vnd), 0)::bigint AS refund_vnd
+                FROM public.returns_exchanges re
+                INNER JOIN filtered_orders fo ON fo.id = re.order_id
+                WHERE re.status IN ('APPROVED', 'RECEIVED', 'COMPLETED')
+                GROUP BY re.order_id
+            )
             SELECT
-                (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS revenue_date,
+                fo.revenue_date,
                 COUNT(*)::bigint AS order_count,
-                COALESCE(SUM(o.subtotal_vnd), 0)::bigint AS gross_subtotal_vnd,
-                COALESCE(SUM(o.discount_amount), 0)::bigint AS discount_total_vnd,
+                COALESCE(SUM(fo.subtotal_vnd), 0)::bigint AS gross_subtotal_vnd,
+                COALESCE(SUM(fo.discount_amount), 0)::bigint AS discount_total_vnd,
                 COALESCE(
-                    SUM(GREATEST(0, o.subtotal_vnd - o.discount_amount)),
+                    SUM(GREATEST(0, fo.total_vnd - COALESCE(re.refund_vnd, 0))),
                     0
                 )::bigint AS gross_revenue_vnd
-            FROM public.orders o
-            INNER JOIN public.warehouses w ON w.id = o.warehouse_id
-            WHERE o.status NOT IN ('DRAFT', 'CANCELLED', 'PENDING_PAYMENT', 'RETURNED')
-              AND (
-                  $1::date IS NULL
-                  OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
-              )
-              AND (
-                  $2::date IS NULL
-                  OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
-              )
-              AND ($3::text IS NULL OR o.channel = $3::text)
-              AND ($4::text IS NULL OR w.code = $4::text)
-            GROUP BY (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-            ORDER BY revenue_date ASC
+            FROM filtered_orders fo
+            LEFT JOIN re_agg re ON re.order_id = fo.id
+            GROUP BY fo.revenue_date
+            ORDER BY fo.revenue_date ASC
             """,
             start_date,
             end_date,
@@ -564,21 +583,18 @@ class AnalyticsBIRepo:
             WITH all_channels(channel) AS (
                 VALUES ('WEB'), ('SHOPEE'), ('POS'), ('TIKTOK')
             ),
-            filtered AS (
+            filtered_orders AS (
                 SELECT
+                    o.id,
                     o.channel,
-                    COUNT(*)::bigint AS order_count,
-                    COALESCE(SUM(o.subtotal_vnd), 0)::bigint AS gross_subtotal_vnd,
-                    COALESCE(SUM(o.discount_amount), 0)::bigint AS discount_total_vnd,
-                    COALESCE(
-                        SUM(GREATEST(0, o.subtotal_vnd - o.discount_amount)),
-                        0
-                    )::bigint AS gross_revenue_vnd,
-                    COALESCE(SUM(o.platform_fee_vnd), 0)::bigint AS fee_vnd,
-                    COALESCE(SUM(o.platform_tax_withheld_vnd), 0)::bigint AS tax_withheld_vnd
+                    o.subtotal_vnd,
+                    o.discount_amount,
+                    o.total_vnd,
+                    o.platform_fee_vnd,
+                    o.platform_tax_withheld_vnd
                 FROM public.orders o
                 INNER JOIN public.warehouses w ON w.id = o.warehouse_id
-                WHERE o.status NOT IN ('DRAFT', 'CANCELLED', 'PENDING_PAYMENT', 'RETURNED')
+                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
                   AND (
                       $1::date IS NULL
                       OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
@@ -588,7 +604,31 @@ class AnalyticsBIRepo:
                       OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
                   )
                   AND w.code = $3::text
-                GROUP BY o.channel
+            ),
+            re_agg AS (
+                SELECT
+                    re.order_id,
+                    COALESCE(SUM(re.refund_vnd), 0)::bigint AS refund_vnd
+                FROM public.returns_exchanges re
+                INNER JOIN filtered_orders fo ON fo.id = re.order_id
+                WHERE re.status IN ('APPROVED', 'RECEIVED', 'COMPLETED')
+                GROUP BY re.order_id
+            ),
+            filtered AS (
+                SELECT
+                    fo.channel,
+                    COUNT(*)::bigint AS order_count,
+                    COALESCE(SUM(fo.subtotal_vnd), 0)::bigint AS gross_subtotal_vnd,
+                    COALESCE(SUM(fo.discount_amount), 0)::bigint AS discount_total_vnd,
+                    COALESCE(
+                        SUM(GREATEST(0, fo.total_vnd - COALESCE(re.refund_vnd, 0))),
+                        0
+                    )::bigint AS gross_revenue_vnd,
+                    COALESCE(SUM(fo.platform_fee_vnd), 0)::bigint AS fee_vnd,
+                    COALESCE(SUM(fo.platform_tax_withheld_vnd), 0)::bigint AS tax_withheld_vnd
+                FROM filtered_orders fo
+                LEFT JOIN re_agg re ON re.order_id = fo.id
+                GROUP BY fo.channel
             )
             SELECT
                 c.channel,
@@ -629,7 +669,7 @@ class AnalyticsBIRepo:
                     o.subtotal_vnd,
                     o.discount_amount
                 FROM public.orders o
-                WHERE o.status NOT IN ('DRAFT', 'CANCELLED', 'PENDING_PAYMENT', 'RETURNED')
+                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
                   AND (
                       $1::date IS NULL
                       OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
@@ -651,14 +691,10 @@ class AnalyticsBIRepo:
             re_agg AS (
                 SELECT
                     re.order_id,
-                    COALESCE(
-                        SUM(re.refund_vnd) FILTER (
-                            WHERE re.status = 'COMPLETED' AND re.type = 'RETURN'
-                        ),
-                        0
-                    )::bigint AS refund_vnd
+                    COALESCE(SUM(re.refund_vnd), 0)::bigint AS refund_vnd
                 FROM public.returns_exchanges re
                 INNER JOIN filtered_orders fo ON fo.id = re.order_id
+                WHERE re.status IN ('APPROVED', 'RECEIVED', 'COMPLETED')
                 GROUP BY re.order_id
             ),
             by_wh AS (
@@ -853,11 +889,38 @@ class AnalyticsBIRepo:
                         FROM (
                             SELECT pr.comment
                             FROM public.product_reviews pr
+                            LEFT JOIN public.review_absa_predictions rap
+                                ON rap.review_id = pr.id
                             WHERE pr.product_id = q.product_id
-                              AND pr.rating <= 3
                               AND pr.comment IS NOT NULL
                               AND LENGTH(TRIM(pr.comment)) > 0
-                            ORDER BY pr.rating ASC, pr.created_at DESC
+                              AND (
+                                  CASE q.aspect_key
+                                      WHEN 'chat_lieu' THEN rap.chat_lieu_cls = 1
+                                      WHEN 'kieu_dang' THEN rap.kieu_dang_cls = 1
+                                      WHEN 'kich_co' THEN rap.kich_co_cls = 1
+                                      WHEN 'gia_ca' THEN rap.gia_ca_cls = 1
+                                      WHEN 'dich_vu' THEN rap.dich_vu_cls = 1
+                                      ELSE FALSE
+                                  END
+                                  OR pr.rating <= 3
+                              )
+                            ORDER BY
+                                CASE
+                                    WHEN (
+                                        CASE q.aspect_key
+                                            WHEN 'chat_lieu' THEN rap.chat_lieu_cls = 1
+                                            WHEN 'kieu_dang' THEN rap.kieu_dang_cls = 1
+                                            WHEN 'kich_co' THEN rap.kich_co_cls = 1
+                                            WHEN 'gia_ca' THEN rap.gia_ca_cls = 1
+                                            WHEN 'dich_vu' THEN rap.dich_vu_cls = 1
+                                            ELSE FALSE
+                                        END
+                                    ) THEN 0
+                                    ELSE 1
+                                END ASC,
+                                pr.rating ASC,
+                                pr.created_at DESC
                             LIMIT 2
                         ) sub
                     ),

@@ -147,6 +147,7 @@ const ENTITY_TYPE_LABELS: Record<string, string> = {
   order: "Đơn hàng",
   pos_order: "Đơn tại quầy",
   voucher_redemption: "Lượt dùng mã giảm giá",
+  warehouse: "Kho hàng",
 };
 
 const FORECAST_SOURCE_LABELS: Record<string, string> = {
@@ -535,7 +536,10 @@ export function AiOpsPanels({
                 const playbook =
                   ANOMALY_SOP_PLAYBOOK[alert.anomaly_type] ??
                   "Kiểm tra lịch sử đơn hàng, thông tin khách hàng và đối chiếu chứng từ liên quan trước khi duyệt.";
-                const distinctCode = alert.order_code || `#${alert.short_id ?? alert.id.slice(-8)}`;
+                const distinctCode =
+                  alert.entity_type === "warehouse" && alert.warehouse_code
+                    ? alert.warehouse_code
+                    : alert.order_code || `#${alert.short_id ?? alert.id.slice(-8)}`;
 
                 return (
                   <div

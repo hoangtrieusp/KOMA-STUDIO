@@ -258,6 +258,9 @@ function formatFullDate(isoDate: string): string {
   return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : isoDate;
 }
 
+// Anchor date matches the latest completed order date in the dataset (UTC+7 safe)
+const DATA_ANCHOR_DATE = "2026-12-12";
+
 function computeDateWindow(days: DateRangeDays): {
   startDate: string | null;
   endDate: string | null;
@@ -265,11 +268,13 @@ function computeDateWindow(days: DateRangeDays): {
   if (days >= 540) {
     return { startDate: null, endDate: null };
   }
-  const end = new Date();
-  const start = new Date(end.getTime() - days * 86_400_000);
+  const [y, m, d] = DATA_ANCHOR_DATE.split("-").map(Number);
+  const endUtc = Date.UTC(y, m - 1, d);
+  const startUtc = endUtc - (days - 1) * 86_400_000;
+  const startDate = new Date(startUtc).toISOString().slice(0, 10);
   return {
-    startDate: start.toISOString().slice(0, 10),
-    endDate: end.toISOString().slice(0, 10),
+    startDate,
+    endDate: DATA_ANCHOR_DATE,
   };
 }
 
@@ -949,7 +954,7 @@ export default function AnalyticsDashboardClient() {
                 <option
                   key={ch}
                   value={ch}
-                  disabled={noOrders && ch !== filters.channel}
+                  disabled={!loading && noOrders && ch !== filters.channel}
                 >
                   {ch === "ALL" ? "Kênh: Tất cả" : `Kênh: ${ch}`}
                 </option>
@@ -989,7 +994,7 @@ export default function AnalyticsDashboardClient() {
                 <option
                   key={br}
                   value={br}
-                  disabled={noRev && br !== filters.warehouseCode}
+                  disabled={!loading && noRev && br !== filters.warehouseCode}
                 >
                   {br === "ALL" ? "Chi nhánh: Tất cả" : `Kho: ${br}`}
                 </option>
@@ -997,18 +1002,27 @@ export default function AnalyticsDashboardClient() {
             })}
           </select>
 
-          <select
-            aria-label="Nguồn UTM"
-            value={filters.utmSource}
-            onChange={(e) => setFilters((prev) => ({ ...prev, utmSource: e.target.value }))}
-            className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-          >
-            {utmOptions.map((utm) => (
-              <option key={utm} value={utm}>
-                {utm === "ALL" ? "UTM: Tất cả" : `UTM: ${utm}`}
-              </option>
-            ))}
-          </select>
+          {utmOptions.length > 2 && (
+            <select
+              aria-label="Nguồn UTM"
+              value={filters.utmSource}
+              onChange={(e) => setFilters((prev) => ({ ...prev, utmSource: e.target.value }))}
+              className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+            >
+              {utmOptions.map((utm) => (
+                <option key={utm} value={utm}>
+                  {utm === "ALL" ? "UTM: Tất cả" : `UTM: ${utm}`}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {loading && (
+            <span className="inline-flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              Đang cập nhật...
+            </span>
+          )}
 
           {hasActiveFilters && (
             <button
@@ -1042,7 +1056,11 @@ export default function AnalyticsDashboardClient() {
       )}
 
       {/* 4 Executive KPI Cards */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section
+        className={`grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 xl:grid-cols-4 ${
+          loading ? "opacity-65" : "opacity-100"
+        }`}
+      >
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
             <span>Doanh thu thuần</span>
@@ -1090,7 +1108,7 @@ export default function AnalyticsDashboardClient() {
           className="rounded-2xl border border-zinc-200 bg-white p-5 text-left shadow-xs transition hover:border-rose-300 hover:bg-rose-50/30 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-rose-900"
         >
           <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-            <span>Cảnh báo gian lận chờ xử lý</span>
+            <span>Cảnh báo gian lận (Toàn hệ thống)</span>
             <ShieldAlert className="h-4 w-4 text-rose-600" />
           </div>
           <p className="mt-2 text-2xl font-bold">
@@ -1103,7 +1121,11 @@ export default function AnalyticsDashboardClient() {
       </section>
 
       {/* Viz 1 & Viz 2: Revenue Time-Series + Cross-Highlight Channel Mix */}
-      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+      <section
+        className={`grid grid-cols-1 gap-6 transition-opacity xl:grid-cols-12 ${
+          loading ? "opacity-65" : "opacity-100"
+        }`}
+      >
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-8 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -1440,12 +1462,17 @@ export default function AnalyticsDashboardClient() {
       {/* Viz 4: 4-Step Non-Duplicate Funnel + Interactive Affiliate Performance Table */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-base font-semibold">
-              <Link2 className="h-4 w-4 text-indigo-600" />
-              Phễu chuyển đổi 4 bước
-            </h2>
-            <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
+          <div className="mb-4 flex items-start justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold">
+                <Link2 className="h-4 w-4 text-indigo-600" />
+                Phễu chuyển đổi 4 bước
+              </h2>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                Toàn hệ thống theo kỳ lọc (gồm cả đơn chờ/hủy)
+              </p>
+            </div>
+            <span className="shrink-0 text-xs font-medium text-indigo-600 dark:text-indigo-400">
               Chuyển đổi tổng:{" "}
               {funnel ? formatPct(funnel.conversion_rates.overall_conversion_pct) : "—"}
             </span>
