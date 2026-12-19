@@ -1,6 +1,135 @@
 {
   "components": {
     "schemas": {
+      "AbsaPredictRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "persist": {
+            "default": false,
+            "title": "Persist",
+            "type": "boolean"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "review_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Id"
+          },
+          "text": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "AbsaPredictRequest",
+        "type": "object"
+      },
+      "AbsaPredictResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "aspects": {
+            "items": {
+              "$ref": "#/components/schemas/AspectPrediction"
+            },
+            "title": "Aspects",
+            "type": "array"
+          },
+          "degraded_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded Reason"
+          },
+          "has_uncertainty": {
+            "default": false,
+            "title": "Has Uncertainty",
+            "type": "boolean"
+          },
+          "inference_mode": {
+            "enum": [
+              "onnx",
+              "numpy_bundle",
+              "fallback_rule",
+              "hf_proxy",
+              "lexical_fallback"
+            ],
+            "title": "Inference Mode",
+            "type": "string"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "qc_summary_updated": {
+            "default": false,
+            "title": "Qc Summary Updated",
+            "type": "boolean"
+          },
+          "review_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Id"
+          }
+        },
+        "required": [
+          "inference_mode",
+          "model_version",
+          "aspects",
+          "latency_ms"
+        ],
+        "title": "AbsaPredictResponse",
+        "type": "object"
+      },
       "AffiliatePartnerItem": {
         "additionalProperties": false,
         "properties": {
@@ -78,6 +207,144 @@
           "model_version"
         ],
         "title": "AiResponseMeta",
+        "type": "object"
+      },
+      "AlertTriageRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "OPEN",
+                  "REVIEWING",
+                  "CONFIRMED_FRAUD",
+                  "FALSE_POSITIVE",
+                  "DISMISSED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Status"
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          },
+          "status": {
+            "enum": [
+              "REVIEWING",
+              "CONFIRMED_FRAUD",
+              "FALSE_POSITIVE",
+              "DISMISSED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "AlertTriageRequest",
+        "type": "object"
+      },
+      "AlertTriageResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "anomaly_type": {
+            "title": "Anomaly Type",
+            "type": "string"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "warehouse_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Id"
+          }
+        },
+        "required": [
+          "id",
+          "entity_type",
+          "anomaly_type",
+          "severity",
+          "score",
+          "status"
+        ],
+        "title": "AlertTriageResponse",
         "type": "object"
       },
       "AnomalyAlertItem": {
@@ -302,6 +569,94 @@
           "generated_at"
         ],
         "title": "ArtifactsManifest",
+        "type": "object"
+      },
+      "AspectPrediction": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect": {
+            "enum": [
+              "chat_lieu",
+              "kieu_dang",
+              "kich_co",
+              "gia_ca",
+              "dich_vu"
+            ],
+            "title": "Aspect",
+            "type": "string"
+          },
+          "class_id": {
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Class Id",
+            "type": "integer"
+          },
+          "detect_prob": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Detect Prob",
+            "type": "number"
+          },
+          "detect_threshold": {
+            "title": "Detect Threshold",
+            "type": "number"
+          },
+          "polarity_probs": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "propertyNames": {
+              "enum": [
+                "NEG",
+                "NEU",
+                "POS"
+              ]
+            },
+            "title": "Polarity Probs",
+            "type": "object"
+          },
+          "rationales": {
+            "items": {
+              "$ref": "#/components/schemas/RationaleSpan"
+            },
+            "title": "Rationales",
+            "type": "array"
+          },
+          "sentiment": {
+            "enum": [
+              "NONE",
+              "NEG",
+              "NEU",
+              "POS"
+            ],
+            "title": "Sentiment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aspect",
+          "sentiment",
+          "class_id",
+          "detect_prob",
+          "detect_threshold",
+          "polarity_probs"
+        ],
+        "title": "AspectPrediction",
+        "type": "object"
+      },
+      "Body_ai_inference_visual_search": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_ai_inference_visual_search",
         "type": "object"
       },
       "BranchBreakdownItem": {
@@ -633,6 +988,367 @@
           "top_sku_forecasts"
         ],
         "title": "ForecastResponse",
+        "type": "object"
+      },
+      "FraudFeatureContribution": {
+        "additionalProperties": false,
+        "properties": {
+          "contribution": {
+            "title": "Contribution",
+            "type": "number"
+          },
+          "direction": {
+            "enum": [
+              "increase_risk",
+              "decrease_risk"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "feature",
+          "value",
+          "contribution",
+          "direction"
+        ],
+        "title": "FraudFeatureContribution",
+        "type": "object"
+      },
+      "FraudHeadResult": {
+        "additionalProperties": false,
+        "properties": {
+          "alert_created": {
+            "default": false,
+            "title": "Alert Created",
+            "type": "boolean"
+          },
+          "alert_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert Id"
+          },
+          "anomaly_type": {
+            "enum": [
+              "cod_refusal_ring",
+              "contextual_pos_discount",
+              "voucher_splitting_race"
+            ],
+            "title": "Anomaly Type",
+            "type": "string"
+          },
+          "is_anomaly": {
+            "title": "Is Anomaly",
+            "type": "boolean"
+          },
+          "is_ood": {
+            "default": false,
+            "title": "Is Ood",
+            "type": "boolean"
+          },
+          "reason_vi": {
+            "title": "Reason Vi",
+            "type": "string"
+          },
+          "score": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "number"
+          },
+          "severity": {
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "CRITICAL"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "threshold_used": {
+            "title": "Threshold Used",
+            "type": "number"
+          },
+          "top_features": {
+            "items": {
+              "$ref": "#/components/schemas/FraudFeatureContribution"
+            },
+            "title": "Top Features",
+            "type": "array"
+          }
+        },
+        "required": [
+          "anomaly_type",
+          "score",
+          "threshold_used",
+          "is_anomaly",
+          "severity",
+          "reason_vi"
+        ],
+        "title": "FraudHeadResult",
+        "type": "object"
+      },
+      "FraudScoreRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "addr_hmac": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Addr Hmac"
+          },
+          "cashier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashier Id"
+          },
+          "channel": {
+            "default": "WEB",
+            "enum": [
+              "POS",
+              "WEB"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "discount_amount_vnd": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Discount Amount Vnd",
+            "type": "integer"
+          },
+          "entity_id": {
+            "format": "uuid",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "entity_type": {
+            "default": "order",
+            "enum": [
+              "order",
+              "pos_order",
+              "voucher_redemption"
+            ],
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "features_override": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Features Override"
+          },
+          "heads": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "cod_refusal_ring",
+                    "contextual_pos_discount",
+                    "voucher_splitting_race"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heads"
+          },
+          "ip_hmac": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Hmac"
+          },
+          "persist_alerts": {
+            "default": true,
+            "title": "Persist Alerts",
+            "type": "boolean"
+          },
+          "shipping_fee_vnd": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Shipping Fee Vnd",
+            "type": "integer"
+          },
+          "subtotal_vnd": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Subtotal Vnd",
+            "type": "integer"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "warehouse_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Id"
+          }
+        },
+        "required": [
+          "entity_id"
+        ],
+        "title": "FraudScoreRequest",
+        "type": "object"
+      },
+      "FraudScoreResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "enum": [
+              "POS",
+              "WEB"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "conformal_threshold": {
+            "title": "Conformal Threshold",
+            "type": "number"
+          },
+          "degraded_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded Reason"
+          },
+          "entity_id": {
+            "format": "uuid",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "inference_mode": {
+            "enum": [
+              "onnx",
+              "numpy_bundle",
+              "fallback_rule",
+              "hf_proxy",
+              "lexical_fallback"
+            ],
+            "title": "Inference Mode",
+            "type": "string"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "ood_detected": {
+            "default": false,
+            "title": "Ood Detected",
+            "type": "boolean"
+          },
+          "overall_is_anomaly": {
+            "title": "Overall Is Anomaly",
+            "type": "boolean"
+          },
+          "recommended_action": {
+            "enum": [
+              "ALLOW",
+              "STEP_UP_VERIFY",
+              "HOLD_MANUAL_REVIEW"
+            ],
+            "title": "Recommended Action",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/FraudHeadResult"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_id",
+          "channel",
+          "inference_mode",
+          "model_version",
+          "conformal_threshold",
+          "overall_is_anomaly",
+          "recommended_action",
+          "results",
+          "latency_ms"
+        ],
+        "title": "FraudScoreResponse",
         "type": "object"
       },
       "FulfillmentMethod": {
@@ -1150,6 +1866,123 @@
         "title": "PhysicalWarehouseCode",
         "type": "string"
       },
+      "ProductForecastResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "explanation": {
+            "additionalProperties": true,
+            "title": "Explanation",
+            "type": "object"
+          },
+          "forecast_28d_q10": {
+            "title": "Forecast 28D Q10",
+            "type": "integer"
+          },
+          "forecast_28d_q50": {
+            "title": "Forecast 28D Q50",
+            "type": "integer"
+          },
+          "forecast_28d_q90": {
+            "title": "Forecast 28D Q90",
+            "type": "integer"
+          },
+          "horizon_days": {
+            "default": 28,
+            "title": "Horizon Days",
+            "type": "integer"
+          },
+          "is_fallback": {
+            "title": "Is Fallback",
+            "type": "boolean"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "projected_revenue_q50_vnd": {
+            "title": "Projected Revenue Q50 Vnd",
+            "type": "integer"
+          },
+          "scored_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scored At"
+          },
+          "source": {
+            "enum": [
+              "m2_batch_insight",
+              "velocity_7d_fallback"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "units_sold_7d": {
+            "default": 0,
+            "title": "Units Sold 7D",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_name",
+          "source",
+          "model_version",
+          "is_fallback",
+          "forecast_28d_q10",
+          "forecast_28d_q50",
+          "forecast_28d_q90",
+          "projected_revenue_q50_vnd"
+        ],
+        "title": "ProductForecastResponse",
+        "type": "object"
+      },
+      "RationaleSpan": {
+        "additionalProperties": false,
+        "properties": {
+          "char_end": {
+            "minimum": 0.0,
+            "title": "Char End",
+            "type": "integer"
+          },
+          "char_start": {
+            "minimum": 0.0,
+            "title": "Char Start",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "text",
+          "char_start",
+          "char_end",
+          "weight"
+        ],
+        "title": "RationaleSpan",
+        "type": "object"
+      },
       "ReadyResponse": {
         "properties": {
           "db_connected": {
@@ -1195,6 +2028,284 @@
           "models"
         ],
         "title": "ReadyResponse",
+        "type": "object"
+      },
+      "RecItem": {
+        "additionalProperties": false,
+        "properties": {
+          "available_qty": {
+            "minimum": 0.0,
+            "title": "Available Qty",
+            "type": "integer"
+          },
+          "category_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Slug"
+          },
+          "in_stock": {
+            "title": "In Stock",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price_vnd": {
+            "title": "Price Vnd",
+            "type": "integer"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "rank": {
+            "minimum": 1.0,
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reason_code": {
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "name",
+          "slug",
+          "price_vnd",
+          "available_qty",
+          "in_stock",
+          "rank",
+          "score",
+          "reason_code"
+        ],
+        "title": "RecItem",
+        "type": "object"
+      },
+      "RecResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "cold_start_triggered": {
+            "default": false,
+            "title": "Cold Start Triggered",
+            "type": "boolean"
+          },
+          "degraded_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded Reason"
+          },
+          "effective_surface": {
+            "enum": [
+              "S1",
+              "S2",
+              "S3",
+              "S4"
+            ],
+            "title": "Effective Surface",
+            "type": "string"
+          },
+          "inference_mode": {
+            "enum": [
+              "onnx",
+              "numpy_bundle",
+              "fallback_rule",
+              "hf_proxy",
+              "lexical_fallback"
+            ],
+            "title": "Inference Mode",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "surface": {
+            "enum": [
+              "S1",
+              "S2",
+              "S3",
+              "S4"
+            ],
+            "title": "Surface",
+            "type": "string"
+          },
+          "warehouse_code": {
+            "title": "Warehouse Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "surface",
+          "effective_surface",
+          "channel",
+          "warehouse_code",
+          "inference_mode",
+          "model_version",
+          "items",
+          "latency_ms"
+        ],
+        "title": "RecResponse",
+        "type": "object"
+      },
+      "SearchProductHit": {
+        "additionalProperties": false,
+        "properties": {
+          "category_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Slug"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price_vnd": {
+            "title": "Price Vnd",
+            "type": "integer"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "similarity": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Similarity",
+            "type": "number"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url"
+          }
+        },
+        "required": [
+          "product_id",
+          "name",
+          "slug",
+          "price_vnd",
+          "similarity"
+        ],
+        "title": "SearchProductHit",
+        "type": "object"
+      },
+      "SearchResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "degraded": {
+            "default": false,
+            "title": "Degraded",
+            "type": "boolean"
+          },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SearchProductHit"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "model_version": {
+            "default": "m1_retrieval:v1.0.0",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "retry_after_sec": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After Sec"
+          },
+          "search_mode": {
+            "enum": [
+              "vector_pgvector",
+              "lexical_fallback",
+              "trending_fallback"
+            ],
+            "title": "Search Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "search_mode",
+          "items",
+          "latency_ms"
+        ],
+        "title": "SearchResponse",
         "type": "object"
       },
       "SecurityHealthResponse": {
@@ -1265,6 +2376,41 @@
           "runtime_cgroup_mb"
         ],
         "title": "SecurityHealthResponse",
+        "type": "object"
+      },
+      "SemanticSearchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "category_slug": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Slug"
+          },
+          "limit": {
+            "default": 12,
+            "maximum": 40.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "SemanticSearchRequest",
         "type": "object"
       },
       "SkuForecastItem": {
@@ -1756,6 +2902,343 @@
         ]
       }
     },
+    "/api/v1/ai/absa/predict": {
+      "post": {
+        "operationId": "ai_inference_absa_predict",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Admin-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Secret"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbsaPredictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbsaPredictResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Absa Predict",
+        "tags": [
+          "ai_inference"
+        ]
+      }
+    },
+    "/api/v1/ai/forecast/{product_id}": {
+      "get": {
+        "operationId": "ai_inference_product_forecast",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductForecastResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Product Forecast",
+        "tags": [
+          "ai_inference"
+        ]
+      }
+    },
+    "/api/v1/ai/fraud/alerts/{alert_id}": {
+      "patch": {
+        "operationId": "ai_inference_fraud_alert_triage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Alert Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Reviewer-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Reviewer-Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Admin-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Secret"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertTriageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertTriageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fraud Alert Triage",
+        "tags": [
+          "ai_inference"
+        ]
+      }
+    },
+    "/api/v1/ai/fraud/score": {
+      "post": {
+        "operationId": "ai_inference_fraud_score",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Admin-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Secret"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FraudScoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FraudScoreResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Fraud Score",
+        "tags": [
+          "ai_inference"
+        ]
+      }
+    },
     "/api/v1/ai/ping": {
       "get": {
         "operationId": "ai_inference_ping",
@@ -1782,6 +3265,356 @@
           }
         },
         "summary": "Ping",
+        "tags": [
+          "ai_inference"
+        ]
+      }
+    },
+    "/api/v1/ai/recommendations": {
+      "get": {
+        "operationId": "ai_inference_recommendations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "surface",
+            "required": false,
+            "schema": {
+              "default": "S4",
+              "enum": [
+                "S1",
+                "S2",
+                "S3",
+                "S4"
+              ],
+              "title": "Surface",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "anchor_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Anchor Product Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "anchor_product_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Anchor Product Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "default": "WEB",
+              "maxLength": 16,
+              "title": "Channel",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "warehouse_code",
+            "required": false,
+            "schema": {
+              "default": "HCM_HUB",
+              "maxLength": 32,
+              "title": "Warehouse Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exclude_product_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exclude Product Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "maximum": 24,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Recommendations",
+        "tags": [
+          "ai_inference"
+        ]
+      }
+    },
+    "/api/v1/ai/semantic-search": {
+      "post": {
+        "operationId": "ai_inference_semantic_search",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SemanticSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Semantic Search",
+        "tags": [
+          "ai_inference"
+        ]
+      }
+    },
+    "/api/v1/ai/visual-search": {
+      "post": {
+        "operationId": "ai_inference_visual_search",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category_slug",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Slug"
+            }
+          },
+          {
+            "in": "query",
+            "name": "allow_fallback",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Allow Fallback",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_ai_inference_visual_search"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Visual Search",
         "tags": [
           "ai_inference"
         ]
