@@ -71,6 +71,7 @@ function setupLocal() {
   run("uv sync --all-packages --group data --group dev");
   run(`${NPM} ci`);
   syncWasm();
+  run("node scripts/git-hooks.mjs install-hooks");
   console.log("SETUP_LOCAL_OK");
   console.log("Next steps:");
   console.log("  1) Fill scripts/.env, apps/api/.env, apps/web/.env.local -> run `npm run preflight`");

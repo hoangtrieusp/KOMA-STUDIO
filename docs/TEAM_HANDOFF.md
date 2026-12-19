@@ -13,7 +13,7 @@
 | **SV2 — Backend, Services & Security** (`@fat95` / `@PViii-206`) | **Nhóm A — Backend & Services & Security** (QR, Map, Chữ ký số, RBAC) | `docs/SPEC_SV2_BACKEND.md` | `apps/api/app/modules/{auth,catalog,inventory,orders,payments,pos,reviews_cms,admin_ops}/**`, `apps/api/tests/**` |
 | **SV3 — Frontend & Digital Marketing** (`@PViii-206` / `@fat95`) | **Nhóm B — Frontend & Digital Marketing** (UI/UX, SEO, Tracking/UTM, Email/Affiliate) | `docs/SPEC_SV3_FRONTEND.md` | `apps/web/src/app/**` (trừ `admin/analytics`), `apps/web/src/components/**`, `apps/web/src/lib/**`, `apps/web/public/**` |
 
-> **Chốt phân công**: `@fat95` (Võ Tấn Phát) và `@PViii-206` (Phạm Vĩ) đều đã có quyền Write trên `hoangtrieusp/KOMA-STUDIO`. Mỗi thành viên đọc đúng file `docs/SPEC_SV*.md` của vai trò mình trước khi mở PR đầu tiên; xem hướng dẫn triển khai `$0/tháng` tại `docs/DEPLOYMENT.md`.
+> **Chốt phân công**: `@fat95` (Võ Tấn Phát) và `@PViii-206` (Phạm Vĩ) đều đã có quyền Write trên `hoangtrieusp/KOMA-STUDIO`. Mỗi thành viên đọc đúng file `docs/SPEC_SV*.md` của vai trò mình trước khi mở PR đầu tiên; xem hướng dẫn triển khai `$0/tháng` tại `docs/DEPLOYMENT.md` và quy tắc Git/Commit/Hook bắt buộc tại `docs/GIT_WORKFLOW.md`.
 
 ## 3. Quick-Start & Daily Commands (Cross-OS)
 1. **First-time setup**:

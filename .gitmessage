@@ -1,0 +1,23 @@
+# <type>(<scope>): <mo ta ngan gon <= 72 ky tu, dung thi hien tai>
+#
+# Type hop le:
+#   feat     : tinh nang moi
+#   fix      : sua loi
+#   docs     : cap nhat tai lieu
+#   style    : format code (khong doi logic)
+#   refactor : tai cau truc code (khong doi hanh vi)
+#   perf     : toi uu hieu nang
+#   test     : them hoac sua test
+#   build    : thay doi build / dependencies
+#   ci       : thay doi GitHub Actions / CI
+#   chore    : viec vat, cau hinh repo
+#   revert   : hoan tac commit cu
+#
+# Scope goi y:
+#   sv1, sv2, sv3, auth, catalog, inventory, orders, payments, pos,
+#   reviews, ai, bi, web, seo, tracking, db, contracts, ci, docs, repo
+#
+# Vi du chuan:
+#   feat(auth): add login and refresh token rotation
+#   fix(pos): prevent negative stock on offline retry
+#   docs(team): add git workflow and hook rules
