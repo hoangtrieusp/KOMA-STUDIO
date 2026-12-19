@@ -52,8 +52,11 @@ const ALERT_STATUS_LABELS: Record<string, string> = {
 const ANOMALY_TYPE_LABELS: Record<string, string> = {
   cod_refusal_ring: "Nghi vấn cụm bom hàng COD",
   voucher_splitting_race: "Nghi vấn tách đơn trục lợi mã giảm giá",
+  voucher_abuse: "Nghi vấn lạm dụng mã giảm giá",
   pos_discount_abuse: "Chiết khấu tại quầy bất thường",
+  pos_discount_anomaly: "Chiết khấu tại quầy bất thường",
   inventory_shrinkage: "Hao hụt tồn kho bất thường",
+  slow_drift_shrinkage: "Hao hụt tồn kho âm thầm theo thời gian",
 };
 
 const ENTITY_TYPE_LABELS: Record<string, string> = {
