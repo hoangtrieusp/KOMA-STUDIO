@@ -24,6 +24,7 @@ ALL_MIGRATION_FILES = (
     "supabase/migrations/008_phase2_hardening_and_e2e_schema.sql",
     "supabase/migrations/009_final_hardening_and_indexes.sql",
     "supabase/migrations/010_review_absa_and_qc_alerts.sql",
+    "supabase/migrations/011_marketing_utm_affiliate_and_security.sql",
 )
 
 

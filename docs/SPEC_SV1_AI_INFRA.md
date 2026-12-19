@@ -1,12 +1,14 @@
-# SPEC SV1 — AI (5 Models), Data Platform & Free-Tier Infra (`@hoangtrieusp`)
+# SPEC SV1 — Data Pipeline, 5 AI Models, Infra & Interactive Analytics Dashboard (`@hoangtrieusp`)
+
+> **Ánh xạ Rubric đồ án**: Đảm nhận trọn vẹn **Nhóm C (Data & Interactive Analytics Dashboard)** + nền tảng dữ liệu/hạ tầng/5 mô hình AI cho toàn đội.
 
 ## 1. Phạm vi sở hữu & Ngân sách $0/tháng
-- **Thư mục sở hữu**: `scripts/**`, `supabase/migrations/**`, `apps/api/app/core/**`, `apps/api/app/modules/{ai_inference,analytics_bi}/**`, `.github/**`, `render.yaml`, `docs/DECISIONS.md`.
+- **Thư mục sở hữu**: `scripts/**`, `supabase/migrations/**`, `apps/api/app/core/**`, `apps/api/app/modules/{ai_inference,analytics_bi}/**`, `apps/web/src/app/admin/analytics/**`, `.github/**`, `render.yaml`, `docs/DECISIONS.md`.
 - **Shared review**: `packages/contracts/**`, `apps/api/app/modules/router_registry.py`, lockfiles.
 - **Trần hạ tầng $0/tháng**:
   - **Render Free (`apps/api`)**: `512 MB` RAM (`--workers 1`, `libmimalloc2.0`, `max_rss_mb=380`). Cấm tuyệt đối `torch`, `transformers`, `pandas`, `scikit-learn`, `lleaves`, `Local-DIFFI` trong runtime API.
-  - **Hugging Face Spaces Free (`16 GB` RAM)**: Chạy online encoder cho Model 1 (`m1_retrieval`) rồi gọi `pgvector` HNSW trên Supabase.
-  - **Supabase Free**: PostgreSQL 17.12 (`ap-southeast-1`), `< 500 MB` DB (hiện ~146.1 MB), `< 1 GB` Storage (~97.2 MB, 2,211 WebP), `5 GB` Cached Egress.
+  - **Hugging Face Spaces Free (`16 GB` RAM)**: Chạy online encoder cho Model 1 (`m1_retrieval`) + `pgvector` HNSW trên Supabase.
+  - **Supabase Free**: PostgreSQL 17.12 (`ap-southeast-1`), `< 500 MB` DB (~146 MB), `< 1 GB` Storage (~97.2 MB, 2,211 WebP), `5 GB` Cached Egress.
   - **GitHub Actions Free**: CI 5 jobs + cron batch cho Model 2 (`m2_forecast`) & Model 5 (`m5_absa`).
 
 ## 2. Kiến trúc 5 Mô hình AI Production (`packages/contracts/artifacts_manifest.json`)
@@ -20,21 +22,20 @@ Tất cả **52 file artifacts (`1,504.84 MB`)** được lưu ngoài Git trong 
 | **`m4_fraud`** | `fashion-fraud-anomaly-detection` (16 files: 9 bagged ONNX + OOD/Saabas `.npz`) | Render Free `onnxruntime` + Mondrian conformal (`POS=0.1704`, `WEB=0.2292`) | `POST /api/v1/ai/fraud/score` -> `public.anomaly_alerts` + Admin triage |
 | **`m5_absa`** | `fashion-review-absa` (5 files: INT8 ONNX `15.16 MB` + pruned tokenizer `507.8 KB`) | Render Free `onnxruntime` (`peak RSS 94.9 MB`, `p95=35.83 ms`, XAI `p99=0.952 ms`) | `POST /api/v1/ai/absa/predict` -> `review_absa_predictions` & `product_aspect_qc_summary` (Migration `010`) |
 
-## 3. Quy tắc vận hành Artifacts & Database
-1. **Đồng bộ model cục bộ**:
-   - Máy SV1 (có sẵn sibling repos `C:\D\fashion-*`): `npm run models:fetch:local`
-   - Máy SV2/SV3 / CI: `npm run models:fetch:hf`
-   - Kiểm tra toàn vẹn SHA-256: `npm run models:verify` (phải báo `52/52 artifacts SHA-256 verified`).
-2. **Migration & RLS**:
-   - Mọi thay đổi schema thêm vào `supabase/migrations/0XX_*.sql` và đăng ký trong `scripts/db_ops.py` (`ALL_MIGRATION_FILES`).
-   - Áp dụng bằng `npm run db:migrate:all` (tuyệt đối không chạy `supabase db push` trực tiếp).
-   - Mọi bảng mới (`review_absa_predictions`, `product_aspect_qc_summary`, `anomaly_alerts`, ...) bắt buộc `ENABLE ROW LEVEL SECURITY` và `REVOKE ALL FROM anon, authenticated`.
-3. **Graceful Boot & Memory Guard**:
-   - `apps/api/app/core/models_registry.py` chỉ đánh dấu `status="ready_file_present"` khi file tồn tại trên đĩa và `models_loaded=False` cho đến khi ONNX session được nạp thực sự — giữ `/readyz?strict=true` trả `503` trong `api-docker-smoke` trước khi bật inference online.
-   - Luôn đo RSS dưới trần `380 MB` trước khi merge bất kỳ endpoint inference mới nào.
+## 3. Data Pipeline (ETL nhẹ) & Interactive Analytics Dashboard (Rubric C)
+- **ETL nhẹ & Truy vấn phân tích**:
+  - 6 BI Materialized Views (`003_bi_6_mvs_watermark.sql` + `006` + `009`, đã trừ `PARTIALLY_REFUNDED` `refund_vnd`) + `mv_conversion_funnel_daily` (Migration `011`: phễu `page_view -> product_view -> add_to_cart -> begin_checkout -> purchase` theo `event_date` & `utm_source`) được làm mới định kỳ qua `pg_cron`.
+  - Endpoints phân tích tại `apps/api/app/modules/analytics_bi/router.py`:
+    - `GET /api/v1/analytics/overview` (KPI doanh thu thuần, AOV, biên lợi nhuận sau phí sàn 20-25% & thuế 1.5%, lọc theo ngày/chi nhánh/kênh).
+    - `GET /api/v1/analytics/funnel` (phễu chuyển đổi theo `utm_source`, `utm_campaign`, `ref_code` affiliate, tính tỉ lệ rơi từng bước).
+    - `GET /api/v1/analytics/forecast` (dự báo 28 ngày `q10/q50/q90` từ M2 + cảnh báo tồn kho sắp hết).
+    - `GET /api/v1/analytics/security-health` (giám sát an toàn hệ thống: tổng hợp `anomaly_alerts` M4 theo mức rủi ro, trạng thái toàn vẹn hash-chain `audit_events`, bộ nhớ RSS/DB pool từ `/readyz`, tỉ lệ lỗi 4xx/5xx).
+- **Interactive Analytics Dashboard (`/admin/analytics`)**:
+  - Bộ lọc tương tác đa chiều: khoảng ngày, chi nhánh (`HUB-HCM`, `HCM-Q1`, `HCM-TD`, `HN-CG`), kênh (`WEB`, `POS`, `SHOPEE`, `TIKTOK`), nguồn UTM/Affiliate.
+  - 4 góc nhìn ra quyết định: (1) Doanh thu & Biên lợi nhuận đa kênh, (2) Phễu chuyển đổi & Hiệu quả Marketing/Affiliate, (3) Dự báo cầu M2 & Cảnh báo QC M5 (ST6), (4) Trung tâm Giám sát An toàn Hệ thống (M4 Fraud + Audit Hash-Chain + RSS/DB Telemetry).
 
 ## 4. Lộ trình PR & Definition of Done (SV1)
-- **PR-1 (Done)**: Nâng cấp manifest 52 artifacts (`AI_READY`), `models_registry.py`, `fetch_models.py`, Migration `010_review_absa_and_qc_alerts.sql`, bộ Spec 3 vai trò & Automated Guards (`test_business_invariants_guard.py`, `check_web_invariants.mjs`).
-- **PR-2 (`ai_inference` — M3/M4/M5 online)**: Triển khai router `apps/api/app/modules/ai_inference/router.py` cho M3 (`S1–S4`), M4 (score + Saabas XAI + ghi `anomaly_alerts`), M5 (score review + cập nhật `review_absa_predictions` / `product_aspect_qc_summary`) kèm test RSS `< 380 MB`.
-- **PR-3 (`ai_inference` — M1 HF Space proxy + `analytics_bi`)**: Proxy tìm kiếm ảnh/text qua HF Spaces Free + `pgvector` HNSW; triển khai `analytics_bi` đọc 5 BI Materialized Views & `ai_insights` (M2 forecast 28 ngày).
+- **PR-1 (Done)**: Nâng cấp manifest 52 artifacts (`AI_READY`), `models_registry.py`, `fetch_models.py`, Migration `010` (ABSA/QC) & `011` (UTM/Affiliate/Store Map/Receipt Signature/Funnel MV), `receipt_signer.py`, bộ Spec 3 vai trò & Automated Guards.
+- **PR-2 (`ai_inference` — M3/M4/M5 online)**: Triển khai `apps/api/app/modules/ai_inference/router.py` cho M3 (`S1–S4`), M4 (score + Saabas XAI + ghi `anomaly_alerts`), M5 (score review + cập nhật `review_absa_predictions`/`product_aspect_qc_summary`) kèm test RSS `< 380 MB`.
+- **PR-3 (`analytics_bi` + M1 HF Space proxy + Interactive Dashboard)**: Triển khai API `overview`/`funnel`/`forecast`/`security-health` + giao diện Interactive Analytics Dashboard tại `/admin/analytics` + proxy tìm kiếm ảnh/text M1 qua HF Spaces Free.
 - **DoD bắt buộc**: `npm run guard:all` 100% xanh, `npm run models:verify` 52/52 PASS, `npm run contracts:check` 0 drift, Docker smoke (`--memory=512m`) xanh.

@@ -1,7 +1,7 @@
 # KOMA STUDIO — Status & Gate Telemetry
 
 ## Phase 1, AI Data & 5-Model Team-Ready Upgrade Telemetry (2026-12-19)
-- **Database Engine:** Supabase PostgreSQL 17.12 (`ap-southeast-1`), `pgvector 0.8.2`, `pg_cron 1.6.4`, `pg_trgm`, `unaccent`, migrations `001..010` (including `review_absa_predictions` & `product_aspect_qc_summary` with strict RLS).
+- **Database Engine:** Supabase PostgreSQL 17.12 (`ap-southeast-1`), `pgvector 0.8.2`, `pg_cron 1.6.4`, `pg_trgm`, `unaccent`, migrations `001..011` (including Model 5 ABSA/QC, UTM/Affiliate, Store Map, Receipt Signature & `mv_conversion_funnel_daily` with strict RLS).
 - **Data Seed Contract:** `Option C2 Smart Hybrid | seed=42 | 2025-06-20 -> 2026-12-11 (540d) | 300 SP / 1,684 SKU / 51,497 orders / 6,706 unique reviews`
 - **Data Invariants Gate:** `23/23 PASS` operational invariants + `8/8 GREEN` statistical fidelity gates (zero-leakage temporal Gate 6: `ROC-AUC=0.9733`, `PR-AUC=0.6490`, `hard_neg FP@50=0`; `C2ST=0.5052`).
 - **5 Production AI Models (`packages/contracts/artifacts_manifest.json`):** `stage="AI_READY"`, `52/52` artifacts (`1,504.84 MB`) synced into gitignored `local_artifacts/models/` & SHA-256 verified (`m1_retrieval`, `m2_forecast`, `m3_recsys`, `m4_fraud`, `m5_absa`).

@@ -299,6 +299,21 @@ const files = walk(scanDir);
 const errors = [];
 const warnings = [];
 
+// Required Technical SEO entrypoints (Rubric B)
+for (const seoFile of ["app/robots.ts", "app/sitemap.ts"]) {
+  if (!fs.existsSync(path.join(scanDir, seoFile))) {
+    errors.push({
+      rule: "seo-required-entrypoint",
+      severity: "error",
+      file: `apps/web/src/${seoFile}`,
+      line: 1,
+      detail: `Missing required technical SEO file '${seoFile}'`,
+      message: "Storefront must provide apps/web/src/app/robots.ts and apps/web/src/app/sitemap.ts.",
+      snippet: "",
+    });
+  }
+}
+
 for (const absPath of files) {
   const raw = fs.readFileSync(absPath, "utf8");
   const stripped = stripCommentsPreserveLines(raw);

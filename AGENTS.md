@@ -11,10 +11,10 @@
   - Automated Guards: `npm run guard:all` runs `repo:guard`, `contracts:check`, `ruff`, `ty`, `pytest` (incl. `test_business_invariants_guard.py`), `web:guard` (`check_web_invariants.mjs`), `web:typecheck`, `web:lint`, `web:build`.
   - Encoding: UTF-8 No BOM, LF (`eol=lf`).
 
-## Ownership Boundaries (SV1 / SV2 / SV3)
-- **SV1 (AI / Data / Infra):** `scripts/**`, `supabase/migrations/**`, `apps/api/app/core/**`, `apps/api/app/modules/{ai_inference,analytics_bi}/**`, `.github/**`, `render.yaml`, `docs/DECISIONS.md`.
-- **SV2 (Backend / POS / Checkout):** `apps/api/app/modules/{auth,catalog,inventory,orders,payments,pos,reviews_cms,admin_ops}/**`, `apps/api/tests/**`.
-- **SV3 (Frontend / Admin / UI):** `apps/web/src/**`, `apps/web/public/**`.
+## Ownership Boundaries (SV1 / SV2 / SV3 — Rubric A/B/C Mapped)
+- **SV1 (AI / Data / Infra & Interactive Dashboard — Rubric C):** `scripts/**`, `supabase/migrations/**`, `apps/api/app/core/**`, `apps/api/app/modules/{ai_inference,analytics_bi}/**`, `apps/web/src/app/admin/analytics/**`, `.github/**`, `render.yaml`, `docs/DECISIONS.md`.
+- **SV2 (Backend, Services & Security / POS / Checkout — Rubric A):** `apps/api/app/modules/{auth,catalog,inventory,orders,payments,pos,reviews_cms,admin_ops}/**`, `apps/api/tests/**`.
+- **SV3 (Frontend & Digital Marketing / UI/UX — Rubric B):** `apps/web/src/**` (except `admin/analytics`), `apps/web/public/**`.
 - **Shared (SV1 review):** `packages/contracts/**`, `apps/api/app/modules/router_registry.py`, lockfiles.
 
 ## Scoped Rules & Team Specs Navigation
