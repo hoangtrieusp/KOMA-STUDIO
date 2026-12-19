@@ -920,9 +920,23 @@ export default function AnalyticsDashboardClient() {
           <select
             aria-label="Kênh bán"
             value={filters.channel}
-            onChange={(e) =>
-              setFilters((prev) => ({ ...prev, channel: e.target.value as ChannelCode }))
-            }
+            onChange={(e) => {
+              const nextChannel = e.target.value as ChannelCode;
+              setFilters((prev) => {
+                const incompatibleHub =
+                  nextChannel === "POS" && prev.warehouseCode === "HUB-HCM";
+                const incompatibleStore =
+                  (nextChannel === "SHOPEE" || nextChannel === "TIKTOK") &&
+                  prev.warehouseCode !== "ALL" &&
+                  prev.warehouseCode !== "HUB-HCM";
+                return {
+                  ...prev,
+                  channel: nextChannel,
+                  warehouseCode:
+                    incompatibleHub || incompatibleStore ? "ALL" : prev.warehouseCode,
+                };
+              });
+            }}
             className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
           >
             {CHANNEL_OPTIONS.map((ch) => {
@@ -932,8 +946,12 @@ export default function AnalyticsDashboardClient() {
                 channelOrdersByCode.has(ch) &&
                 (channelOrdersByCode.get(ch) ?? 0) === 0;
               return (
-                <option key={ch} value={ch}>
-                  {ch === "ALL" ? "Kênh: Tất cả" : `Kênh: ${ch}${noOrders ? " (0 đơn)" : ""}`}
+                <option
+                  key={ch}
+                  value={ch}
+                  disabled={noOrders && ch !== filters.channel}
+                >
+                  {ch === "ALL" ? "Kênh: Tất cả" : `Kênh: ${ch}`}
                 </option>
               );
             })}
@@ -942,9 +960,23 @@ export default function AnalyticsDashboardClient() {
           <select
             aria-label="Chi nhánh"
             value={filters.warehouseCode}
-            onChange={(e) =>
-              setFilters((prev) => ({ ...prev, warehouseCode: e.target.value as BranchCode }))
-            }
+            onChange={(e) => {
+              const nextWarehouse = e.target.value as BranchCode;
+              setFilters((prev) => {
+                const incompatibleHub =
+                  nextWarehouse === "HUB-HCM" && prev.channel === "POS";
+                const incompatibleStore =
+                  nextWarehouse !== "ALL" &&
+                  nextWarehouse !== "HUB-HCM" &&
+                  (prev.channel === "SHOPEE" || prev.channel === "TIKTOK");
+                return {
+                  ...prev,
+                  warehouseCode: nextWarehouse,
+                  channel:
+                    incompatibleHub || incompatibleStore ? "ALL" : prev.channel,
+                };
+              });
+            }}
             className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
           >
             {BRANCH_OPTIONS.map((br) => {
@@ -954,8 +986,12 @@ export default function AnalyticsDashboardClient() {
                 branchRevByCode.has(br) &&
                 (branchRevByCode.get(br) ?? 0) === 0;
               return (
-                <option key={br} value={br}>
-                  {br === "ALL" ? "Chi nhánh: Tất cả" : `Kho: ${br}${noRev ? " (0 đơn)" : ""}`}
+                <option
+                  key={br}
+                  value={br}
+                  disabled={noRev && br !== filters.warehouseCode}
+                >
+                  {br === "ALL" ? "Chi nhánh: Tất cả" : `Kho: ${br}`}
                 </option>
               );
             })}
@@ -1120,23 +1156,28 @@ export default function AnalyticsDashboardClient() {
               const hasOrders = item.order_count > 0;
               const pct = hasOrders ? Math.max((item.gross_revenue_vnd / maxChannelRev) * 100, 4) : 0;
               const isSelected = filters.channel === item.channel;
-              const isDimmed = (filters.channel !== "ALL" && !isSelected) || !hasOrders;
+              const isUnavailable = !hasOrders && !isSelected;
+              const isDimmed = filters.channel !== "ALL" && !isSelected && hasOrders;
               return (
                 <button
                   key={item.channel}
                   type="button"
-                  onClick={() =>
+                  disabled={isUnavailable}
+                  onClick={() => {
+                    if (isUnavailable) return;
                     setFilters((prev) => ({
                       ...prev,
                       channel:
                         prev.channel === item.channel ? "ALL" : (item.channel as ChannelCode),
-                    }))
-                  }
+                    }));
+                  }}
                   className={`w-full rounded-xl border p-3 text-left transition ${
                     isSelected
                       ? "border-indigo-500 bg-indigo-50/60 ring-1 ring-indigo-500/30 dark:bg-indigo-950/30"
-                      : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800"
-                  } ${isDimmed && !isSelected ? "opacity-50 hover:opacity-85" : ""}`}
+                      : isUnavailable
+                        ? "cursor-not-allowed border-zinc-200/80 bg-zinc-50/70 opacity-45 dark:border-zinc-800/70 dark:bg-zinc-950/60"
+                        : "cursor-pointer border-zinc-200 hover:border-zinc-300 dark:border-zinc-800"
+                  } ${isDimmed ? "opacity-55 hover:opacity-85" : ""}`}
                 >
                   <div className="flex items-center justify-between text-sm font-medium">
                     <span className="flex items-center gap-1.5">
@@ -1166,7 +1207,7 @@ export default function AnalyticsDashboardClient() {
                         {formatCompactVnd(item.fee_vnd)}
                       </>
                     ) : (
-                      `0 đơn · Không phát sinh tại ${filters.warehouseCode !== "ALL" ? filters.warehouseCode : "kỳ này"}`
+                      `Không phát sinh tại ${filters.warehouseCode !== "ALL" ? filters.warehouseCode : "kỳ này"}`
                     )}
                   </p>
                 </button>
@@ -1216,7 +1257,8 @@ export default function AnalyticsDashboardClient() {
                   const inv = inventoryByCode.get(b.warehouse_code);
                   const active = filters.warehouseCode === b.warehouse_code;
                   const hasRev = b.net_revenue_vnd > 0;
-                  const dimmed = (filters.warehouseCode !== "ALL" && !active) || !hasRev;
+                  const unavailable = !hasRev && !active;
+                  const dimmed = filters.warehouseCode !== "ALL" && !active && hasRev;
                   const stockout = inv?.stockout_skus ?? 0;
                   const stockoutBadgeClass = !inv
                     ? "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
@@ -1228,20 +1270,24 @@ export default function AnalyticsDashboardClient() {
                   return (
                     <Fragment key={b.warehouse_id}>
                       <tr
-                        onClick={() =>
+                        aria-disabled={unavailable}
+                        onClick={() => {
+                          if (unavailable) return;
                           setFilters((prev) => ({
                             ...prev,
                             warehouseCode:
                               prev.warehouseCode === b.warehouse_code
                                 ? "ALL"
                                 : (b.warehouse_code as BranchCode),
-                          }))
-                        }
-                        className={`cursor-pointer transition ${
+                          }));
+                        }}
+                        className={`transition ${
                           active
-                            ? "bg-indigo-50/70 dark:bg-indigo-950/30"
-                            : "hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
-                        } ${dimmed && !active ? "opacity-55 hover:opacity-90" : ""}`}
+                            ? "cursor-pointer bg-indigo-50/70 dark:bg-indigo-950/30"
+                            : unavailable
+                              ? "cursor-not-allowed bg-zinc-50/60 opacity-45 dark:bg-zinc-950/50"
+                              : "cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+                        } ${dimmed ? "opacity-55 hover:opacity-90" : ""}`}
                       >
                         <td className="py-3 font-medium">
                           <div className="flex items-center gap-1.5">
