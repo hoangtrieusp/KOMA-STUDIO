@@ -41,7 +41,7 @@ Chạy `npm run web:guard` (đã gắn vào CI `web-lint-build` và `npm run gua
 ## 5. Lộ trình PR đề xuất & DoD (SV3)
 - **PR-1 (Design System, SEO & Tracking)**: Layout Storefront + `formatVnd` + `Organization` JSON-LD + `captureAttributionFromUrl` + trang chủ `/`.
 - **PR-2 (Catalog, PDP, M1 Search & Store Map)**: `/products`, `/products/[slug]` (Product JSON-LD, ABSA M5, M3 S2), tìm ảnh M1, bản đồ `/stores`.
-- **PR-3 (Cart, Checkout, Email Opt-in & Affiliate)**: `/cart`, `/checkout` (BOPIS, payOS QR, PDPL unchecked, gửi `utm_*`/`ref_code`), `/account/affiliate` & nút kiểm tra chữ ký số hóa đơn.
+- **PR-3 (Cart, Checkout, Email Opt-in & Affiliate)**: `/cart`, `/checkout` (BOPIS, payOS QR, PDPL unchecked, gửi `utm_*`/`ref_code`), `/account/affiliate`, nút kiểm tra chữ ký số và nút **"Tải hóa đơn PDF có chữ ký số"** gọi qua Same-Origin BFF `/api/backend/api/v1/orders/{id}/receipt.pdf`.
 - **PR-4 (Web POS)**: `/pos` với `preparePosBarcodeScanner()`, đổi/trả hàng tại quầy.
 - **PR-5 (Admin Ops & Marketing UI)**: `/admin/fraud`, `/admin/qc`, `/admin/inventory`, `/admin/marketing` (voucher/affiliate).
 - **DoD**: `npm run guard:all` xanh 100%, responsive Mobile (`375px`) & Desktop (`1440px`), 0 hydration/console error.
