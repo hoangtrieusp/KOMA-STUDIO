@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Stores */
+        get: operations["catalog_list_stores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/ping": {
         parameters: {
             query?: never;
@@ -327,6 +344,11 @@ export interface components {
              */
             status: string;
         };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /** KomaSseEvent */
         KomaSseEvent: {
             /**
@@ -433,6 +455,34 @@ export interface components {
             variant_id: string;
             warehouse_code: components["schemas"]["WarehouseCode"];
         };
+        /** StoreListResponse */
+        StoreListResponse: {
+            /** Items */
+            items: components["schemas"]["StoreLocationItem"][];
+            /** Total */
+            total: number;
+        };
+        /** StoreLocationItem */
+        StoreLocationItem: {
+            /** Address */
+            address?: string | null;
+            /** Code */
+            code: string;
+            /** Distance Km */
+            distance_km?: number | null;
+            /** Is Hub */
+            is_hub: boolean;
+            /** Latitude */
+            latitude?: number | null;
+            /** Longitude */
+            longitude?: number | null;
+            /** Name */
+            name: string;
+            /** Opening Hours */
+            opening_hours?: string | null;
+            /** Supports Bopis */
+            supports_bopis: boolean;
+        };
         /** SystemAlertPayload */
         SystemAlertPayload: {
             /**
@@ -453,6 +503,19 @@ export interface components {
          * @enum {string}
          */
         UserRole: "CUSTOMER" | "POS_STAFF" | "STORE_MANAGER" | "SUPER_ADMIN";
+        /** ValidationError */
+        ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+        };
         /**
          * WarehouseCode
          * @enum {string}
@@ -599,6 +662,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModulePingResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    catalog_list_stores: {
+        parameters: {
+            query?: {
+                lat?: number | null;
+                lng?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Service Unavailable */

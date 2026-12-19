@@ -1,14 +1,18 @@
-# KOMA STUDIO Ownership Map (SV1 = Tech Lead / AI / Data / Infra)
-* @hoangtrieusp
+# KOMA STUDIO — Code Ownership & Review Protection (SV1 / SV2 / SV3)
+# Shared contracts, DB migrations, core security/AI infra & CI require SV1 (@hoangtrieusp) review.
 
-# Protected shared / infra / data / schema paths (SV1 review required)
 /supabase/migrations/ @hoangtrieusp
 /scripts/ @hoangtrieusp
 /packages/contracts/ @hoangtrieusp
-/.github/ @hoangtrieusp
-/render.yaml @hoangtrieusp
-/apps/api/Dockerfile @hoangtrieusp
 /apps/api/app/core/ @hoangtrieusp
+/apps/api/app/modules/router_registry.py @hoangtrieusp
 /apps/api/app/modules/ai_inference/ @hoangtrieusp
 /apps/api/app/modules/analytics_bi/ @hoangtrieusp
+/apps/web/src/app/admin/analytics/ @hoangtrieusp
+/.github/ @hoangtrieusp
+/render.yaml @hoangtrieusp
 /docs/DECISIONS.md @hoangtrieusp
+/package.json @hoangtrieusp
+/package-lock.json @hoangtrieusp
+/pyproject.toml @hoangtrieusp
+/uv.lock @hoangtrieusp

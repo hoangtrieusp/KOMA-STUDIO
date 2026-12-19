@@ -1,15 +1,12 @@
-## Summary
-- Scope: `[SV1-AI/Data/Infra | SV2-Backend | SV3-Frontend]`
-- Branch naming: `feat/sv2-<scope>`, `feat/sv3-<scope>`, `fix/sv1-<scope>`
+## Mô tả thay đổi (Summary)
+- **Vai trò**: [ ] SV1 (AI/Data/Dashboard) | [ ] SV2 (Backend/Services/Security) | [ ] SV3 (Frontend/Digital Marketing)
+- **Phạm vi PR**: (Ví dụ: PR-1 Auth + Catalog / PR-2 PDP + SEO)
+- **Tóm tắt**:
 
-## Mandatory Pre-Merge Checklist
-- [ ] `npm run repo:guard` passed (no `.env`, no file > 2 MB, no nested `apps/web/package-lock.json`)
-- [ ] If API routes/schemas changed: ran `npm run contracts:gen` and `npm run contracts:check` passed
-- [ ] Backend checks passed (`uv run ruff check .`, `uv run ty check apps/api packages/contracts/python`, `uv run pytest`)
-- [ ] Frontend checks passed (`npm run web:typecheck`, `npm run web:lint`, `npm run web:build`)
-- [ ] No hardcoded secrets, no direct edits to `ml_eval.*` in app code, no raw SQL bypassing atomic inventory RPCs
-
-## If Touching AI / Model 4
-- [ ] Temporal split enforced (`train < 2026-07-03`, `val < 2026-09-22`, `test >= 2026-09-22`)
-- [ ] Zero post-outcome leakage features (`is_cod`, `status`, `payment_status`, `transfer_discrepancies`, `ml_eval.*`)
-- [ ] Reported per-class `PR-AUC` + `hard_negative_legit_spike` false positive rate
+## Checklist bắt buộc trước khi Merge (DoD)
+- [ ] Đã chạy `npm run guard:all` ở máy cục bộ và **PASS 100%**
+- [ ] (Nếu SV2 có thêm/sửa FastAPI route hoặc schema) Đã chạy `npm run contracts:gen` và commit cả `openapi.json` + `api-types.ts`
+- [ ] Không commit file `.env`, key bí mật, hoặc file nhị phân `> 2 MB`
+- [ ] Không sửa trái phạm vi sở hữu (`docs/TEAM_HANDOFF.md`); mọi thay đổi `migrations/` hoặc `app/core/` đã có SV1 review
+- [ ] (SV2) Mọi thao tác tồn kho gọi atomic DB RPC, tiền VND dùng `int`, lỗi dùng `raise_api_error`, route public nhạy cảm có `create_rate_limiter`
+- [ ] (SV3) Gọi API qua BFF `/api/backend/*`, không tick sẵn checkbox PDPL/Email, route động bọc `<Suspense>`
