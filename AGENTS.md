@@ -26,4 +26,5 @@
 - FastAPI Backend (512 MB RAM): `apps/api/AGENTS.md`
 - Next.js 16 Storefront / POS / Admin: `apps/web/AGENTS.md`
 - Architecture Decision Records (SSOT): `docs/DECISIONS.md`
+- Deployment Guide ($0/month 5-Tier): `docs/DEPLOYMENT.md`
 - Gate & Progress Telemetry: `docs/STATUS.md`
