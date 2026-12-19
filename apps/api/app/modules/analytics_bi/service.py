@@ -205,16 +205,16 @@ async def get_overview_analytics(
             cogs_vnd = int(cross_row["cogs_vnd"])
             marketplace_fee_vnd = int(cross_row["fee_vnd"])
             tax_withheld_vnd = int(cross_row["tax_withheld_vnd"])
-            daily_rows = await repo.fetch_cross_filtered_daily_series(
-                start_date=start_date,
-                end_date=end_date,
-                channel=norm_channel,
-                warehouse_code=norm_wh,
-            )
-            if not daily_rows:
-                daily_rows = await repo.fetch_daily_revenue_series(
-                    start_date=start_date, end_date=end_date, channel=norm_channel
+            daily_rows = (
+                await repo.fetch_cross_filtered_daily_series(
+                    start_date=start_date,
+                    end_date=end_date,
+                    channel=norm_channel,
+                    warehouse_code=norm_wh,
                 )
+                if order_count > 0
+                else []
+            )
         else:
             rev_row = await repo.fetch_revenue_totals(
                 start_date=start_date, end_date=end_date, channel=norm_channel

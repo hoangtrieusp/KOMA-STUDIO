@@ -406,8 +406,14 @@ function RevenueTimeSeriesChart({ data }: { data: DailyRevenuePoint[] }) {
 
   if (data.length === 0) {
     return (
-      <div className="flex h-[240px] items-center justify-center rounded-xl border border-dashed border-zinc-300 text-sm text-zinc-500 dark:border-zinc-700">
-        Chưa có dữ liệu doanh thu theo ngày cho bộ lọc hiện tại.
+      <div className="flex h-[240px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-zinc-300 px-6 text-center dark:border-zinc-700">
+        <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+          Không có đơn hàng phát sinh cho tổ hợp bộ lọc này.
+        </p>
+        <p className="max-w-md text-xs text-zinc-500">
+          Đơn sàn Shopee / TikTok chỉ xuất từ Kho Tổng (HUB-HCM); đơn tại quầy POS chỉ phát sinh tại
+          3 chi nhánh cửa hàng (HCM-Q1, HCM-TD, HN-CG).
+        </p>
       </div>
     );
   }
@@ -515,9 +521,8 @@ function RevenueTimeSeriesChart({ data }: { data: DailyRevenuePoint[] }) {
                 width={Math.max(bandW, 8)}
                 height={chart.plotH}
                 fill="transparent"
+                className="outline-none focus:outline-none"
                 onMouseEnter={() => setHoveredIdx(idx)}
-                onFocus={() => setHoveredIdx(idx)}
-                tabIndex={0}
               />
             </g>
           );
