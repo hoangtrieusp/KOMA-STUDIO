@@ -13,6 +13,7 @@ from app.core.deps import get_db_pool
 from app.modules.analytics_bi.schemas import (
     ForecastResponse,
     FunnelResponse,
+    MerchandisingResponse,
     ModulePingResponse,
     OverviewResponse,
     SecurityHealthResponse,
@@ -21,6 +22,7 @@ from app.modules.analytics_bi.schemas import (
 from app.modules.analytics_bi.service import (
     get_forecast_analytics,
     get_funnel_analytics,
+    get_merchandising_analytics,
     get_overview_analytics,
     get_ping_payload,
     get_security_health_analytics,
@@ -124,3 +126,21 @@ async def analytics_voc_qc(
     limit: Annotated[int, Query(ge=1, le=50)] = 15,
 ) -> VocQcSummaryResponse:
     return await get_voc_qc_summary(pool, limit=limit)
+
+
+@router.get(
+    "/merchandising",
+    operation_id="analytics_merchandising",
+    response_model=MerchandisingResponse,
+    responses={503: {"model": ErrorEnvelope}},
+)
+async def analytics_merchandising(
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    warehouse_code: Annotated[str | None, Query(max_length=32)] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 15,
+) -> MerchandisingResponse:
+    return await get_merchandising_analytics(
+        pool,
+        warehouse_code=warehouse_code,
+        limit=limit,
+    )

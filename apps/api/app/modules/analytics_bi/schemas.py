@@ -27,6 +27,29 @@ class OverviewKPIs(BaseModel):
     tax_withheld_vnd: int
     order_count: int
     aov_vnd: int
+    # P0/P1 Commercial Waterfall & Contribution Margin additions (defaulted for compatibility)
+    gross_subtotal_vnd: int = 0
+    discount_total_vnd: int = 0
+    refund_total_vnd: int = 0
+    net_payout_vnd: int = 0
+    cm2_vnd: int = 0
+    cm2_margin_pct: float = 0.0
+    cancel_rate_pct: float = 0.0
+    return_rate_pct: float = 0.0
+
+
+class OverviewDeltas(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    prev_start_date: date | None = None
+    prev_end_date: date | None = None
+    net_revenue_pct: float | None = None
+    net_payout_pct: float | None = None
+    order_count_pct: float | None = None
+    aov_pct: float | None = None
+    gross_margin_pp: float | None = None
+    cm2_margin_pp: float | None = None
+    cancel_return_rate_pp: float | None = None
 
 
 class DailyRevenuePoint(BaseModel):
@@ -50,6 +73,13 @@ class ChannelBreakdownItem(BaseModel):
     fee_vnd: int
     tax_withheld_vnd: int
     net_payout_vnd: int
+    cogs_vnd: int = 0
+    cm2_vnd: int = 0
+    cm2_margin_pct: float = 0.0
+    aov_vnd: int = 0
+    cancel_rate_pct: float = 0.0
+    return_rate_pct: float = 0.0
+    refund_vnd: int = 0
 
 
 class BranchBreakdownItem(BaseModel):
@@ -58,6 +88,7 @@ class BranchBreakdownItem(BaseModel):
     warehouse_id: UUID
     warehouse_code: str
     warehouse_name: str
+    is_hub: bool = False
     net_revenue_vnd: int
     cogs_vnd: int
     gross_margin_vnd: int
@@ -72,6 +103,52 @@ class CohortSeriesPoint(BaseModel):
     cohort_ltv_vnd: int
 
 
+class TopProductItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UUID
+    spu_code: str | None = None
+    product_name: str
+    category_name: str | None = None
+    units_sold: int
+    net_revenue_vnd: int
+    cogs_vnd: int
+    gross_margin_vnd: int
+    gross_margin_pct: float
+    total_sizes: int = 0
+    low_or_oos_sizes: int = 0
+    available_total: int = 0
+
+
+class CustomerMixSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_orders: int
+    returning_orders: int
+    guest_orders: int = 0
+    new_customers: int
+    returning_customers: int
+    new_revenue_vnd: int
+    returning_revenue_vnd: int
+    guest_revenue_vnd: int = 0
+    returning_revenue_share_pct: float
+    repeat_customer_rate_pct: float
+
+
+class ChannelReturnBreakdownItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    channel: str
+    total_orders: int
+    cancelled_orders: int
+    returned_orders: int
+    cancel_rate_pct: float
+    return_rate_pct: float
+    defective_returns: int
+    non_defective_returns: int
+    refund_vnd: int
+
+
 class OverviewResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -80,10 +157,88 @@ class OverviewResponse(BaseModel):
     channel: str | None = None
     warehouse_code: str | None = None
     kpis: OverviewKPIs
+    previous_kpis: OverviewKPIs | None = None
+    deltas: OverviewDeltas | None = None
     daily_series: list[DailyRevenuePoint]
+    previous_daily_series: list[DailyRevenuePoint] = Field(default_factory=list)
     channel_breakdown: list[ChannelBreakdownItem]
     branch_breakdown: list[BranchBreakdownItem]
     cohort_series: list[CohortSeriesPoint]
+    top_products: list[TopProductItem] = Field(default_factory=list)
+    customer_mix: CustomerMixSummary | None = None
+    return_reasons_by_channel: list[ChannelReturnBreakdownItem] = Field(default_factory=list)
+
+
+class SizeStockCell(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    size: str
+    available: int
+    status: str
+
+
+class BrokenSizeRunItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UUID
+    spu_code: str | None = None
+    product_name: str
+    color: str | None = None
+    warehouse_code: str
+    is_hub: bool = False
+    total_sizes: int
+    low_or_oos_sizes: int
+    total_available: int
+    min_size_available: int
+    size_breakdown: list[SizeStockCell] = Field(default_factory=list)
+
+
+class DeadStockItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    variant_id: UUID
+    sku: str
+    product_name: str
+    size: str | None = None
+    color: str | None = None
+    warehouse_code: str
+    available_qty: int
+    unit_cost_vnd: int
+    tied_capital_vnd: int
+    units_sold_30d: int = 0
+
+
+class DeadStockSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    total_dead_skus: int
+    total_dead_units: int
+    tied_capital_vnd: int
+    items: list[DeadStockItem] = Field(default_factory=list)
+
+
+class TransferOpportunityItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    variant_id: UUID
+    sku: str
+    product_name: str
+    size: str | None = None
+    color: str | None = None
+    donor_warehouse_code: str
+    donor_available: int
+    receiver_warehouse_code: str
+    receiver_available: int
+    suggested_transfer_qty: int
+
+
+class MerchandisingResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    warehouse_code: str | None = None
+    broken_size_runs: list[BrokenSizeRunItem] = Field(default_factory=list)
+    dead_stock: DeadStockSummary
+    transfer_opportunities: list[TransferOpportunityItem] = Field(default_factory=list)
 
 
 class FunnelTotals(BaseModel):
@@ -161,6 +316,7 @@ class WarehouseHealthItem(BaseModel):
     warehouse_id: UUID
     warehouse_code: str
     warehouse_name: str
+    is_hub: bool = False
     total_skus: int
     stockout_skus: int
     low_stock_skus: int

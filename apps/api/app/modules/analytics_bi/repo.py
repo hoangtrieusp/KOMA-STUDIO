@@ -174,6 +174,7 @@ class AnalyticsBIRepo:
                 w.id AS warehouse_id,
                 w.code AS warehouse_code,
                 w.name AS warehouse_name,
+                COALESCE(w.is_hub, FALSE) AS is_hub,
                 COALESCE(SUM(m.net_revenue_vnd), 0)::bigint AS net_revenue_vnd,
                 COALESCE(SUM(m.cogs_vnd), 0)::bigint AS cogs_vnd
             FROM public.mv_branch_margin_daily m
@@ -181,7 +182,7 @@ class AnalyticsBIRepo:
             WHERE ($1::date IS NULL OR m.order_date >= $1::date)
               AND ($2::date IS NULL OR m.order_date <= $2::date)
               AND ($3::text IS NULL OR w.code = $3::text)
-            GROUP BY w.id, w.code, w.name
+            GROUP BY w.id, w.code, w.name, w.is_hub
             ORDER BY net_revenue_vnd DESC, w.code ASC
             """,
             start_date,
@@ -419,6 +420,7 @@ class AnalyticsBIRepo:
                 h.warehouse_id,
                 h.warehouse_code,
                 w.name AS warehouse_name,
+                COALESCE(w.is_hub, FALSE) AS is_hub,
                 COALESCE(h.total_skus, 0)::bigint AS total_skus,
                 COALESCE(h.stockout_skus, 0)::bigint AS stockout_skus,
                 COALESCE(h.low_stock_skus, 0)::bigint AS low_stock_skus,
@@ -485,6 +487,9 @@ class AnalyticsBIRepo:
             )
             SELECT
                 COUNT(*)::bigint AS order_count,
+                COALESCE(SUM(fo.subtotal_vnd), 0)::bigint AS gross_subtotal_vnd,
+                COALESCE(SUM(fo.discount_amount), 0)::bigint AS discount_total_vnd,
+                COALESCE(SUM(COALESCE(re.refund_vnd, 0)), 0)::bigint AS refund_total_vnd,
                 COALESCE(
                     SUM(GREATEST(0, fo.total_vnd - COALESCE(re.refund_vnd, 0))),
                     0
@@ -719,6 +724,7 @@ class AnalyticsBIRepo:
                 w.id AS warehouse_id,
                 w.code AS warehouse_code,
                 w.name AS warehouse_name,
+                COALESCE(w.is_hub, FALSE) AS is_hub,
                 COALESCE(bw.net_revenue_vnd, 0)::bigint AS net_revenue_vnd,
                 COALESCE(bw.cogs_vnd, 0)::bigint AS cogs_vnd
             FROM public.warehouses w
@@ -996,3 +1002,496 @@ class AnalyticsBIRepo:
         if row is None:
             return 0, True
         return int(row["total_events"] or 0), bool(row["chain_intact"])
+
+
+    async def fetch_channel_pnl_enrichment(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        channel: str | None,
+        warehouse_code: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            WITH scoped_orders AS (
+                SELECT
+                    o.id,
+                    o.channel,
+                    o.status
+                FROM public.orders o
+                INNER JOIN public.warehouses w ON w.id = o.warehouse_id
+                WHERE (
+                      $1::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+                  )
+                  AND (
+                      $2::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+                  )
+                  AND ($3::text IS NULL OR o.channel = $3::text)
+                  AND ($4::text IS NULL OR w.code = $4::text)
+            ),
+            oi_agg AS (
+                SELECT
+                    oi.order_id,
+                    COALESCE(SUM(oi.qty * oi.unit_cost), 0)::bigint AS cogs_vnd
+                FROM public.order_items oi
+                INNER JOIN scoped_orders so ON so.id = oi.order_id
+                WHERE so.status NOT IN ('CANCELLED', 'RETURNED')
+                GROUP BY oi.order_id
+            ),
+            re_agg AS (
+                SELECT
+                    re.order_id,
+                    COALESCE(SUM(re.refund_vnd), 0)::bigint AS refund_vnd,
+                    BOOL_OR(COALESCE(re.is_defective, FALSE)) AS has_defective,
+                    COUNT(*)::bigint AS return_events
+                FROM public.returns_exchanges re
+                INNER JOIN scoped_orders so ON so.id = re.order_id
+                WHERE re.status IN ('APPROVED', 'RECEIVED', 'COMPLETED')
+                GROUP BY re.order_id
+            )
+            SELECT
+                so.channel,
+                COUNT(*)::bigint AS total_orders,
+                COUNT(*) FILTER (WHERE UPPER(so.status) IN ('CANCELLED', 'CANCELED'))::bigint
+                    AS cancelled_orders,
+                COUNT(*) FILTER (
+                    WHERE UPPER(so.status) IN ('RETURNED', 'REFUNDED')
+                       OR COALESCE(re.return_events, 0) > 0
+                )::bigint AS returned_orders,
+                COUNT(*) FILTER (
+                    WHERE COALESCE(re.return_events, 0) > 0
+                      AND COALESCE(re.has_defective, FALSE)
+                )::bigint AS defective_returns,
+                COUNT(*) FILTER (
+                    WHERE COALESCE(re.return_events, 0) > 0
+                      AND NOT COALESCE(re.has_defective, FALSE)
+                )::bigint AS non_defective_returns,
+                COALESCE(SUM(COALESCE(re.refund_vnd, 0)), 0)::bigint AS refund_vnd,
+                COALESCE(SUM(COALESCE(oi.cogs_vnd, 0)), 0)::bigint AS cogs_vnd
+            FROM scoped_orders so
+            LEFT JOIN oi_agg oi ON oi.order_id = so.id
+            LEFT JOIN re_agg re ON re.order_id = so.id
+            GROUP BY so.channel
+            ORDER BY total_orders DESC, so.channel ASC
+            """,
+            start_date,
+            end_date,
+            channel,
+            warehouse_code,
+        )
+
+    async def fetch_top_products(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        channel: str | None,
+        warehouse_code: str | None,
+        limit: int = 10,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            WITH scoped_orders AS (
+                SELECT o.id
+                FROM public.orders o
+                INNER JOIN public.warehouses w ON w.id = o.warehouse_id
+                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
+                  AND (
+                      $1::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+                  )
+                  AND (
+                      $2::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+                  )
+                  AND ($3::text IS NULL OR o.channel = $3::text)
+                  AND ($4::text IS NULL OR w.code = $4::text)
+            ),
+            prod_sales AS (
+                SELECT
+                    pv.product_id,
+                    COALESCE(SUM(oi.qty), 0)::bigint AS units_sold,
+                    COALESCE(
+                        SUM(
+                            GREATEST(
+                                0,
+                                (oi.qty * oi.unit_price)
+                                - COALESCE(oi.voucher_discount_allocated, 0)
+                            )
+                        ),
+                        0
+                    )::bigint AS net_revenue_vnd,
+                    COALESCE(SUM(oi.qty * oi.unit_cost), 0)::bigint AS cogs_vnd
+                FROM public.order_items oi
+                INNER JOIN scoped_orders so ON so.id = oi.order_id
+                INNER JOIN public.product_variants pv ON pv.id = oi.variant_id
+                GROUP BY pv.product_id
+            ),
+            size_health AS (
+                SELECT
+                    pv.product_id,
+                    COUNT(DISTINCT pv.size)::bigint AS total_sizes,
+                    COUNT(DISTINCT pv.size) FILTER (
+                        WHERE COALESCE(ib.available, 0) <= 5
+                    )::bigint AS low_or_oos_sizes,
+                    COALESCE(SUM(ib.available), 0)::bigint AS available_total
+                FROM public.product_variants pv
+                INNER JOIN public.inventory_balances ib ON ib.variant_id = pv.id
+                INNER JOIN public.warehouses w ON w.id = ib.warehouse_id
+                WHERE pv.is_active
+                  AND w.code IN ('HUB-HCM', 'HCM-Q1', 'HCM-TD', 'HN-CG')
+                  AND ($4::text IS NULL OR w.code = $4::text)
+                GROUP BY pv.product_id
+            )
+            SELECT
+                p.id AS product_id,
+                p.spu_code,
+                p.name AS product_name,
+                c.name AS category_name,
+                ps.units_sold,
+                ps.net_revenue_vnd,
+                ps.cogs_vnd,
+                COALESCE(sh.total_sizes, 0)::bigint AS total_sizes,
+                COALESCE(sh.low_or_oos_sizes, 0)::bigint AS low_or_oos_sizes,
+                COALESCE(sh.available_total, 0)::bigint AS available_total
+            FROM prod_sales ps
+            INNER JOIN public.products p ON p.id = ps.product_id
+            LEFT JOIN public.categories c ON c.id = p.category_id
+            LEFT JOIN size_health sh ON sh.product_id = p.id
+            ORDER BY ps.net_revenue_vnd DESC, ps.units_sold DESC, p.name ASC
+            LIMIT $5::int
+            """,
+            start_date,
+            end_date,
+            channel,
+            warehouse_code,
+            limit,
+        )
+
+    async def fetch_customer_mix(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        channel: str | None,
+        warehouse_code: str | None,
+    ) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            WITH first_order AS (
+                SELECT
+                    user_id,
+                    MIN((created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) AS first_date
+                FROM public.orders
+                WHERE status NOT IN ('CANCELLED', 'RETURNED')
+                  AND user_id IS NOT NULL
+                GROUP BY user_id
+            ),
+            scoped AS (
+                SELECT
+                    o.user_id,
+                    o.total_vnd,
+                    CASE
+                        WHEN o.user_id IS NULL THEN 'GUEST'
+                        WHEN (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = fo.first_date
+                            THEN 'NEW'
+                        ELSE 'RETURNING'
+                    END AS seg
+                FROM public.orders o
+                INNER JOIN public.warehouses w ON w.id = o.warehouse_id
+                LEFT JOIN first_order fo ON fo.user_id = o.user_id
+                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
+                  AND (
+                      $1::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+                  )
+                  AND (
+                      $2::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+                  )
+                  AND ($3::text IS NULL OR o.channel = $3::text)
+                  AND ($4::text IS NULL OR w.code = $4::text)
+            )
+            SELECT
+                COUNT(*) FILTER (WHERE seg = 'NEW')::bigint AS new_orders,
+                COUNT(*) FILTER (WHERE seg = 'RETURNING')::bigint AS returning_orders,
+                COUNT(*) FILTER (WHERE seg = 'GUEST')::bigint AS guest_orders,
+                COUNT(DISTINCT user_id) FILTER (WHERE seg = 'NEW')::bigint AS new_customers,
+                COUNT(DISTINCT user_id) FILTER (WHERE seg = 'RETURNING')::bigint
+                    AS returning_customers,
+                COALESCE(SUM(total_vnd) FILTER (WHERE seg = 'NEW'), 0)::bigint AS new_revenue_vnd,
+                COALESCE(SUM(total_vnd) FILTER (WHERE seg = 'RETURNING'), 0)::bigint
+                    AS returning_revenue_vnd,
+                COALESCE(SUM(total_vnd) FILTER (WHERE seg = 'GUEST'), 0)::bigint
+                    AS guest_revenue_vnd
+            FROM scoped
+            """,
+            start_date,
+            end_date,
+            channel,
+            warehouse_code,
+        )
+
+    async def fetch_broken_size_runs(
+        self,
+        *,
+        warehouse_code: str | None,
+        limit: int = 12,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            WITH spu_color_wh AS (
+                SELECT
+                    p.id AS product_id,
+                    p.spu_code,
+                    p.name AS product_name,
+                    COALESCE(pv.color, 'Mặc định') AS color,
+                    w.code AS warehouse_code,
+                    COALESCE(w.is_hub, FALSE) AS is_hub,
+                    COALESCE(pv.size, 'FS') AS size,
+                    COALESCE(SUM(ib.available), 0)::bigint AS avail
+                FROM public.products p
+                INNER JOIN public.product_variants pv ON pv.product_id = p.id AND pv.is_active
+                INNER JOIN public.inventory_balances ib ON ib.variant_id = pv.id
+                INNER JOIN public.warehouses w ON w.id = ib.warehouse_id
+                WHERE p.is_active
+                  AND w.code IN ('HUB-HCM', 'HCM-Q1', 'HCM-TD', 'HN-CG')
+                  AND ($1::text IS NULL OR w.code = $1::text)
+                GROUP BY p.id, p.spu_code, p.name, COALESCE(pv.color, 'Mặc định'),
+                         w.code, w.is_hub, COALESCE(pv.size, 'FS')
+            ),
+            grouped AS (
+                SELECT
+                    product_id,
+                    spu_code,
+                    product_name,
+                    color,
+                    warehouse_code,
+                    is_hub,
+                    COUNT(*)::bigint AS total_sizes,
+                    COUNT(*) FILTER (WHERE avail <= 10)::bigint AS low_or_oos_sizes,
+                    COALESCE(SUM(avail), 0)::bigint AS total_available,
+                    COALESCE(MIN(avail), 0)::bigint AS min_size_available,
+                    COALESCE(MAX(avail), 0)::bigint AS max_size_available,
+                    ARRAY_AGG(
+                        size || ':' || avail::text
+                        ORDER BY
+                            CASE UPPER(size)
+                                WHEN 'XS' THEN 1
+                                WHEN 'S' THEN 2
+                                WHEN 'M' THEN 3
+                                WHEN 'L' THEN 4
+                                WHEN 'XL' THEN 5
+                                WHEN 'XXL' THEN 6
+                                ELSE 9
+                            END,
+                            size
+                    ) AS size_pairs
+                FROM spu_color_wh
+                GROUP BY product_id, spu_code, product_name, color, warehouse_code, is_hub
+                HAVING COUNT(*) >= 2
+                   AND (
+                       MIN(avail) <= 5
+                       OR (MIN(avail) <= 10 AND MAX(avail) >= 18)
+                   )
+            )
+            SELECT
+                product_id,
+                spu_code,
+                product_name,
+                color,
+                warehouse_code,
+                is_hub,
+                total_sizes,
+                low_or_oos_sizes,
+                total_available,
+                min_size_available,
+                size_pairs
+            FROM grouped
+            ORDER BY min_size_available ASC, (max_size_available - min_size_available) DESC,
+                     product_name ASC
+            LIMIT $2::int
+            """,
+            warehouse_code,
+            limit,
+        )
+
+    async def fetch_dead_stock_summary(
+        self,
+        *,
+        warehouse_code: str | None,
+    ) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            WITH max_dt AS (
+                SELECT COALESCE(
+                    MAX((created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date),
+                    CURRENT_DATE
+                ) AS anchor_date
+                FROM public.orders
+            ),
+            sales_30d AS (
+                SELECT
+                    oi.variant_id,
+                    o.warehouse_id,
+                    COALESCE(SUM(oi.qty), 0)::bigint AS qty_30d
+                FROM public.order_items oi
+                INNER JOIN public.orders o ON o.id = oi.order_id
+                CROSS JOIN max_dt
+                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
+                  AND (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      >= (max_dt.anchor_date - INTERVAL '29 days')::date
+                GROUP BY oi.variant_id, o.warehouse_id
+            )
+            SELECT
+                COUNT(*)::bigint AS total_dead_skus,
+                COALESCE(SUM(ib.available), 0)::bigint AS total_dead_units,
+                COALESCE(SUM(ib.available * pv.unit_cost), 0)::bigint AS tied_capital_vnd
+            FROM public.inventory_balances ib
+            INNER JOIN public.product_variants pv ON pv.id = ib.variant_id
+            INNER JOIN public.warehouses w ON w.id = ib.warehouse_id
+            LEFT JOIN sales_30d s
+                ON s.variant_id = ib.variant_id AND s.warehouse_id = ib.warehouse_id
+            WHERE w.code IN ('HUB-HCM', 'HCM-Q1', 'HCM-TD', 'HN-CG')
+              AND ($1::text IS NULL OR w.code = $1::text)
+              AND ib.available > 0
+              AND COALESCE(s.qty_30d, 0) = 0
+            """,
+            warehouse_code,
+        )
+
+    async def fetch_dead_stock_items(
+        self,
+        *,
+        warehouse_code: str | None,
+        limit: int = 12,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            WITH max_dt AS (
+                SELECT COALESCE(
+                    MAX((created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date),
+                    CURRENT_DATE
+                ) AS anchor_date
+                FROM public.orders
+            ),
+            sales_30d AS (
+                SELECT
+                    oi.variant_id,
+                    o.warehouse_id,
+                    COALESCE(SUM(oi.qty), 0)::bigint AS qty_30d
+                FROM public.order_items oi
+                INNER JOIN public.orders o ON o.id = oi.order_id
+                CROSS JOIN max_dt
+                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
+                  AND (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      >= (max_dt.anchor_date - INTERVAL '29 days')::date
+                GROUP BY oi.variant_id, o.warehouse_id
+            )
+            SELECT
+                ib.variant_id,
+                pv.sku,
+                p.name AS product_name,
+                pv.size,
+                pv.color,
+                w.code AS warehouse_code,
+                ib.available::bigint AS available_qty,
+                pv.unit_cost::bigint AS unit_cost_vnd,
+                (ib.available * pv.unit_cost)::bigint AS tied_capital_vnd,
+                0::bigint AS units_sold_30d
+            FROM public.inventory_balances ib
+            INNER JOIN public.product_variants pv ON pv.id = ib.variant_id
+            INNER JOIN public.products p ON p.id = pv.product_id
+            INNER JOIN public.warehouses w ON w.id = ib.warehouse_id
+            LEFT JOIN sales_30d s
+                ON s.variant_id = ib.variant_id AND s.warehouse_id = ib.warehouse_id
+            WHERE w.code IN ('HUB-HCM', 'HCM-Q1', 'HCM-TD', 'HN-CG')
+              AND ($1::text IS NULL OR w.code = $1::text)
+              AND ib.available > 0
+              AND COALESCE(s.qty_30d, 0) = 0
+            ORDER BY (ib.available * pv.unit_cost) DESC, ib.available DESC, pv.sku ASC
+            LIMIT $2::int
+            """,
+            warehouse_code,
+            limit,
+        )
+
+    async def fetch_transfer_opportunities(
+        self,
+        *,
+        warehouse_code: str | None,
+        limit: int = 12,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            WITH v_stock AS (
+                SELECT
+                    ib.variant_id,
+                    pv.sku,
+                    p.name AS product_name,
+                    pv.size,
+                    pv.color,
+                    w.code AS warehouse_code,
+                    ib.available::bigint AS available
+                FROM public.inventory_balances ib
+                INNER JOIN public.product_variants pv ON pv.id = ib.variant_id AND pv.is_active
+                INNER JOIN public.products p ON p.id = pv.product_id AND p.is_active
+                INNER JOIN public.warehouses w ON w.id = ib.warehouse_id
+                WHERE w.code IN ('HUB-HCM', 'HCM-Q1', 'HCM-TD', 'HN-CG')
+            ),
+            ranked AS (
+                SELECT
+                    d.variant_id,
+                    d.sku,
+                    d.product_name,
+                    d.size,
+                    d.color,
+                    d.warehouse_code AS donor_warehouse_code,
+                    d.available AS donor_available,
+                    r.warehouse_code AS receiver_warehouse_code,
+                    r.available AS receiver_available,
+                    GREATEST(
+                        1,
+                        LEAST(
+                            (d.available - 10),
+                            (10 - r.available)
+                        )
+                    )::bigint AS suggested_transfer_qty,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY d.variant_id, r.warehouse_code
+                        ORDER BY d.available DESC
+                    ) AS rn
+                FROM v_stock d
+                INNER JOIN v_stock r
+                    ON r.variant_id = d.variant_id
+                   AND r.warehouse_code != d.warehouse_code
+                WHERE d.available >= 12
+                  AND r.available <= 4
+                  AND (
+                      $1::text IS NULL
+                      OR d.warehouse_code = $1::text
+                      OR r.warehouse_code = $1::text
+                  )
+            )
+            SELECT
+                variant_id,
+                sku,
+                product_name,
+                size,
+                color,
+                donor_warehouse_code,
+                donor_available,
+                receiver_warehouse_code,
+                receiver_available,
+                suggested_transfer_qty
+            FROM ranked
+            WHERE rn = 1
+            ORDER BY receiver_available ASC, (donor_available - receiver_available) DESC, sku ASC
+            LIMIT $2::int
+            """,
+            warehouse_code,
+            limit,
+        )

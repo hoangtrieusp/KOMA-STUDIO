@@ -5,15 +5,25 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   MessageSquareText,
+  RotateCcw,
   ShieldAlert,
   Sparkles,
   TrendingUp,
+  X,
 } from "lucide-react";
 import type { components } from "@koma/contracts/api-types";
 import { browserApi } from "@/lib/api/browser-client";
 import { formatVnd } from "@/lib/format";
+import {
+  type ChannelReturnBreakdownItem,
+  formatCompactVnd,
+  formatPct,
+  numberFormatter,
+} from "./types";
 
 type AbsaPredictResponse = components["schemas"]["AbsaPredictResponse"];
 type AspectPrediction = components["schemas"]["AspectPrediction"];
@@ -53,6 +63,7 @@ export interface ForecastProductOption {
 interface AiOpsPanelsProps {
   alerts: SecurityAlertSummary[];
   operationalRates?: OperationalHealthRates | null;
+  returnReasonsByChannel?: ChannelReturnBreakdownItem[];
   forecastProducts?: ForecastProductOption[];
   selectedProductId?: string | null;
   refreshTick?: number;
@@ -156,8 +167,6 @@ const FORECAST_SOURCE_LABELS: Record<string, string> = {
   velocity_fallback: "Ước tính nhanh theo sức bán 7 ngày",
 };
 
-const numberFormatter = new Intl.NumberFormat("vi-VN");
-
 function extractReasonVi(explanation: Record<string, unknown> | null): string {
   const raw = explanation?.reason_vi;
   if (typeof raw === "string" && raw.trim().length > 0) return raw;
@@ -216,12 +225,16 @@ function renderHighlightedReview(text: string, aspects: AspectPrediction[]) {
 export function AiOpsPanels({
   alerts,
   operationalRates = null,
+  returnReasonsByChannel = [],
   forecastProducts = [],
   selectedProductId = null,
   refreshTick = 0,
   onAlertUpdated,
 }: AiOpsPanelsProps) {
   const [activeTab, setActiveTab] = useState<"M4" | "M5" | "M2">("M4");
+
+  // Slide-over Drawer for Fraud Alert Inspection (with Prev/Next triage)
+  const [drawerAlertIdx, setDrawerAlertIdx] = useState<number | null>(null);
 
   // Fraud triage state
   const [triageBusyId, setTriageBusyId] = useState<string | null>(null);
@@ -236,7 +249,7 @@ export function AiOpsPanels({
   const [vocError, setVocError] = useState<string | null>(null);
   const [selectedAspectFilter, setSelectedAspectFilter] = useState<string>("ALL");
 
-  // Manual 1-review live analyzer (secondary collapsible tool)
+  // Manual 1-review live analyzer
   const [reviewText, setReviewText] = useState(
     "Vải mỏng hơi nhăn nhưng form đẹp và giao hàng nhanh, đóng gói kỹ.",
   );
@@ -249,6 +262,19 @@ export function AiOpsPanels({
   const [forecastLoading, setForecastLoading] = useState(false);
   const [forecastResult, setForecastResult] = useState<ProductForecastResponse | null>(null);
   const [forecastError, setForecastError] = useState<string | null>(null);
+
+  const visibleAlerts = useMemo(() => alerts.slice(0, 10), [alerts]);
+  const activeDrawerAlert =
+    drawerAlertIdx !== null ? visibleAlerts[drawerAlertIdx] ?? null : null;
+
+  useEffect(() => {
+    if (drawerAlertIdx === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerAlertIdx(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerAlertIdx]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -350,7 +376,7 @@ export function AiOpsPanels({
         kind: "ok",
         message:
           nextStatus === "CONFIRMED"
-            ? `Đã ghi nhận "${ALERT_STATUS_LABELS[nextStatus]}" cho ${refLabel} vào nhật ký kiểm toán. Vui lòng thực hiện bước xử lý theo quy trình khuyến nghị.`
+            ? `Đã ghi nhận "${ALERT_STATUS_LABELS[nextStatus]}" cho ${refLabel} vào nhật ký kiểm toán.`
             : `Đã đánh dấu "${ALERT_STATUS_LABELS[nextStatus]}" cho ${refLabel} và lưu vào nhật ký kiểm toán.`,
       });
       onAlertUpdated?.();
@@ -411,198 +437,801 @@ export function AiOpsPanels({
   );
 
   return (
-    <section
-      id="ai-ops-center"
-      className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800">
-        <div>
-          <h2 className="text-base font-semibold tracking-tight">Trung tâm Vận hành AI</h2>
-          <p className="text-xs text-zinc-500">
-            Xử lý cảnh báo gian lận kèm quy trình chuẩn, giám sát chất lượng sản phẩm từ đánh giá khách hàng và tra cứu dự báo
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-1.5 rounded-xl bg-zinc-100 p-1 text-xs font-medium dark:bg-zinc-950">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("M4");
-              setTriageFeedback(null);
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-              activeTab === "M4"
-                ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-white"
-                : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
-            }`}
-          >
-            <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
-            Kiểm duyệt gian lận
-            {openAlertsCount > 0 && (
-              <span className="rounded-full bg-rose-100 px-1.5 py-0.2 text-[10px] font-semibold text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-                {openAlertsCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("M5")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-              activeTab === "M5"
-                ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-white"
-                : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
-            }`}
-          >
-            <MessageSquareText className="h-3.5 w-3.5 text-indigo-600" />
-            Phân tích đánh giá &amp; Chất lượng
-            {vocSummary && vocSummary.flagged_qc_rows > 0 && (
-              <span className="rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                {vocSummary.flagged_qc_rows}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("M2")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-              activeTab === "M2"
-                ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-white"
-                : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
-            }`}
-          >
-            <TrendingUp className="h-3.5 w-3.5 text-emerald-600" />
-            Tra cứu dự báo
-          </button>
-        </div>
-      </div>
-
-      {/* TAB 1: UNIFIED ACTIONABLE FRAUD QUEUE */}
-      {activeTab === "M4" && (
-        <div className="mt-4 space-y-4">
-          {operationalRates && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
-                <p className="text-xs text-zinc-500">Tỷ lệ hủy đơn toàn hệ thống</p>
-                <p className="mt-1 text-lg font-bold">
-                  {operationalRates.cancelRatePct.toFixed(1)}%
-                </p>
-              </div>
-              <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
-                <p className="text-xs text-zinc-500">Tỷ lệ hoàn / trả hàng</p>
-                <p className="mt-1 text-lg font-bold">
-                  {operationalRates.returnRatePct.toFixed(1)}%
-                </p>
-              </div>
-              <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
-                <p className="text-xs text-zinc-500">Tỷ lệ lỗi thanh toán</p>
-                <p className="mt-1 text-lg font-bold">
-                  {operationalRates.paymentFailureRatePct.toFixed(1)}%
-                </p>
-              </div>
+    <div className="space-y-6">
+      {/* Return & Cancellation Analysis by Channel (P1 Fashion Risk Panel) */}
+      {returnReasonsByChannel.length > 0 && (
+        <section className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold">
+                <RotateCcw className="h-4 w-4 text-rose-600" />
+                Phân tích Hủy &amp; Hoàn hàng theo Kênh bán
+              </h2>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                Tách biệt hoàn do lỗi sản phẩm và hoàn không lỗi (đổi ý / nhầm size) · Ngưỡng chuẩn
+                thời trang VN: ≤12% tốt, &gt;20% cảnh báo
+              </p>
             </div>
-          )}
+            <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+              Theo kỳ lọc hiện tại
+            </span>
+          </div>
 
-          {triageFeedback && (
-            <div
-              className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
-                triageFeedback.kind === "ok"
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
-                  : triageFeedback.kind === "conflict"
-                    ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
-                    : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-zinc-200 text-zinc-500 dark:border-zinc-800">
+                <tr>
+                  <th className="py-2">Kênh</th>
+                  <th className="py-2 text-right">Tổng đơn</th>
+                  <th className="py-2 text-right">Tỷ lệ hủy</th>
+                  <th className="py-2 text-right">Tỷ lệ hoàn</th>
+                  <th className="py-2 text-right">Hoàn lỗi SP</th>
+                  <th className="py-2 text-right">Đổi ý / Size</th>
+                  <th className="py-2 text-right">Tiền hoàn (₫)</th>
+                  <th className="py-2 text-right">Đánh giá</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                {returnReasonsByChannel.map((row) => {
+                  const combined = row.cancel_rate_pct + row.return_rate_pct;
+                  const badge =
+                    combined <= 12
+                      ? {
+                          label: "Kiểm soát tốt",
+                          cls: "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/60 dark:text-emerald-300",
+                        }
+                      : combined <= 20
+                        ? {
+                            label: "Theo dõi",
+                            cls: "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-950/60 dark:text-amber-300",
+                          }
+                        : {
+                            label: "Cảnh báo cao",
+                            cls: "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20 dark:bg-rose-950/60 dark:text-rose-300",
+                          };
+                  return (
+                    <tr key={row.channel} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40">
+                      <td className="py-2.5">
+                        <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
+                          {row.channel}
+                        </span>
+                      </td>
+                      <td className="py-2.5 text-right font-medium tabular-nums">
+                        {numberFormatter.format(row.total_orders)}
+                      </td>
+                      <td className="py-2.5 text-right tabular-nums">
+                        {formatPct(row.cancel_rate_pct)}
+                      </td>
+                      <td className="py-2.5 text-right font-semibold tabular-nums">
+                        {formatPct(row.return_rate_pct)}
+                      </td>
+                      <td className="py-2.5 text-right tabular-nums text-rose-600 dark:text-rose-400">
+                        {numberFormatter.format(row.defective_returns)}
+                      </td>
+                      <td className="py-2.5 text-right tabular-nums text-zinc-600 dark:text-zinc-300">
+                        {numberFormatter.format(row.non_defective_returns)}
+                      </td>
+                      <td className="py-2.5 text-right font-semibold tabular-nums">
+                        {formatCompactVnd(row.refund_vnd)}
+                      </td>
+                      <td className="py-2.5 text-right">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${badge.cls}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Unified AI Operations Center (Fraud + VoC/QC + Quick Forecast) */}
+      <section
+        id="ai-ops-center"
+        className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800">
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">
+              Trung tâm Kiểm duyệt Rủi ro &amp; Chất lượng sản phẩm
+            </h2>
+            <p className="text-xs text-zinc-500">
+              Bấm vào cảnh báo để mở ngăn kéo đối chiếu nhanh, duyệt liên tiếp bằng nút Trước / Sau
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5 rounded-xl bg-zinc-100 p-1 text-xs font-medium dark:bg-zinc-950">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("M4");
+                setTriageFeedback(null);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                activeTab === "M4"
+                  ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-white"
+                  : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
               }`}
             >
-              {triageFeedback.kind === "ok" ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-              ) : (
-                <AlertTriangle className="h-4 w-4 shrink-0" />
+              <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
+              Kiểm duyệt gian lận
+              {openAlertsCount > 0 && (
+                <span className="rounded-full bg-rose-100 px-1.5 py-0.2 text-[10px] font-semibold text-rose-700 tabular-nums dark:bg-rose-950 dark:text-rose-300">
+                  {openAlertsCount}
+                </span>
               )}
-              <span>{triageFeedback.message}</span>
-            </div>
-          )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("M5")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                activeTab === "M5"
+                  ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-white"
+                  : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
+              }`}
+            >
+              <MessageSquareText className="h-3.5 w-3.5 text-indigo-600" />
+              Phân tích đánh giá &amp; QC
+              {vocSummary && vocSummary.flagged_qc_rows > 0 && (
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 tabular-nums dark:bg-amber-950 dark:text-amber-300">
+                  {vocSummary.flagged_qc_rows}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("M2")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                activeTab === "M2"
+                  ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-white"
+                  : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
+              }`}
+            >
+              <TrendingUp className="h-3.5 w-3.5 text-emerald-600" />
+              Tra cứu dự báo
+            </button>
+          </div>
+        </div>
 
-          {alerts.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-xs text-zinc-500 dark:border-zinc-700">
-              Không có cảnh báo gian lận nào cần kiểm duyệt.
-            </div>
-          ) : (
-            <div className="grid gap-4 lg:grid-cols-2">
-              {alerts.slice(0, 6).map((alert) => {
-                const statusUpper = alert.status.toUpperCase();
-                const sevUpper = alert.severity.toUpperCase();
-                const isHigh = sevUpper === "HIGH" || sevUpper === "CRITICAL";
-                const canTriage = statusUpper === "OPEN" || statusUpper === "REVIEWING";
-                const busy = triageBusyId === alert.id;
-                const features = extractTopFeatures(alert.explanation_json);
-                const playbook =
-                  ANOMALY_SOP_PLAYBOOK[alert.anomaly_type] ??
-                  "Kiểm tra lịch sử đơn hàng, thông tin khách hàng và đối chiếu chứng từ liên quan trước khi duyệt.";
-                const distinctCode =
-                  alert.entity_type === "warehouse" && alert.warehouse_code
-                    ? alert.warehouse_code
-                    : alert.order_code || `#${alert.short_id ?? alert.id.slice(-8)}`;
+        {/* SUB-TAB 1: ACTIONABLE FRAUD TABLE + SLIDE-OVER TRIAGE DRAWER */}
+        {activeTab === "M4" && (
+          <div className="mt-4 space-y-4">
+            {operationalRates && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+                  <div className="flex items-center justify-between text-xs text-zinc-500">
+                    <span>Tỷ lệ hủy đơn</span>
+                    <span className="text-[10px] text-zinc-400">Toàn hệ thống</span>
+                  </div>
+                  <p className="mt-1 text-lg font-bold tabular-nums">
+                    {operationalRates.cancelRatePct.toFixed(1)}%
+                  </p>
+                </div>
+                <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+                  <div className="flex items-center justify-between text-xs text-zinc-500">
+                    <span>Tỷ lệ hoàn / trả hàng</span>
+                    <span className="text-[10px] text-zinc-400">Toàn hệ thống</span>
+                  </div>
+                  <p className="mt-1 text-lg font-bold tabular-nums">
+                    {operationalRates.returnRatePct.toFixed(1)}%
+                  </p>
+                </div>
+                <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+                  <div className="flex items-center justify-between text-xs text-zinc-500">
+                    <span>Tỷ lệ lỗi thanh toán</span>
+                    <span className="text-[10px] text-zinc-400">Toàn hệ thống</span>
+                  </div>
+                  <p className="mt-1 text-lg font-bold tabular-nums">
+                    {operationalRates.paymentFailureRatePct.toFixed(1)}%
+                  </p>
+                </div>
+              </div>
+            )}
 
-                return (
-                  <div
-                    key={alert.id}
-                    className="flex flex-col justify-between rounded-xl border border-zinc-200 p-4 text-xs dark:border-zinc-800"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <h3 className="text-sm font-semibold">
-                            {ANOMALY_TYPE_LABELS[alert.anomaly_type] ?? alert.anomaly_type}
-                          </h3>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-zinc-500">
-                            <span className="font-mono font-semibold text-zinc-800 dark:text-zinc-200">
-                              {ENTITY_TYPE_LABELS[alert.entity_type] ?? alert.entity_type}{" "}
-                              {distinctCode}
-                            </span>
-                            {alert.order_total_vnd !== null &&
-                              alert.order_total_vnd !== undefined && (
-                                <>
-                                  <span>·</span>
-                                  <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                                    {formatVnd(alert.order_total_vnd)}
-                                  </span>
-                                </>
+            {triageFeedback && (
+              <div
+                className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                  triageFeedback.kind === "ok"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+                    : triageFeedback.kind === "conflict"
+                      ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+                      : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"
+                }`}
+              >
+                {triageFeedback.kind === "ok" ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                )}
+                <span>{triageFeedback.message}</span>
+              </div>
+            )}
+
+            {visibleAlerts.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-xs text-zinc-500 dark:border-zinc-700">
+                Không có cảnh báo gian lận nào cần kiểm duyệt.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-zinc-200/80 dark:border-zinc-800">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
+                    <tr>
+                      <th className="px-4 py-2.5">Loại cảnh báo &amp; Đối tượng</th>
+                      <th className="px-3 py-2.5">Kênh / Kho</th>
+                      <th className="px-3 py-2.5 text-right">Giá trị</th>
+                      <th className="px-3 py-2.5 text-right">Độ tin cậy</th>
+                      <th className="px-3 py-2.5">Trạng thái</th>
+                      <th className="px-4 py-2.5 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                    {visibleAlerts.map((alert, idx) => {
+                      const statusUpper = alert.status.toUpperCase();
+                      const sevUpper = alert.severity.toUpperCase();
+                      const isHigh = sevUpper === "HIGH" || sevUpper === "CRITICAL";
+                      const distinctCode =
+                        alert.entity_type === "warehouse" && alert.warehouse_code
+                          ? alert.warehouse_code
+                          : alert.order_code || `#${alert.short_id ?? alert.id.slice(-8)}`;
+                      return (
+                        <tr
+                          key={alert.id}
+                          onClick={() => setDrawerAlertIdx(idx)}
+                          className="cursor-pointer transition hover:bg-zinc-50 dark:hover:bg-zinc-800/40"
+                        >
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                              {ANOMALY_TYPE_LABELS[alert.anomaly_type] ?? alert.anomaly_type}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-zinc-500">
+                              <span className="font-mono font-medium text-zinc-700 dark:text-zinc-300">
+                                {ENTITY_TYPE_LABELS[alert.entity_type] ?? alert.entity_type}{" "}
+                                {distinctCode}
+                              </span>
+                            </p>
+                          </td>
+                          <td className="px-3 py-3">
+                            <div className="flex flex-wrap gap-1">
+                              {alert.order_channel && (
+                                <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                                  {alert.order_channel}
+                                </span>
                               )}
-                            {alert.order_channel && (
-                              <>
-                                <span>·</span>
-                                <span>Kênh {alert.order_channel}</span>
-                              </>
-                            )}
-                            {alert.warehouse_code && (
-                              <>
-                                <span>·</span>
-                                <span>Kho {alert.warehouse_code}</span>
-                              </>
-                            )}
+                              {alert.warehouse_code && (
+                                <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                                  {alert.warehouse_code}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 text-right font-medium tabular-nums">
+                            {alert.order_total_vnd !== null && alert.order_total_vnd !== undefined
+                              ? formatVnd(alert.order_total_vnd)
+                              : "—"}
+                          </td>
+                          <td className="px-3 py-3 text-right tabular-nums">
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                isHigh
+                                  ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20 dark:bg-rose-950/60 dark:text-rose-300"
+                                  : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-950/60 dark:text-amber-300"
+                              }`}
+                            >
+                              {SEVERITY_LABELS[sevUpper] ?? sevUpper} ·{" "}
+                              {(alert.score * 100).toFixed(0)}%
+                            </span>
+                          </td>
+                          <td className="px-3 py-3">
+                            <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                              {ALERT_STATUS_LABELS[statusUpper] ?? statusUpper}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDrawerAlertIdx(idx);
+                              }}
+                              className="rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                            >
+                              Kiểm tra →
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SUB-TAB 2: AUTOMATED VOICE OF CUSTOMER (VoC) & PRODUCT QC */}
+        {activeTab === "M5" && (
+          <div className="mt-4 space-y-5">
+            {vocError && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                {vocError}
+              </div>
+            )}
+
+            {vocLoading && !vocSummary ? (
+              <div className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-xs text-zinc-500 dark:border-zinc-700">
+                Đang tổng hợp dữ liệu đánh giá khách hàng toàn cửa hàng...
+              </div>
+            ) : vocSummary ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <p className="text-zinc-600 dark:text-zinc-400">
+                    Hệ thống tự động quét{" "}
+                    <span className="font-semibold tabular-nums text-zinc-900 dark:text-white">
+                      {numberFormatter.format(vocSummary.analyzed_reviews)}
+                    </span>{" "}
+                    / {numberFormatter.format(vocSummary.total_reviews)} đánh giá trên{" "}
+                    <span className="font-semibold tabular-nums text-zinc-900 dark:text-white">
+                      {numberFormatter.format(vocSummary.total_qc_rows)}
+                    </span>{" "}
+                    hạng mục sản phẩm.
+                  </p>
+                  {selectedAspectFilter !== "ALL" && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAspectFilter("ALL")}
+                      className="rounded-lg bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300"
+                    >
+                      Đang lọc: {ASPECT_LABELS[selectedAspectFilter] ?? selectedAspectFilter} · Xem
+                      tất cả
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  {vocSummary.aspect_scorecard.map((card) => {
+                    const isSelected = selectedAspectFilter === card.aspect_key;
+                    const isDimmed = selectedAspectFilter !== "ALL" && !isSelected;
+                    return (
+                      <button
+                        key={card.aspect_key}
+                        type="button"
+                        onClick={() =>
+                          setSelectedAspectFilter((prev) =>
+                            prev === card.aspect_key ? "ALL" : card.aspect_key,
+                          )
+                        }
+                        className={`rounded-xl border p-3.5 text-left transition ${
+                          isSelected
+                            ? "border-indigo-500 bg-indigo-50/40 ring-1 ring-indigo-500/30 dark:bg-indigo-950/30"
+                            : "border-zinc-200/80 hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700"
+                        } ${isDimmed ? "opacity-55" : ""}`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-semibold">
+                            {ASPECT_LABELS[card.aspect_key] ?? card.aspect_key}
+                          </span>
+                          {card.flagged_products_count > 0 && (
+                            <span className="rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 tabular-nums dark:bg-rose-950 dark:text-rose-300">
+                              {card.flagged_products_count} QC
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1.5 text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                          {card.pos_pct.toFixed(0)}%{" "}
+                          <span className="text-[11px] font-normal text-zinc-500">tích cực</span>
+                        </p>
+                        <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                          <div
+                            className="h-full bg-emerald-500"
+                            style={{ width: `${card.pos_pct}%` }}
+                          />
+                          <div
+                            className="h-full bg-amber-400"
+                            style={{ width: `${card.neu_pct}%` }}
+                          />
+                          <div
+                            className="h-full bg-rose-500"
+                            style={{ width: `${card.neg_pct}%` }}
+                          />
+                        </div>
+                        <p className="mt-1.5 text-[11px] tabular-nums text-zinc-500">
+                          {card.n_neg} tiêu cực / {card.n_active} lượt ({card.neg_pct.toFixed(1)}%)
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="rounded-xl border border-zinc-200/80 dark:border-zinc-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+                    <h3 className="text-sm font-semibold">
+                      Sản phẩm cần rà soát chất lượng (QC) từ phản hồi thực tế
+                    </h3>
+                    <span className="text-xs tabular-nums text-zinc-500">
+                      {filteredQcAlerts.length} hạng mục có phản hồi tiêu cực
+                    </span>
+                  </div>
+                  {filteredQcAlerts.length === 0 ? (
+                    <p className="p-4 text-xs text-zinc-500">
+                      Không có sản phẩm nào ghi nhận phản hồi tiêu cực ở tiêu chí này.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
+                          <tr>
+                            <th className="px-4 py-2.5">Sản phẩm</th>
+                            <th className="px-3 py-2.5">Tiêu chí</th>
+                            <th className="px-3 py-2.5 text-right">Phản hồi xấu</th>
+                            <th className="px-3 py-2.5">Mức độ</th>
+                            <th className="px-4 py-2.5">Trích dẫn khách hàng &amp; Hành động QA</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                          {filteredQcAlerts.slice(0, 8).map((item) => {
+                            const lvl = item.qc_alert_level.toUpperCase();
+                            const isFlagged = lvl !== "OK";
+                            return (
+                              <tr
+                                key={`${item.product_id}-${item.aspect_key}`}
+                                className="align-top hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40"
+                              >
+                                <td className="px-4 py-3">
+                                  <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                                    {item.product_name}
+                                  </p>
+                                  {item.spu_code && (
+                                    <p className="mt-0.5 font-mono text-[11px] text-zinc-500">
+                                      {item.spu_code}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="px-3 py-3 font-medium">
+                                  {ASPECT_LABELS[item.aspect_key] ?? item.aspect_key}
+                                </td>
+                                <td className="px-3 py-3 text-right tabular-nums">
+                                  <span className="font-semibold text-rose-600 dark:text-rose-400">
+                                    {item.n_neg}/{item.n_active}
+                                  </span>
+                                  <p className="text-[10px] text-zinc-500">
+                                    ({(item.eb_neg_rate * 100).toFixed(1)}%)
+                                  </p>
+                                </td>
+                                <td className="px-3 py-3">
+                                  <span
+                                    className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                      lvl === "HIGH"
+                                        ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20 dark:bg-rose-950/60 dark:text-rose-300"
+                                        : isFlagged
+                                          ? "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-950/60 dark:text-amber-300"
+                                          : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
+                                    }`}
+                                  >
+                                    {lvl === "HIGH"
+                                      ? "Ưu tiên xử lý"
+                                      : isFlagged
+                                        ? "Cần kiểm tra QC"
+                                        : "Theo dõi"}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3">
+                                  {item.sample_comments && item.sample_comments.length > 0 && (
+                                    <p className="italic text-zinc-700 dark:text-zinc-300">
+                                      “{item.sample_comments[0]}”
+                                    </p>
+                                  )}
+                                  <p className="mt-1 text-[11px] text-indigo-700 dark:text-indigo-300">
+                                    →{" "}
+                                    {ASPECT_QA_PLAYBOOK[item.aspect_key] ??
+                                      "Kiểm tra mẫu sản phẩm và phản hồi trực tiếp khách hàng."}
+                                  </p>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : null}
+
+            <details className="group rounded-xl border border-zinc-200 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950/60">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <span className="flex items-center gap-2">
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                  Thử nghiệm phân tích nhanh 1 nhận xét mới (không lưu vào hệ thống)
+                </span>
+                <ChevronDown className="h-4 w-4 text-zinc-400 transition group-open:rotate-180" />
+              </summary>
+              <div className="space-y-4 border-t border-zinc-200 p-4 dark:border-zinc-800">
+                <form onSubmit={handleAbsaPredict} className="space-y-2.5">
+                  <textarea
+                    rows={2}
+                    value={reviewText}
+                    onChange={(e) => setReviewText(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                    placeholder="Ví dụ: Vải dày dặn mát tay, form chuẩn nhưng giao hơi chậm..."
+                  />
+                  <button
+                    type="submit"
+                    disabled={absaLoading}
+                    className="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-900"
+                  >
+                    {absaLoading ? "Đang phân tích..." : "Phân tích nhận xét mẫu"}
+                  </button>
+                </form>
+
+                {absaError && (
+                  <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+                    {absaError}
+                  </p>
+                )}
+
+                {absaResult && (
+                  <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="text-sm leading-relaxed">
+                      {renderHighlightedReview(reviewText, absaResult.aspects)}
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-5">
+                      {absaResult.aspects.map((a) => (
+                        <div
+                          key={a.aspect}
+                          className="rounded-lg border border-zinc-200 p-2.5 text-xs dark:border-zinc-800"
+                        >
+                          <div className="font-medium">{ASPECT_LABELS[a.aspect] ?? a.aspect}</div>
+                          <div className="mt-1 flex items-center justify-between">
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                a.sentiment === "NEG"
+                                  ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
+                                  : a.sentiment === "POS"
+                                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                                    : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                              }`}
+                            >
+                              {SENTIMENT_LABELS[a.sentiment] ?? a.sentiment}
+                            </span>
+                            <span className="font-mono text-[10px] tabular-nums text-zinc-500">
+                              {(a.detect_prob * 100).toFixed(0)}%
+                            </span>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                              isHigh
-                                ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
-                                : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                            }`}
-                          >
-                            {SEVERITY_LABELS[sevUpper] ?? sevUpper} ·{" "}
-                            {(alert.score * 100).toFixed(0)}%
-                          </span>
-                          <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                            {ALERT_STATUS_LABELS[statusUpper] ?? statusUpper}
-                          </span>
-                        </div>
-                      </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </details>
+          </div>
+        )}
 
-                      <p className="mt-2.5 text-zinc-700 dark:text-zinc-300">
+        {/* SUB-TAB 3: DEMAND FORECAST QUICK LOOKUP */}
+        {activeTab === "M2" && (
+          <div className="mt-4 space-y-4">
+            {forecastProducts.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  Chọn nhanh sản phẩm bán chạy:
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {forecastProducts.map((opt) => (
+                    <button
+                      key={opt.productId}
+                      type="button"
+                      onClick={() => void fetchForecastById(opt.productId)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                        productIdInput === opt.productId
+                          ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300"
+                          : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300"
+                      }`}
+                    >
+                      {opt.sku} · {opt.productName.slice(0, 28)}
+                      {opt.productName.length > 28 ? "…" : ""}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleForecastLookup} className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                value={productIdInput}
+                onChange={(e) => setProductIdInput(e.target.value)}
+                placeholder="Hoặc dán mã định danh sản phẩm để tra cứu..."
+                className="min-w-[260px] flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-2 font-mono text-xs focus:border-indigo-500 focus:outline-none dark:border-zinc-700"
+              />
+              <button
+                type="submit"
+                disabled={forecastLoading}
+                className="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-900"
+              >
+                {forecastLoading ? "Đang tra cứu..." : "Xem dự báo 28 ngày"}
+              </button>
+            </form>
+
+            {forecastError && (
+              <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+                {forecastError}
+              </p>
+            )}
+
+            {forecastResult && (
+              <div className="space-y-3 rounded-xl border border-zinc-200 p-4 text-xs dark:border-zinc-800">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold">{forecastResult.product_name}</div>
+                    <div className="text-[11px] text-zinc-500">
+                      Nguồn:{" "}
+                      {FORECAST_SOURCE_LABELS[forecastResult.source] ?? forecastResult.source}
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    Khung {forecastResult.horizon_days} ngày
+                  </span>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
+                    <div className="text-[11px] text-zinc-500">Dự kiến bán (28 ngày)</div>
+                    <div className="mt-0.5 text-base font-bold tabular-nums">
+                      {numberFormatter.format(forecastResult.forecast_28d_q50)} sp
+                    </div>
+                    <div className="text-[10px] tabular-nums text-zinc-500">
+                      Biên độ: {forecastResult.forecast_28d_q10} – {forecastResult.forecast_28d_q90}{" "}
+                      sp
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
+                    <div className="text-[11px] text-zinc-500">Sức bán 7 ngày gần nhất</div>
+                    <div className="mt-0.5 text-base font-bold tabular-nums">
+                      {numberFormatter.format(forecastResult.units_sold_7d)} sp
+                    </div>
+                    <div className="text-[10px] text-zinc-500">
+                      {forecastResult.is_fallback ? "Ước tính nhanh" : "Dự báo định kỳ"}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
+                    <div className="text-[11px] text-zinc-500">Doanh thu dự kiến (28 ngày)</div>
+                    <div className="mt-0.5 text-base font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
+                      {formatVnd(forecastResult.projected_revenue_q50_vnd)}
+                    </div>
+                    <div className="text-[10px] text-zinc-500">Tính theo mức bán dự kiến</div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Slide-Over Inspection Drawer for Fraud Alert Triage (Prev / Next) */}
+      {activeDrawerAlert && drawerAlertIdx !== null && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]"
+          onClick={() => setDrawerAlertIdx(null)}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chi tiết kiểm duyệt cảnh báo gian lận"
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-zinc-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
+          >
+            {(() => {
+              const alert = activeDrawerAlert;
+              const statusUpper = alert.status.toUpperCase();
+              const sevUpper = alert.severity.toUpperCase();
+              const isHigh = sevUpper === "HIGH" || sevUpper === "CRITICAL";
+              const canTriage = statusUpper === "OPEN" || statusUpper === "REVIEWING";
+              const busy = triageBusyId === alert.id;
+              const features = extractTopFeatures(alert.explanation_json);
+              const playbook =
+                ANOMALY_SOP_PLAYBOOK[alert.anomaly_type] ??
+                "Kiểm tra lịch sử đơn hàng, thông tin khách hàng và đối chiếu chứng từ liên quan trước khi duyệt.";
+              const distinctCode =
+                alert.entity_type === "warehouse" && alert.warehouse_code
+                  ? alert.warehouse_code
+                  : alert.order_code || `#${alert.short_id ?? alert.id.slice(-8)}`;
+
+              return (
+                <>
+                  <div className="flex items-start justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            isHigh
+                              ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20 dark:bg-rose-950 dark:text-rose-300"
+                              : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-950 dark:text-amber-300"
+                          }`}
+                        >
+                          {SEVERITY_LABELS[sevUpper] ?? sevUpper} · {(alert.score * 100).toFixed(0)}
+                          %
+                        </span>
+                        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                          {ALERT_STATUS_LABELS[statusUpper] ?? statusUpper}
+                        </span>
+                      </div>
+                      <h3 className="mt-2 text-base font-bold">
+                        {ANOMALY_TYPE_LABELS[alert.anomaly_type] ?? alert.anomaly_type}
+                      </h3>
+                      <p className="mt-0.5 font-mono text-xs text-zinc-500">
+                        {ENTITY_TYPE_LABELS[alert.entity_type] ?? alert.entity_type} {distinctCode}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={drawerAlertIdx <= 0}
+                        onClick={() => setDrawerAlertIdx((i) => (i !== null && i > 0 ? i - 1 : i))}
+                        aria-label="Cảnh báo trước"
+                        className="rounded-lg border border-zinc-200 p-1.5 text-zinc-600 hover:bg-zinc-100 disabled:opacity-35 dark:border-zinc-700 dark:text-zinc-300"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={drawerAlertIdx >= visibleAlerts.length - 1}
+                        onClick={() =>
+                          setDrawerAlertIdx((i) =>
+                            i !== null && i < visibleAlerts.length - 1 ? i + 1 : i,
+                          )
+                        }
+                        aria-label="Cảnh báo tiếp theo"
+                        className="rounded-lg border border-zinc-200 p-1.5 text-zinc-600 hover:bg-zinc-100 disabled:opacity-35 dark:border-zinc-700 dark:text-zinc-300"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDrawerAlertIdx(null)}
+                        aria-label="Đóng ngăn kéo kiểm duyệt"
+                        className="ml-1 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex-1 space-y-4 text-xs">
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                        <p className="text-[11px] text-zinc-500">Kênh bán</p>
+                        <p className="mt-1 font-mono font-semibold">
+                          {alert.order_channel ?? "Nội bộ"}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                        <p className="text-[11px] text-zinc-500">Kho / Chi nhánh</p>
+                        <p className="mt-1 font-mono font-semibold">
+                          {alert.warehouse_code ?? "—"}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                        <p className="text-[11px] text-zinc-500">Giá trị đơn</p>
+                        <p className="mt-1 font-semibold tabular-nums">
+                          {alert.order_total_vnd !== null && alert.order_total_vnd !== undefined
+                            ? formatVnd(alert.order_total_vnd)
+                            : "—"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-zinc-200/80 p-4 dark:border-zinc-800">
+                      <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        Lý do hệ thống cảnh báo
+                      </p>
+                      <p className="mt-1.5 leading-relaxed text-zinc-700 dark:text-zinc-300">
                         {extractReasonVi(alert.explanation_json)}
                       </p>
-
                       {features.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
+                        <div className="mt-3 flex flex-wrap gap-1.5">
                           {features.map((feat) => (
                             <span
                               key={feat}
@@ -613,411 +1242,53 @@ export function AiOpsPanels({
                           ))}
                         </div>
                       )}
-
-                      <div className="mt-3 rounded-lg border border-indigo-100 bg-indigo-50/60 p-2.5 dark:border-indigo-950 dark:bg-indigo-950/30">
-                        <p className="flex items-center gap-1 font-semibold text-indigo-800 dark:text-indigo-300">
-                          <ClipboardList className="h-3.5 w-3.5" />
-                          Quy trình xử lý khuyến nghị
-                        </p>
-                        <p className="mt-1 leading-relaxed text-indigo-900/90 dark:text-indigo-200/90">
-                          {playbook}
-                        </p>
-                      </div>
                     </div>
 
+                    <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-indigo-950 dark:bg-indigo-950/30">
+                      <p className="flex items-center gap-1.5 font-semibold text-indigo-800 dark:text-indigo-300">
+                        <ClipboardList className="h-4 w-4" />
+                        Quy trình xử lý khuyến nghị (SOP)
+                      </p>
+                      <p className="mt-1.5 leading-relaxed text-indigo-900/90 dark:text-indigo-200/90">
+                        {playbook}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-6 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+                    <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                      <span>
+                        Cảnh báo {drawerAlertIdx + 1} / {visibleAlerts.length}
+                      </span>
+                      <span>Ghi nhận tự động vào nhật ký kiểm toán</span>
+                    </div>
                     {canTriage && (
-                      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-                        <span className="text-[11px] text-zinc-500">
-                          Cập nhật sẽ được lưu vào nhật ký kiểm toán
-                        </span>
-                        <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleTriage(alert, "CONFIRMED")}
-                            className="rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-medium text-white transition hover:bg-rose-700 disabled:opacity-50"
-                          >
-                            {busy ? "Đang lưu..." : "Xác nhận gian lận"}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleTriage(alert, "FALSE_POSITIVE")}
-                            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white transition hover:bg-emerald-700 disabled:opacity-50"
-                          >
-                            Báo nhầm
-                          </button>
-                        </div>
+                      <div className="mt-3 grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleTriage(alert, "CONFIRMED")}
+                          className="rounded-xl bg-rose-600 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
+                        >
+                          {busy ? "Đang lưu..." : "Xác nhận gian lận"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleTriage(alert, "FALSE_POSITIVE")}
+                          className="rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          Đánh dấu báo nhầm
+                        </button>
                       </div>
                     )}
                   </div>
-                );
-              })}
-            </div>
-          )}
+                </>
+              );
+            })()}
+          </aside>
         </div>
       )}
-
-      {/* TAB 2: AUTOMATED VOICE OF CUSTOMER (VoC) & PRODUCT QC */}
-      {activeTab === "M5" && (
-        <div className="mt-4 space-y-5">
-          {vocError && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-              {vocError}
-            </div>
-          )}
-
-          {vocLoading && !vocSummary ? (
-            <div className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-xs text-zinc-500 dark:border-zinc-700">
-              Đang tổng hợp dữ liệu đánh giá khách hàng toàn cửa hàng...
-            </div>
-          ) : vocSummary ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <p className="text-zinc-600 dark:text-zinc-400">
-                  Hệ thống tự động quét{" "}
-                  <span className="font-semibold text-zinc-900 dark:text-white">
-                    {numberFormatter.format(vocSummary.analyzed_reviews)}
-                  </span>{" "}
-                  / {numberFormatter.format(vocSummary.total_reviews)} đánh giá khách hàng trên{" "}
-                  <span className="font-semibold text-zinc-900 dark:text-white">
-                    {numberFormatter.format(vocSummary.total_qc_rows)}
-                  </span>{" "}
-                  hạng mục sản phẩm. Bấm vào từng tiêu chí bên dưới để lọc danh sách cảnh báo QC.
-                </p>
-                {selectedAspectFilter !== "ALL" && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedAspectFilter("ALL")}
-                    className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300"
-                  >
-                    Đang lọc: {ASPECT_LABELS[selectedAspectFilter] ?? selectedAspectFilter} · Xem
-                    tất cả
-                  </button>
-                )}
-              </div>
-
-              {/* 5-Aspect Shop-Wide Sentiment Scorecard */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                {vocSummary.aspect_scorecard.map((card) => {
-                  const isSelected = selectedAspectFilter === card.aspect_key;
-                  const isDimmed = selectedAspectFilter !== "ALL" && !isSelected;
-                  return (
-                    <button
-                      key={card.aspect_key}
-                      type="button"
-                      onClick={() =>
-                        setSelectedAspectFilter((prev) =>
-                          prev === card.aspect_key ? "ALL" : card.aspect_key,
-                        )
-                      }
-                      className={`rounded-xl border p-3.5 text-left transition ${
-                        isSelected
-                          ? "border-indigo-500 bg-indigo-50/50 ring-1 ring-indigo-500/30 dark:bg-indigo-950/30"
-                          : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700"
-                      } ${isDimmed ? "opacity-55" : ""}`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-semibold">
-                          {ASPECT_LABELS[card.aspect_key] ?? card.aspect_key}
-                        </span>
-                        {card.flagged_products_count > 0 && (
-                          <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-                            {card.flagged_products_count} cảnh báo
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1.5 text-lg font-bold text-emerald-600 dark:text-emerald-400">
-                        {card.pos_pct.toFixed(0)}%{" "}
-                        <span className="text-[11px] font-normal text-zinc-500">tích cực</span>
-                      </p>
-                      <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-                        <div
-                          className="h-full bg-emerald-500"
-                          style={{ width: `${card.pos_pct}%` }}
-                        />
-                        <div
-                          className="h-full bg-amber-400"
-                          style={{ width: `${card.neu_pct}%` }}
-                        />
-                        <div
-                          className="h-full bg-rose-500"
-                          style={{ width: `${card.neg_pct}%` }}
-                        />
-                      </div>
-                      <p className="mt-1.5 text-[11px] text-zinc-500">
-                        {card.n_neg} tiêu cực / {card.n_active} lượt đề cập ({card.neg_pct.toFixed(1)}
-                        %)
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Prioritized Product QC Alert Table */}
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-                  <h3 className="text-sm font-semibold">
-                    Sản phẩm cần rà soát chất lượng (QC) từ phản hồi thực tế
-                  </h3>
-                  <span className="text-xs text-zinc-500">
-                    Hiển thị {filteredQcAlerts.length} hạng mục có phản hồi tiêu cực
-                  </span>
-                </div>
-                {filteredQcAlerts.length === 0 ? (
-                  <p className="p-4 text-xs text-zinc-500">
-                    Không có sản phẩm nào ghi nhận phản hồi tiêu cực ở tiêu chí này.
-                  </p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
-                        <tr>
-                          <th className="px-4 py-2.5">Sản phẩm</th>
-                          <th className="px-3 py-2.5">Tiêu chí</th>
-                          <th className="px-3 py-2.5 text-right">Phản hồi xấu</th>
-                          <th className="px-3 py-2.5">Mức độ</th>
-                          <th className="px-4 py-2.5">Trích dẫn khách hàng &amp; Hành động QA</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                        {filteredQcAlerts.slice(0, 8).map((item) => {
-                          const lvl = item.qc_alert_level.toUpperCase();
-                          const isFlagged = lvl !== "OK";
-                          return (
-                            <tr
-                              key={`${item.product_id}-${item.aspect_key}`}
-                              className="align-top hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40"
-                            >
-                              <td className="px-4 py-3">
-                                <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-                                  {item.product_name}
-                                </p>
-                                {item.spu_code && (
-                                  <p className="mt-0.5 font-mono text-[11px] text-zinc-500">
-                                    {item.spu_code}
-                                  </p>
-                                )}
-                              </td>
-                              <td className="px-3 py-3 font-medium">
-                                {ASPECT_LABELS[item.aspect_key] ?? item.aspect_key}
-                              </td>
-                              <td className="px-3 py-3 text-right">
-                                <span className="font-semibold text-rose-600 dark:text-rose-400">
-                                  {item.n_neg}/{item.n_active}
-                                </span>
-                                <p className="text-[10px] text-zinc-500">
-                                  ({(item.eb_neg_rate * 100).toFixed(1)}%)
-                                </p>
-                              </td>
-                              <td className="px-3 py-3">
-                                <span
-                                  className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                    lvl === "HIGH"
-                                      ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
-                                      : isFlagged
-                                        ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                                        : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-                                  }`}
-                                >
-                                  {lvl === "HIGH"
-                                    ? "Ưu tiên xử lý"
-                                    : isFlagged
-                                      ? "Cần kiểm tra QC"
-                                      : "Theo dõi"}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3">
-                                {item.sample_comments && item.sample_comments.length > 0 && (
-                                  <p className="italic text-zinc-700 dark:text-zinc-300">
-                                    “{item.sample_comments[0]}”
-                                  </p>
-                                )}
-                                <p className="mt-1 text-[11px] text-indigo-700 dark:text-indigo-300">
-                                  →{" "}
-                                  {ASPECT_QA_PLAYBOOK[item.aspect_key] ??
-                                    "Kiểm tra mẫu sản phẩm và phản hồi trực tiếp khách hàng."}
-                                </p>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            </>
-          ) : null}
-
-          {/* Secondary Collapsible Manual Analyzer */}
-          <details className="group rounded-xl border border-zinc-200 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950/60">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-xs font-medium text-zinc-700 dark:text-zinc-300">
-              <span className="flex items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-                Thử nghiệm phân tích nhanh 1 nhận xét mới (không lưu vào hệ thống)
-              </span>
-              <ChevronDown className="h-4 w-4 text-zinc-400 transition group-open:rotate-180" />
-            </summary>
-            <div className="space-y-4 border-t border-zinc-200 p-4 dark:border-zinc-800">
-              <form onSubmit={handleAbsaPredict} className="space-y-2.5">
-                <textarea
-                  rows={2}
-                  value={reviewText}
-                  onChange={(e) => setReviewText(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900"
-                  placeholder="Ví dụ: Vải dày dặn mát tay, form chuẩn nhưng giao hơi chậm..."
-                />
-                <button
-                  type="submit"
-                  disabled={absaLoading}
-                  className="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-900"
-                >
-                  {absaLoading ? "Đang phân tích..." : "Phân tích nhận xét mẫu"}
-                </button>
-              </form>
-
-              {absaError && (
-                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
-                  {absaError}
-                </p>
-              )}
-
-              {absaResult && (
-                <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-                  <div className="text-sm leading-relaxed">
-                    {renderHighlightedReview(reviewText, absaResult.aspects)}
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-5">
-                    {absaResult.aspects.map((a) => (
-                      <div
-                        key={a.aspect}
-                        className="rounded-lg border border-zinc-200 p-2.5 text-xs dark:border-zinc-800"
-                      >
-                        <div className="font-medium">{ASPECT_LABELS[a.aspect] ?? a.aspect}</div>
-                        <div className="mt-1 flex items-center justify-between">
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                              a.sentiment === "NEG"
-                                ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
-                                : a.sentiment === "POS"
-                                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                                  : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
-                            }`}
-                          >
-                            {SENTIMENT_LABELS[a.sentiment] ?? a.sentiment}
-                          </span>
-                          <span className="font-mono text-[10px] text-zinc-500">
-                            {(a.detect_prob * 100).toFixed(0)}%
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </details>
-        </div>
-      )}
-
-      {/* TAB 3: DEMAND FORECAST QUICK LOOKUP */}
-      {activeTab === "M2" && (
-        <div className="mt-4 space-y-4">
-          {forecastProducts.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                Chọn nhanh sản phẩm bán chạy:
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {forecastProducts.map((opt) => (
-                  <button
-                    key={opt.productId}
-                    type="button"
-                    onClick={() => void fetchForecastById(opt.productId)}
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
-                      productIdInput === opt.productId
-                        ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300"
-                        : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300"
-                    }`}
-                  >
-                    {opt.sku} · {opt.productName.slice(0, 28)}
-                    {opt.productName.length > 28 ? "…" : ""}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <form onSubmit={handleForecastLookup} className="flex flex-wrap gap-2">
-            <input
-              type="text"
-              value={productIdInput}
-              onChange={(e) => setProductIdInput(e.target.value)}
-              placeholder="Hoặc dán mã định danh sản phẩm để tra cứu..."
-              className="min-w-[260px] flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-2 font-mono text-xs focus:border-indigo-500 focus:outline-none dark:border-zinc-700"
-            />
-            <button
-              type="submit"
-              disabled={forecastLoading}
-              className="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-900"
-            >
-              {forecastLoading ? "Đang tra cứu..." : "Xem dự báo 28 ngày"}
-            </button>
-          </form>
-
-          {forecastError && (
-            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
-              {forecastError}
-            </p>
-          )}
-
-          {forecastResult && (
-            <div className="space-y-3 rounded-xl border border-zinc-200 p-4 text-xs dark:border-zinc-800">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="font-semibold">{forecastResult.product_name}</div>
-                  <div className="text-[11px] text-zinc-500">
-                    Nguồn:{" "}
-                    {FORECAST_SOURCE_LABELS[forecastResult.source] ?? forecastResult.source}
-                  </div>
-                </div>
-                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                  Khung {forecastResult.horizon_days} ngày
-                </span>
-              </div>
-              <div className="grid gap-2.5 sm:grid-cols-3">
-                <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
-                  <div className="text-[11px] text-zinc-500">Dự kiến bán (28 ngày)</div>
-                  <div className="mt-0.5 text-base font-bold">
-                    {numberFormatter.format(forecastResult.forecast_28d_q50)} sp
-                  </div>
-                  <div className="text-[10px] text-zinc-500">
-                    Biên độ: {forecastResult.forecast_28d_q10} – {forecastResult.forecast_28d_q90}{" "}
-                    sp
-                  </div>
-                </div>
-                <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
-                  <div className="text-[11px] text-zinc-500">Sức bán 7 ngày gần nhất</div>
-                  <div className="mt-0.5 text-base font-bold">
-                    {numberFormatter.format(forecastResult.units_sold_7d)} sp
-                  </div>
-                  <div className="text-[10px] text-zinc-500">
-                    {forecastResult.is_fallback ? "Ước tính nhanh" : "Dự báo định kỳ"}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
-                  <div className="text-[11px] text-zinc-500">Doanh thu dự kiến (28 ngày)</div>
-                  <div className="mt-0.5 text-base font-bold text-indigo-600 dark:text-indigo-400">
-                    {formatVnd(forecastResult.projected_revenue_q50_vnd)}
-                  </div>
-                  <div className="text-[10px] text-zinc-500">Tính theo mức bán dự kiến</div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </section>
+    </div>
   );
 }

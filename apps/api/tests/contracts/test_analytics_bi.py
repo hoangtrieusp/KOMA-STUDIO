@@ -89,6 +89,13 @@ class FakeConnection:
                 purchases=400,
             )
 
+        if "total_dead_skus" in sql:
+            return FakeRecord(
+                total_dead_skus=12,
+                total_dead_units=180,
+                tied_capital_vnd=42_500_000,
+            )
+
         if "from public.orders" in sql:
             return FakeRecord(
                 total_orders=500,
@@ -473,3 +480,26 @@ def test_overview_returns_503_when_pool_is_none() -> None:
     assert response.status_code == 503
     body = response.json()
     assert body["code"] == "SERVICE_UNAVAILABLE"
+
+
+
+def test_merchandising_returns_strict_int_vnd_and_structures(
+    client: TestClient,
+    fake_pool: FakePool,
+) -> None:
+    response = client.get(
+        "/api/v1/analytics/merchandising",
+        params={"warehouse_code": "hcm-q1", "limit": 8},
+    )
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["warehouse_code"] == "HCM-Q1"
+    assert isinstance(data["broken_size_runs"], list)
+    assert isinstance(data["transfer_opportunities"], list)
+    assert _is_strict_int(data["dead_stock"]["tied_capital_vnd"])
+    _assert_all_vnd_fields_are_strict_int(data)
+
+    flattened_args = [arg for _, args in fake_pool.query_log for arg in args]
+    assert "HCM-Q1" in flattened_args
+    assert 8 in flattened_args
