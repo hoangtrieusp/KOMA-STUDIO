@@ -775,14 +775,14 @@ export default function AnalyticsDashboardClient() {
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-            <span>Cảnh báo an toàn mở (M4)</span>
+            <span>Cảnh báo gian lận chờ xử lý</span>
             <ShieldAlert className="h-4 w-4 text-rose-600" />
           </div>
           <p className="mt-2 text-2xl font-bold">
             {security ? numberFormatter.format(security.open_alerts_count) : "—"}
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Audit chain: {security?.audit_chain_intact ? "Nguyên vẹn" : "Cần kiểm tra"}
+            Nhật ký kiểm toán: {security?.audit_chain_intact ? "Toàn vẹn" : "Cần kiểm tra"}
           </p>
         </div>
       </section>
@@ -923,7 +923,7 @@ export default function AnalyticsDashboardClient() {
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-6 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-semibold">
-              Dự báo Nhu cầu SKU 28 ngày (M2 q10 / q50 / q90)
+              Dự báo nhu cầu 28 ngày theo sản phẩm
             </h2>
             <span className="text-xs text-zinc-500">
               {filters.warehouseCode === "ALL" ? "Toàn hệ thống" : filters.warehouseCode}
@@ -934,10 +934,10 @@ export default function AnalyticsDashboardClient() {
               <thead className="border-b border-zinc-200 text-zinc-500 dark:border-zinc-800">
                 <tr>
                   <th className="py-2">SKU / Sản phẩm</th>
-                  <th className="py-2 text-right">7d thực bán</th>
-                  <th className="py-2 text-right">q10</th>
-                  <th className="py-2 text-right">q50</th>
-                  <th className="py-2 text-right">q90</th>
+                  <th className="py-2 text-right">Bán 7 ngày</th>
+                  <th className="py-2 text-right">Thấp</th>
+                  <th className="py-2 text-right">Dự kiến</th>
+                  <th className="py-2 text-right">Cao</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -1025,7 +1025,7 @@ export default function AnalyticsDashboardClient() {
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-base font-semibold">
               <ShieldCheck className="h-4 w-4 text-rose-600" />
-              Trung tâm An toàn &amp; Gian lận M4
+              An toàn vận hành &amp; Kiểm soát gian lận
             </h2>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
@@ -1035,7 +1035,7 @@ export default function AnalyticsDashboardClient() {
               }`}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              Hash Chain ({security?.audit_events_count ?? 0})
+              Nhật ký toàn vẹn ({security?.audit_events_count ?? 0})
             </span>
           </div>
 

@@ -34,6 +34,39 @@ const ASPECT_LABELS: Record<string, string> = {
   dich_vu: "Dịch vụ",
 };
 
+const SENTIMENT_LABELS: Record<string, string> = {
+  POS: "Tích cực",
+  NEG: "Tiêu cực",
+  NEU: "Trung tính",
+  NONE: "Không đề cập",
+};
+
+const ALERT_STATUS_LABELS: Record<string, string> = {
+  OPEN: "Chờ xử lý",
+  REVIEWING: "Đang kiểm tra",
+  CONFIRMED_FRAUD: "Xác nhận gian lận",
+  FALSE_POSITIVE: "Báo nhầm",
+  DISMISSED: "Đã bỏ qua",
+};
+
+const ANOMALY_TYPE_LABELS: Record<string, string> = {
+  cod_refusal_ring: "Nghi vấn cụm bom hàng COD",
+  voucher_splitting_race: "Nghi vấn tách đơn trục lợi mã giảm giá",
+  pos_discount_abuse: "Chiết khấu tại quầy bất thường",
+  inventory_shrinkage: "Hao hụt tồn kho bất thường",
+};
+
+const ENTITY_TYPE_LABELS: Record<string, string> = {
+  order: "Đơn hàng",
+  pos_order: "Đơn tại quầy",
+  voucher_redemption: "Lượt dùng mã giảm giá",
+};
+
+const FORECAST_SOURCE_LABELS: Record<string, string> = {
+  m2_batch_insight: "Dự báo định kỳ",
+  velocity_fallback: "Ước tính nhanh theo sức bán 7 ngày",
+};
+
 function renderHighlightedReview(text: string, aspects: AspectPrediction[]) {
   const spans = aspects
     .flatMap((a) =>
@@ -119,7 +152,7 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
           kind: "conflict",
           message:
             body.message ||
-            "Cảnh báo đã bị thay đổi bởi phiên khác (409 Conflict). Dữ liệu đang được tải lại.",
+            "Cảnh báo này vừa được nhân viên khác cập nhật. Dữ liệu đang được tải lại.",
         });
         onAlertUpdated?.();
         return;
@@ -127,19 +160,19 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
       if (!resp.ok) {
         setTriageFeedback({
           kind: "error",
-          message: body.message || `Không thể cập nhật trạng thái (${resp.status}).`,
+          message: body.message || `Không thể cập nhật trạng thái (mã ${resp.status}).`,
         });
         return;
       }
       setTriageFeedback({
         kind: "ok",
-        message: `Đã chuyển cảnh báo sang trạng thái ${nextStatus}.`,
+        message: `Đã chuyển cảnh báo sang trạng thái "${ALERT_STATUS_LABELS[nextStatus] ?? nextStatus}".`,
       });
       onAlertUpdated?.();
     } catch {
       setTriageFeedback({
         kind: "error",
-        message: "Lỗi kết nối BFF khi xử lý triage cảnh báo.",
+        message: "Lỗi kết nối máy chủ khi cập nhật cảnh báo.",
       });
     } finally {
       setTriageBusyId(null);
@@ -161,12 +194,12 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
         message?: string;
       };
       if (!resp.ok) {
-        setAbsaError(body.message || `ABSA BFF trả về lỗi ${resp.status}`);
+        setAbsaError(body.message || `Không thể phân tích đánh giá (mã ${resp.status}).`);
         return;
       }
       setAbsaResult(body);
     } catch {
-      setAbsaError("Không thể kết nối tới dịch vụ phân tích ABSA.");
+      setAbsaError("Không thể kết nối tới dịch vụ phân tích đánh giá.");
     } finally {
       setAbsaLoading(false);
     }
@@ -204,10 +237,10 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800">
         <div>
           <h2 className="text-base font-semibold tracking-tight">
-            AI Operations Workbench (M4 · M5 · M2)
+            Trung tâm Vận hành AI
           </h2>
           <p className="text-xs text-zinc-500">
-            Tương tác trực tiếp qua Next.js Server-Only BFF — bảo mật khóa quản trị phía máy chủ
+            Kiểm duyệt cảnh báo gian lận, phân tích đánh giá khách hàng và tra cứu dự báo tồn kho
           </p>
         </div>
         <div className="flex gap-1.5 rounded-xl bg-zinc-100 p-1 text-xs font-medium dark:bg-zinc-900">
@@ -224,7 +257,7 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
             }`}
           >
             <ShieldAlert className="h-3.5 w-3.5" />
-            M4 Fraud Triage
+            Kiểm duyệt gian lận
           </button>
           <button
             type="button"
@@ -236,7 +269,7 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
             }`}
           >
             <MessageSquareText className="h-3.5 w-3.5" />
-            M5 ABSA &amp; QC
+            Phân tích đánh giá &amp; Chất lượng
           </button>
           <button
             type="button"
@@ -248,7 +281,7 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
             }`}
           >
             <TrendingUp className="h-3.5 w-3.5" />
-            M2 Forecast
+            Dự báo nhu cầu
           </button>
         </div>
       </div>
@@ -288,13 +321,17 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
                     className="rounded-xl border border-zinc-200 p-3.5 text-xs dark:border-zinc-800"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">{alert.anomaly_type}</span>
-                      <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[10px] dark:bg-zinc-800">
-                        {statusUpper} · {(alert.score * 100).toFixed(0)}%
+                      <span className="font-semibold">
+                        {ANOMALY_TYPE_LABELS[alert.anomaly_type] ?? alert.anomaly_type}
+                      </span>
+                      <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium dark:bg-zinc-800">
+                        {ALERT_STATUS_LABELS[statusUpper] ?? statusUpper} · Mức rủi ro{" "}
+                        {(alert.score * 100).toFixed(0)}%
                       </span>
                     </div>
-                    <p className="mt-1 font-mono text-[11px] text-zinc-500">
-                      {alert.entity_type} · {alert.id.slice(0, 8)}
+                    <p className="mt-1 text-[11px] text-zinc-500">
+                      {ENTITY_TYPE_LABELS[alert.entity_type] ?? alert.entity_type} · Mã{" "}
+                      <span className="font-mono">{alert.id.slice(0, 8)}</span>
                     </p>
                     {canTriage && (
                       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -338,7 +375,7 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
         <div className="mt-4 space-y-4">
           <form onSubmit={handleAbsaPredict} className="space-y-2.5">
             <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-              Nhập đánh giá sản phẩm thời trang tiếng Việt (kiểm tra 5 khía cạnh &amp; evidence spans)
+              Nhập nhận xét của khách hàng để phân tích cảm xúc theo 5 tiêu chí sản phẩm
             </label>
             <textarea
               rows={3}
@@ -352,7 +389,7 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
               disabled={absaLoading}
               className="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-900"
             >
-              {absaLoading ? "Đang phân tích..." : "Phân tích ABSA 5 khía cạnh"}
+              {absaLoading ? "Đang phân tích..." : "Phân tích đánh giá"}
             </button>
           </form>
 
@@ -384,7 +421,7 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
                               : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
                         }`}
                       >
-                        {a.sentiment}
+                        {SENTIMENT_LABELS[a.sentiment] ?? a.sentiment}
                       </span>
                       <span className="font-mono text-[10px] text-zinc-500">
                         {(a.detect_prob * 100).toFixed(0)}%
@@ -405,7 +442,7 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
               type="text"
               value={productIdInput}
               onChange={(e) => setProductIdInput(e.target.value)}
-              placeholder="Nhập UUID sản phẩm (product_id)..."
+              placeholder="Nhập mã định danh sản phẩm..."
               className="min-w-[260px] flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-2 font-mono text-xs focus:border-indigo-500 focus:outline-none dark:border-zinc-700"
             />
             <button
@@ -429,24 +466,24 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
                 <div className="text-zinc-500">Sản phẩm</div>
                 <div className="mt-1 font-semibold">{forecastResult.product_name}</div>
                 <div className="mt-0.5 text-[10px] text-zinc-500">
-                  Nguồn: {forecastResult.source} ({forecastResult.model_version})
+                  Nguồn: {FORECAST_SOURCE_LABELS[forecastResult.source] ?? "Dự báo hệ thống"}
                 </div>
               </div>
               <div>
-                <div className="text-zinc-500">Dự báo 28 ngày (Q10 / Q50 / Q90)</div>
+                <div className="text-zinc-500">Dự báo 28 ngày (Thấp / Dự kiến / Cao)</div>
                 <div className="mt-1 font-mono text-sm font-semibold">
                   {forecastResult.forecast_28d_q10} / {forecastResult.forecast_28d_q50} /{" "}
                   {forecastResult.forecast_28d_q90} sp
                 </div>
               </div>
               <div>
-                <div className="text-zinc-500">Doanh thu kỳ vọng Q50</div>
+                <div className="text-zinc-500">Doanh thu dự kiến</div>
                 <div className="mt-1 text-sm font-semibold text-emerald-600">
                   {formatVnd(forecastResult.projected_revenue_q50_vnd)}
                 </div>
               </div>
               <div>
-                <div className="text-zinc-500">Tốc độ bán 7 ngày</div>
+                <div className="text-zinc-500">Sức bán 7 ngày qua</div>
                 <div className="mt-1 font-mono text-sm font-semibold">
                   {forecastResult.units_sold_7d} sp
                 </div>
