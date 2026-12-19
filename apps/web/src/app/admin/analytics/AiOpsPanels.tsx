@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, MessageSquareText, ShieldAlert, TrendingUp } from "lucide-react";
 import type { components } from "@koma/contracts/api-types";
 import { browserApi } from "@/lib/api/browser-client";
@@ -9,7 +9,7 @@ import { formatVnd } from "@/lib/format";
 type AbsaPredictResponse = components["schemas"]["AbsaPredictResponse"];
 type AspectPrediction = components["schemas"]["AspectPrediction"];
 type ProductForecastResponse = components["schemas"]["ProductForecastResponse"];
-type TriageStatus = "REVIEWING" | "CONFIRMED_FRAUD" | "FALSE_POSITIVE" | "DISMISSED";
+type TriageStatus = "CONFIRMED" | "FALSE_POSITIVE";
 
 export interface SecurityAlertSummary {
   id: string;
@@ -21,8 +21,16 @@ export interface SecurityAlertSummary {
   explanation_json: Record<string, unknown> | null;
 }
 
+export interface ForecastProductOption {
+  productId: string;
+  sku: string;
+  productName: string;
+}
+
 interface AiOpsPanelsProps {
   alerts: SecurityAlertSummary[];
+  forecastProducts?: ForecastProductOption[];
+  selectedProductId?: string | null;
   onAlertUpdated?: () => void;
 }
 
@@ -44,8 +52,9 @@ const SENTIMENT_LABELS: Record<string, string> = {
 const ALERT_STATUS_LABELS: Record<string, string> = {
   OPEN: "Chờ xử lý",
   REVIEWING: "Đang kiểm tra",
-  CONFIRMED_FRAUD: "Xác nhận gian lận",
-  FALSE_POSITIVE: "Báo nhầm",
+  CONFIRMED: "Đã xác nhận gian lận",
+  CONFIRMED_FRAUD: "Đã xác nhận gian lận",
+  FALSE_POSITIVE: "Đã đánh dấu báo nhầm",
   DISMISSED: "Đã bỏ qua",
 };
 
@@ -55,6 +64,7 @@ const ANOMALY_TYPE_LABELS: Record<string, string> = {
   voucher_abuse: "Nghi vấn lạm dụng mã giảm giá",
   pos_discount_abuse: "Chiết khấu tại quầy bất thường",
   pos_discount_anomaly: "Chiết khấu tại quầy bất thường",
+  contextual_pos_discount: "Chiết khấu tại quầy bất thường",
   inventory_shrinkage: "Hao hụt tồn kho bất thường",
   slow_drift_shrinkage: "Hao hụt tồn kho âm thầm theo thời gian",
 };
@@ -67,6 +77,7 @@ const ENTITY_TYPE_LABELS: Record<string, string> = {
 
 const FORECAST_SOURCE_LABELS: Record<string, string> = {
   m2_batch_insight: "Dự báo định kỳ",
+  velocity_7d_fallback: "Ước tính nhanh theo sức bán 7 ngày",
   velocity_fallback: "Ước tính nhanh theo sức bán 7 ngày",
 };
 
@@ -113,7 +124,12 @@ function renderHighlightedReview(text: string, aspects: AspectPrediction[]) {
   return <>{nodes}</>;
 }
 
-export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
+export function AiOpsPanels({
+  alerts,
+  forecastProducts = [],
+  selectedProductId = null,
+  onAlertUpdated,
+}: AiOpsPanelsProps) {
   const [activeTab, setActiveTab] = useState<"M4" | "M5" | "M2">("M4");
 
   // M4 Fraud Triage state
@@ -136,6 +152,39 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
   const [forecastLoading, setForecastLoading] = useState(false);
   const [forecastResult, setForecastResult] = useState<ProductForecastResponse | null>(null);
   const [forecastError, setForecastError] = useState<string | null>(null);
+
+  const fetchForecastById = useCallback(async (productId: string) => {
+    const cleaned = productId.trim();
+    if (!cleaned) return;
+    setProductIdInput(cleaned);
+    setForecastLoading(true);
+    setForecastError(null);
+    setForecastResult(null);
+    try {
+      const { data, error, response } = await browserApi.GET("/api/v1/ai/forecast/{product_id}", {
+        params: { path: { product_id: cleaned } },
+      });
+      if (error || !data) {
+        const msg =
+          typeof error === "object" && error && "message" in error
+            ? String((error as { message?: string }).message)
+            : `Không tìm thấy dự báo (${response.status})`;
+        setForecastError(msg);
+        return;
+      }
+      setForecastResult(data);
+    } catch {
+      setForecastError("Lỗi kết nối khi tra cứu dự báo nhu cầu sản phẩm.");
+    } finally {
+      setForecastLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!selectedProductId) return;
+    setActiveTab("M2");
+    void fetchForecastById(selectedProductId);
+  }, [selectedProductId, fetchForecastById]);
 
   async function handleTriage(alert: SecurityAlertSummary, nextStatus: TriageStatus) {
     setTriageBusyId(alert.id);
@@ -210,29 +259,7 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
 
   async function handleForecastLookup(e: React.FormEvent) {
     e.preventDefault();
-    const cleaned = productIdInput.trim();
-    if (!cleaned) return;
-    setForecastLoading(true);
-    setForecastError(null);
-    setForecastResult(null);
-    try {
-      const { data, error, response } = await browserApi.GET("/api/v1/ai/forecast/{product_id}", {
-        params: { path: { product_id: cleaned } },
-      });
-      if (error || !data) {
-        const msg =
-          typeof error === "object" && error && "message" in error
-            ? String((error as { message?: string }).message)
-            : `Không tìm thấy dự báo (${response.status})`;
-        setForecastError(msg);
-        return;
-      }
-      setForecastResult(data);
-    } catch {
-      setForecastError("Lỗi kết nối khi tra cứu dự báo nhu cầu sản phẩm.");
-    } finally {
-      setForecastLoading(false);
-    }
+    await fetchForecastById(productIdInput);
   }
 
   return (
@@ -338,20 +365,10 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
                     </p>
                     {canTriage && (
                       <div className="mt-3 flex flex-wrap gap-1.5">
-                        {statusUpper === "OPEN" && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleTriage(alert, "REVIEWING")}
-                            className="rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-medium hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                          >
-                            Nhận xử lý
-                          </button>
-                        )}
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => handleTriage(alert, "CONFIRMED_FRAUD")}
+                          onClick={() => handleTriage(alert, "CONFIRMED")}
                           className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-700 disabled:opacity-50"
                         >
                           Xác nhận gian lận
@@ -440,12 +457,37 @@ export function AiOpsPanels({ alerts, onAlertUpdated }: AiOpsPanelsProps) {
 
       {activeTab === "M2" && (
         <div className="mt-4 space-y-4">
+          {forecastProducts.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                Chọn nhanh sản phẩm bán chạy:
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {forecastProducts.map((opt) => (
+                  <button
+                    key={opt.productId}
+                    type="button"
+                    onClick={() => void fetchForecastById(opt.productId)}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                      productIdInput === opt.productId
+                        ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300"
+                        : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                    }`}
+                  >
+                    {opt.sku} · {opt.productName.slice(0, 28)}
+                    {opt.productName.length > 28 ? "…" : ""}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleForecastLookup} className="flex flex-wrap gap-2">
             <input
               type="text"
               value={productIdInput}
               onChange={(e) => setProductIdInput(e.target.value)}
-              placeholder="Nhập mã định danh sản phẩm..."
+              placeholder="Hoặc dán mã sản phẩm để tra cứu..."
               className="min-w-[260px] flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-2 font-mono text-xs focus:border-indigo-500 focus:outline-none dark:border-zinc-700"
             />
             <button

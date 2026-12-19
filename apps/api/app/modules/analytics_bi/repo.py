@@ -291,6 +291,87 @@ class AnalyticsBIRepo:
             utm_source,
         )
 
+    async def fetch_daily_funnel_agg_totals(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        utm_source: str | None,
+    ) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            SELECT
+                COALESCE(SUM(views_cnt), 0)::bigint AS page_views,
+                COALESCE(SUM(views_cnt), 0)::bigint AS product_views,
+                COALESCE(SUM(atc_cnt), 0)::bigint AS add_to_carts,
+                COALESCE(SUM(checkout_cnt), 0)::bigint AS begin_checkouts,
+                COALESCE(SUM(purchase_cnt), 0)::bigint AS purchases
+            FROM public.daily_funnel_agg
+            WHERE ($1::date IS NULL OR event_date >= $1::date)
+              AND ($2::date IS NULL OR event_date <= $2::date)
+              AND ($3::text IS NULL OR source_surface = $3::text)
+            """,
+            start_date,
+            end_date,
+            utm_source,
+        )
+
+    async def fetch_daily_funnel_agg_utm_breakdown(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        utm_source: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                COALESCE(source_surface, 'storefront') AS utm_source,
+                COALESCE(SUM(views_cnt), 0)::bigint AS page_views,
+                COALESCE(SUM(views_cnt), 0)::bigint AS product_views,
+                COALESCE(SUM(atc_cnt), 0)::bigint AS add_to_carts,
+                COALESCE(SUM(checkout_cnt), 0)::bigint AS begin_checkouts,
+                COALESCE(SUM(purchase_cnt), 0)::bigint AS purchases
+            FROM public.daily_funnel_agg
+            WHERE ($1::date IS NULL OR event_date >= $1::date)
+              AND ($2::date IS NULL OR event_date <= $2::date)
+              AND ($3::text IS NULL OR source_surface = $3::text)
+            GROUP BY COALESCE(source_surface, 'storefront')
+            ORDER BY purchases DESC, page_views DESC, utm_source ASC
+            """,
+            start_date,
+            end_date,
+            utm_source,
+        )
+
+    async def fetch_daily_funnel_agg_series(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        utm_source: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                event_date,
+                COALESCE(SUM(views_cnt), 0)::bigint AS page_views,
+                COALESCE(SUM(views_cnt), 0)::bigint AS product_views,
+                COALESCE(SUM(atc_cnt), 0)::bigint AS add_to_carts,
+                COALESCE(SUM(checkout_cnt), 0)::bigint AS begin_checkouts,
+                COALESCE(SUM(purchase_cnt), 0)::bigint AS purchases
+            FROM public.daily_funnel_agg
+            WHERE ($1::date IS NULL OR event_date >= $1::date)
+              AND ($2::date IS NULL OR event_date <= $2::date)
+              AND ($3::text IS NULL OR source_surface = $3::text)
+            GROUP BY event_date
+            ORDER BY event_date ASC
+            """,
+            start_date,
+            end_date,
+            utm_source,
+        )
+
     async def fetch_affiliate_partners(self) -> list[asyncpg.Record]:
         return await self._conn.fetch(
             """
@@ -341,6 +422,7 @@ class AnalyticsBIRepo:
             """
             SELECT
                 v.variant_id,
+                pv.product_id,
                 pv.sku,
                 p.name AS product_name,
                 p.slug AS product_slug,
@@ -403,7 +485,16 @@ class AnalyticsBIRepo:
                 a.explanation_json
             FROM public.anomaly_alerts a
             LEFT JOIN public.warehouses w ON w.id = a.warehouse_id
-            ORDER BY a.scored_at DESC, a.id DESC
+            ORDER BY
+                CASE UPPER(a.severity)
+                    WHEN 'CRITICAL' THEN 4
+                    WHEN 'HIGH' THEN 3
+                    WHEN 'MEDIUM' THEN 2
+                    ELSE 1
+                END DESC,
+                a.score DESC,
+                a.scored_at DESC,
+                a.id DESC
             LIMIT $1::int
             """,
             limit,

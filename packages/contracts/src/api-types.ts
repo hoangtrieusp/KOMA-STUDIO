@@ -4,244 +4,6 @@
  */
 
 export interface paths {
-    "/api/v1/admin/ping": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Ping */
-        get: operations["admin_ops_ping"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/absa/predict": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Absa Predict */
-        post: operations["ai_inference_absa_predict"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/forecast/{product_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Product Forecast */
-        get: operations["ai_inference_product_forecast"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/fraud/alerts/{alert_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Fraud Alert Triage */
-        patch: operations["ai_inference_fraud_alert_triage"];
-        trace?: never;
-    };
-    "/api/v1/ai/fraud/score": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Fraud Score */
-        post: operations["ai_inference_fraud_score"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/ping": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Ping */
-        get: operations["ai_inference_ping"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/recommendations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Recommendations */
-        get: operations["ai_inference_recommendations"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/semantic-search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Semantic Search */
-        post: operations["ai_inference_semantic_search"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/visual-search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Visual Search */
-        post: operations["ai_inference_visual_search"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/analytics/forecast": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Analytics Forecast */
-        get: operations["analytics_forecast"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/analytics/funnel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Analytics Funnel */
-        get: operations["analytics_funnel"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/analytics/overview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Analytics Overview */
-        get: operations["analytics_overview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/analytics/ping": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Ping */
-        get: operations["analytics_bi_ping"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/analytics/security-health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Analytics Security Health */
-        get: operations["analytics_security_health"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/auth/ping": {
         parameters: {
             query?: never;
@@ -327,23 +89,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/payments/ping": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Ping */
-        get: operations["payments_ping"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/pos/ping": {
         parameters: {
             query?: never;
@@ -361,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ping */
+        get: operations["payments_ping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reviews-cms/ping": {
         parameters: {
             query?: never;
@@ -370,6 +132,244 @@ export interface paths {
         };
         /** Ping */
         get: operations["reviews_cms_ping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ping */
+        get: operations["ai_inference_ping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/semantic-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Semantic Search */
+        post: operations["ai_inference_semantic_search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/visual-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Visual Search */
+        post: operations["ai_inference_visual_search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/forecast/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Product Forecast */
+        get: operations["ai_inference_product_forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recommendations */
+        get: operations["ai_inference_recommendations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/fraud/score": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fraud Score */
+        post: operations["ai_inference_fraud_score"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/fraud/alerts/{alert_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Fraud Alert Triage */
+        patch: operations["ai_inference_fraud_alert_triage"];
+        trace?: never;
+    };
+    "/api/v1/ai/absa/predict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Absa Predict */
+        post: operations["ai_inference_absa_predict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ping */
+        get: operations["analytics_bi_ping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analytics Overview */
+        get: operations["analytics_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analytics Funnel */
+        get: operations["analytics_funnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analytics Forecast */
+        get: operations["analytics_forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/security-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analytics Security Health */
+        get: operations["analytics_security_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ping */
+        get: operations["admin_ops_ping"];
         put?: never;
         post?: never;
         delete?: never;
@@ -418,22 +418,31 @@ export interface components {
     schemas: {
         /** AbsaPredictRequest */
         AbsaPredictRequest: {
+            /** Text */
+            text: string;
+            /** Review Id */
+            review_id?: string | null;
+            /** Product Id */
+            product_id?: string | null;
             /**
              * Persist
              * @default false
              */
             persist: boolean;
-            /** Product Id */
-            product_id?: string | null;
-            /** Review Id */
-            review_id?: string | null;
-            /** Text */
-            text: string;
         };
         /** AbsaPredictResponse */
         AbsaPredictResponse: {
-            /** Aspects */
-            aspects: components["schemas"]["AspectPrediction"][];
+            /** Review Id */
+            review_id?: string | null;
+            /** Product Id */
+            product_id?: string | null;
+            /**
+             * Inference Mode
+             * @enum {string}
+             */
+            inference_mode: "onnx" | "numpy_bundle" | "fallback_rule" | "hf_proxy" | "lexical_fallback";
+            /** Model Version */
+            model_version: string;
             /** Degraded Reason */
             degraded_reason?: string | null;
             /**
@@ -441,189 +450,106 @@ export interface components {
              * @default false
              */
             has_uncertainty: boolean;
-            /**
-             * Inference Mode
-             * @enum {string}
-             */
-            inference_mode: "onnx" | "numpy_bundle" | "fallback_rule" | "hf_proxy" | "lexical_fallback";
-            /** Latency Ms */
-            latency_ms: number;
-            /** Model Version */
-            model_version: string;
-            /** Product Id */
-            product_id?: string | null;
+            /** Aspects */
+            aspects: components["schemas"]["AspectPrediction"][];
             /**
              * Qc Summary Updated
              * @default false
              */
             qc_summary_updated: boolean;
-            /** Review Id */
-            review_id?: string | null;
+            /** Latency Ms */
+            latency_ms: number;
         };
         /** AffiliatePartnerItem */
         AffiliatePartnerItem: {
-            /** Code */
-            code: string;
-            /** Commission Rate Bps */
-            commission_rate_bps: number;
-            /** Display Name */
-            display_name: string;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Code */
+            code: string;
+            /** Display Name */
+            display_name: string;
+            /** Commission Rate Bps */
+            commission_rate_bps: number;
             /** Status */
             status: string;
         };
-        /** AiResponseMeta */
-        AiResponseMeta: {
-            /**
-             * Degraded Fallback
-             * @default false
-             */
-            degraded_fallback: boolean;
-            /**
-             * Latency Ms
-             * @default null
-             */
-            latency_ms: number | null;
-            /** Model Version */
-            model_version: string;
-            /**
-             * Scored At
-             * @default null
-             */
-            scored_at: string | null;
-        };
         /** AlertTriageRequest */
         AlertTriageRequest: {
-            /** Expected Status */
-            expected_status?: ("OPEN" | "REVIEWING" | "CONFIRMED_FRAUD" | "FALSE_POSITIVE" | "DISMISSED") | null;
-            /** Resolution Note */
-            resolution_note?: string | null;
             /**
              * Status
              * @enum {string}
              */
-            status: "REVIEWING" | "CONFIRMED_FRAUD" | "FALSE_POSITIVE" | "DISMISSED";
+            status: "REVIEWING" | "CONFIRMED" | "CONFIRMED_FRAUD" | "FALSE_POSITIVE" | "DISMISSED";
+            /** Expected Status */
+            expected_status?: ("OPEN" | "REVIEWING" | "CONFIRMED" | "CONFIRMED_FRAUD" | "FALSE_POSITIVE" | "DISMISSED") | null;
+            /** Resolution Note */
+            resolution_note?: string | null;
         };
         /** AlertTriageResponse */
         AlertTriageResponse: {
-            /** Anomaly Type */
-            anomaly_type: string;
-            /** Entity Id */
-            entity_id?: string | null;
-            /** Entity Type */
-            entity_type: string;
             /**
              * Id
              * Format: uuid
              */
             id: string;
-            /** Reviewed At */
-            reviewed_at?: string | null;
-            /** Reviewed By */
-            reviewed_by?: string | null;
-            /** Score */
-            score: number;
-            /** Severity */
-            severity: string;
-            /** Status */
-            status: string;
+            /** Entity Type */
+            entity_type: string;
+            /** Entity Id */
+            entity_id?: string | null;
             /** Warehouse Id */
             warehouse_id?: string | null;
+            /** Anomaly Type */
+            anomaly_type: string;
+            /** Severity */
+            severity: string;
+            /** Score */
+            score: number;
+            /** Status */
+            status: string;
+            /** Reviewed By */
+            reviewed_by?: string | null;
+            /** Reviewed At */
+            reviewed_at?: string | null;
         };
         /** AnomalyAlertItem */
         AnomalyAlertItem: {
-            /** Anomaly Type */
-            anomaly_type: string;
-            /** Entity Id */
-            entity_id?: string | null;
-            /** Entity Type */
-            entity_type: string;
-            /** Explanation Json */
-            explanation_json?: {
-                [key: string]: unknown;
-            };
             /**
              * Id
              * Format: uuid
              */
             id: string;
-            /** Model Version */
-            model_version?: string | null;
+            /** Entity Type */
+            entity_type: string;
+            /** Entity Id */
+            entity_id?: string | null;
+            /** Warehouse Id */
+            warehouse_id?: string | null;
+            /** Warehouse Code */
+            warehouse_code?: string | null;
+            /** Warehouse Name */
+            warehouse_name?: string | null;
+            /** Anomaly Type */
+            anomaly_type: string;
+            /** Severity */
+            severity: string;
             /** Score */
             score: number;
+            /** Status */
+            status: string;
+            /** Model Version */
+            model_version?: string | null;
             /**
              * Scored At
              * Format: date-time
              */
             scored_at: string;
-            /** Severity */
-            severity: string;
-            /** Status */
-            status: string;
-            /** Warehouse Code */
-            warehouse_code?: string | null;
-            /** Warehouse Id */
-            warehouse_id?: string | null;
-            /** Warehouse Name */
-            warehouse_name?: string | null;
-        };
-        /** ArtifactEntry */
-        ArtifactEntry: {
-            /**
-             * Download Url
-             * @default null
-             */
-            download_url: string | null;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "parquet" | "onnx" | "npz" | "lgbm_txt" | "joblib" | "json";
-            /** Path */
-            path: string;
-            /**
-             * Required At Boot
-             * @default false
-             */
-            required_at_boot: boolean;
-            /** Row Count */
-            row_count: number;
-            /** Schema Fingerprint */
-            schema_fingerprint: string;
-            /** Sha256 */
-            sha256: string;
-            /** Size Bytes */
-            size_bytes: number;
-            /** Version */
-            version: string;
-        };
-        /** ArtifactsManifest */
-        ArtifactsManifest: {
-            /** Artifacts */
-            artifacts?: {
-                [key: string]: components["schemas"]["ArtifactEntry"];
+            /** Explanation Json */
+            explanation_json?: {
+                [key: string]: unknown;
             };
-            /**
-             * Generated At
-             * Format: date-time
-             */
-            generated_at: string;
-            /** Manifest Version */
-            manifest_version: string;
-            /**
-             * Schema Version
-             * @constant
-             */
-            schema_version: "1.0";
-            /**
-             * Stage
-             * @enum {string}
-             */
-            stage: "PRE_DATA_EMPTY" | "DATA_READY" | "AI_READY";
         };
         /** AspectPrediction */
         AspectPrediction: {
@@ -632,6 +558,11 @@ export interface components {
              * @enum {string}
              */
             aspect: "chat_lieu" | "kieu_dang" | "kich_co" | "gia_ca" | "dich_vu";
+            /**
+             * Sentiment
+             * @enum {string}
+             */
+            sentiment: "NONE" | "NEG" | "NEU" | "POS";
             /** Class Id */
             class_id: number;
             /** Detect Prob */
@@ -644,11 +575,6 @@ export interface components {
             };
             /** Rationales */
             rationales?: components["schemas"]["RationaleSpan"][];
-            /**
-             * Sentiment
-             * @enum {string}
-             */
-            sentiment: "NONE" | "NEG" | "NEU" | "POS";
         };
         /** Body_ai_inference_visual_search */
         Body_ai_inference_visual_search: {
@@ -660,47 +586,45 @@ export interface components {
         };
         /** BranchBreakdownItem */
         BranchBreakdownItem: {
+            /**
+             * Warehouse Id
+             * Format: uuid
+             */
+            warehouse_id: string;
+            /** Warehouse Code */
+            warehouse_code: string;
+            /** Warehouse Name */
+            warehouse_name: string;
+            /** Net Revenue Vnd */
+            net_revenue_vnd: number;
             /** Cogs Vnd */
             cogs_vnd: number;
             /** Gross Margin Vnd */
             gross_margin_vnd: number;
             /** Margin Pct */
             margin_pct: number;
-            /** Net Revenue Vnd */
-            net_revenue_vnd: number;
-            /** Warehouse Code */
-            warehouse_code: string;
-            /**
-             * Warehouse Id
-             * Format: uuid
-             */
-            warehouse_id: string;
-            /** Warehouse Name */
-            warehouse_name: string;
         };
         /** ChannelBreakdownItem */
         ChannelBreakdownItem: {
             /** Channel */
             channel: string;
-            /** Discount Total Vnd */
-            discount_total_vnd: number;
-            /** Fee Vnd */
-            fee_vnd: number;
-            /** Gross Revenue Vnd */
-            gross_revenue_vnd: number;
-            /** Gross Subtotal Vnd */
-            gross_subtotal_vnd: number;
-            /** Net Payout Vnd */
-            net_payout_vnd: number;
             /** Order Count */
             order_count: number;
+            /** Gross Subtotal Vnd */
+            gross_subtotal_vnd: number;
+            /** Discount Total Vnd */
+            discount_total_vnd: number;
+            /** Gross Revenue Vnd */
+            gross_revenue_vnd: number;
+            /** Fee Vnd */
+            fee_vnd: number;
             /** Tax Withheld Vnd */
             tax_withheld_vnd: number;
+            /** Net Payout Vnd */
+            net_payout_vnd: number;
         };
         /** CohortSeriesPoint */
         CohortSeriesPoint: {
-            /** Cohort Ltv Vnd */
-            cohort_ltv_vnd: number;
             /**
              * Cohort Month
              * Format: date
@@ -708,13 +632,11 @@ export interface components {
             cohort_month: string;
             /** Customer Count */
             customer_count: number;
+            /** Cohort Ltv Vnd */
+            cohort_ltv_vnd: number;
         };
         /** DailyFunnelPoint */
         DailyFunnelPoint: {
-            /** Add To Carts */
-            add_to_carts: number;
-            /** Begin Checkouts */
-            begin_checkouts: number;
             /**
              * Event Date
              * Format: date
@@ -724,24 +646,28 @@ export interface components {
             page_views: number;
             /** Product Views */
             product_views: number;
+            /** Add To Carts */
+            add_to_carts: number;
+            /** Begin Checkouts */
+            begin_checkouts: number;
             /** Purchases */
             purchases: number;
         };
         /** DailyRevenuePoint */
         DailyRevenuePoint: {
-            /** Discount Total Vnd */
-            discount_total_vnd: number;
-            /** Gross Revenue Vnd */
-            gross_revenue_vnd: number;
-            /** Gross Subtotal Vnd */
-            gross_subtotal_vnd: number;
-            /** Order Count */
-            order_count: number;
             /**
              * Revenue Date
              * Format: date
              */
             revenue_date: string;
+            /** Order Count */
+            order_count: number;
+            /** Gross Subtotal Vnd */
+            gross_subtotal_vnd: number;
+            /** Discount Total Vnd */
+            discount_total_vnd: number;
+            /** Gross Revenue Vnd */
+            gross_revenue_vnd: number;
         };
         /**
          * ErrorCode
@@ -758,28 +684,32 @@ export interface components {
         /** ErrorEnvelope */
         ErrorEnvelope: {
             code: components["schemas"]["ErrorCode"];
-            /** Details */
-            details?: components["schemas"]["ErrorDetail"][] | null;
             /** Message */
             message: string;
             /** Request Id */
             request_id: string;
+            /** Details */
+            details?: components["schemas"]["ErrorDetail"][] | null;
             /** Retry After Sec */
             retry_after_sec?: number | null;
         };
         /** ForecastResponse */
         ForecastResponse: {
-            /** Limit */
-            limit: number;
-            /** Top Sku Forecasts */
-            top_sku_forecasts: components["schemas"]["SkuForecastItem"][];
             /** Warehouse Code */
             warehouse_code?: string | null;
+            /** Limit */
+            limit: number;
             /** Warehouse Health */
             warehouse_health: components["schemas"]["WarehouseHealthItem"][];
+            /** Top Sku Forecasts */
+            top_sku_forecasts: components["schemas"]["SkuForecastItem"][];
         };
         /** FraudFeatureContribution */
         FraudFeatureContribution: {
+            /** Feature */
+            feature: string;
+            /** Value */
+            value: number;
             /** Contribution */
             contribution: number;
             /**
@@ -787,25 +717,18 @@ export interface components {
              * @enum {string}
              */
             direction: "increase_risk" | "decrease_risk";
-            /** Feature */
-            feature: string;
-            /** Value */
-            value: number;
         };
         /** FraudHeadResult */
         FraudHeadResult: {
-            /**
-             * Alert Created
-             * @default false
-             */
-            alert_created: boolean;
-            /** Alert Id */
-            alert_id?: string | null;
             /**
              * Anomaly Type
              * @enum {string}
              */
             anomaly_type: "cod_refusal_ring" | "contextual_pos_discount" | "voucher_splitting_race";
+            /** Score */
+            score: number;
+            /** Threshold Used */
+            threshold_used: number;
             /** Is Anomaly */
             is_anomaly: boolean;
             /**
@@ -813,103 +736,104 @@ export interface components {
              * @default false
              */
             is_ood: boolean;
-            /** Reason Vi */
-            reason_vi: string;
-            /** Score */
-            score: number;
             /**
              * Severity
              * @enum {string}
              */
             severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** Threshold Used */
-            threshold_used: number;
+            /** Reason Vi */
+            reason_vi: string;
             /** Top Features */
             top_features?: components["schemas"]["FraudFeatureContribution"][];
+            /** Alert Id */
+            alert_id?: string | null;
+            /**
+             * Alert Created
+             * @default false
+             */
+            alert_created: boolean;
         };
         /** FraudScoreRequest */
         FraudScoreRequest: {
-            /** Addr Hmac */
-            addr_hmac?: string | null;
-            /** Cashier Id */
-            cashier_id?: string | null;
-            /**
-             * Channel
-             * @default WEB
-             * @enum {string}
-             */
-            channel: "POS" | "WEB";
-            /**
-             * Discount Amount Vnd
-             * @default 0
-             */
-            discount_amount_vnd: number;
-            /**
-             * Entity Id
-             * Format: uuid
-             */
-            entity_id: string;
             /**
              * Entity Type
              * @default order
              * @enum {string}
              */
             entity_type: "order" | "pos_order" | "voucher_redemption";
-            /** Features Override */
-            features_override?: {
-                [key: string]: number;
-            } | null;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /**
+             * Channel
+             * @default WEB
+             * @enum {string}
+             */
+            channel: "POS" | "WEB";
+            /** Warehouse Id */
+            warehouse_id?: string | null;
             /** Heads */
             heads?: ("cod_refusal_ring" | "contextual_pos_discount" | "voucher_splitting_race")[] | null;
-            /** Ip Hmac */
-            ip_hmac?: string | null;
             /**
-             * Persist Alerts
-             * @default true
+             * Subtotal Vnd
+             * @default 0
              */
-            persist_alerts: boolean;
+            subtotal_vnd: number;
             /**
              * Shipping Fee Vnd
              * @default 0
              */
             shipping_fee_vnd: number;
             /**
-             * Subtotal Vnd
+             * Discount Amount Vnd
              * @default 0
              */
-            subtotal_vnd: number;
+            discount_amount_vnd: number;
             /** User Id */
             user_id?: string | null;
-            /** Warehouse Id */
-            warehouse_id?: string | null;
+            /** Cashier Id */
+            cashier_id?: string | null;
+            /** Ip Hmac */
+            ip_hmac?: string | null;
+            /** Addr Hmac */
+            addr_hmac?: string | null;
+            /** Features Override */
+            features_override?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Persist Alerts
+             * @default true
+             */
+            persist_alerts: boolean;
         };
         /** FraudScoreResponse */
         FraudScoreResponse: {
-            /**
-             * Channel
-             * @enum {string}
-             */
-            channel: "POS" | "WEB";
-            /** Conformal Threshold */
-            conformal_threshold: number;
-            /** Degraded Reason */
-            degraded_reason?: string | null;
+            /** Entity Type */
+            entity_type: string;
             /**
              * Entity Id
              * Format: uuid
              */
             entity_id: string;
-            /** Entity Type */
-            entity_type: string;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "POS" | "WEB";
             /**
              * Inference Mode
              * @enum {string}
              */
             inference_mode: "onnx" | "numpy_bundle" | "fallback_rule" | "hf_proxy" | "lexical_fallback";
-            /** Latency Ms */
-            latency_ms: number;
             /** Model Version */
             model_version: string;
+            /** Degraded Reason */
+            degraded_reason?: string | null;
+            /** Conformal Threshold */
+            conformal_threshold: number;
             /**
              * Ood Detected
              * @default false
@@ -924,117 +848,543 @@ export interface components {
             recommended_action: "ALLOW" | "STEP_UP_VERIFY" | "HOLD_MANUAL_REVIEW";
             /** Results */
             results: components["schemas"]["FraudHeadResult"][];
+            /** Latency Ms */
+            latency_ms: number;
         };
-        /**
-         * FulfillmentMethod
-         * @enum {string}
-         */
-        FulfillmentMethod: "DELIVERY" | "BOPIS" | "POS_TAKEAWAY";
         /** FunnelConversionRates */
         FunnelConversionRates: {
+            /** View To Product Pct */
+            view_to_product_pct: number;
+            /** Product To Cart Pct */
+            product_to_cart_pct: number;
             /** Cart To Checkout Pct */
             cart_to_checkout_pct: number;
             /** Checkout To Purchase Pct */
             checkout_to_purchase_pct: number;
             /** Overall Conversion Pct */
             overall_conversion_pct: number;
-            /** Product To Cart Pct */
-            product_to_cart_pct: number;
-            /** View To Product Pct */
-            view_to_product_pct: number;
         };
         /** FunnelResponse */
         FunnelResponse: {
-            /** Affiliate Partners */
-            affiliate_partners: components["schemas"]["AffiliatePartnerItem"][];
-            conversion_rates: components["schemas"]["FunnelConversionRates"];
-            /** Daily Funnel */
-            daily_funnel: components["schemas"]["DailyFunnelPoint"][];
-            /** End Date */
-            end_date?: string | null;
             /** Start Date */
             start_date?: string | null;
-            totals: components["schemas"]["FunnelTotals"];
-            /** Utm Breakdown */
-            utm_breakdown: components["schemas"]["UtmBreakdownItem"][];
+            /** End Date */
+            end_date?: string | null;
             /** Utm Source */
             utm_source?: string | null;
+            totals: components["schemas"]["FunnelTotals"];
+            conversion_rates: components["schemas"]["FunnelConversionRates"];
+            /** Utm Breakdown */
+            utm_breakdown: components["schemas"]["UtmBreakdownItem"][];
+            /** Daily Funnel */
+            daily_funnel: components["schemas"]["DailyFunnelPoint"][];
+            /** Affiliate Partners */
+            affiliate_partners: components["schemas"]["AffiliatePartnerItem"][];
         };
         /** FunnelTotals */
         FunnelTotals: {
-            /** Add To Carts */
-            add_to_carts: number;
-            /** Begin Checkouts */
-            begin_checkouts: number;
             /** Page Views */
             page_views: number;
             /** Product Views */
             product_views: number;
+            /** Add To Carts */
+            add_to_carts: number;
+            /** Begin Checkouts */
+            begin_checkouts: number;
             /** Purchases */
             purchases: number;
-        };
-        /** HealthResponse */
-        HealthResponse: {
-            /** Cgroup Mb */
-            cgroup_mb?: number | null;
-            /** Rss Mb */
-            rss_mb?: number | null;
-            /**
-             * Status
-             * @default ok
-             */
-            status: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** KomaSseEvent */
-        KomaSseEvent: {
+        /** HealthResponse */
+        HealthResponse: {
             /**
-             * Channel
-             * @enum {string}
+             * Status
+             * @default ok
              */
-            channel: "koma_stock" | "koma_orders" | "koma_alerts";
-            /** Data */
-            data: components["schemas"]["StockUpdatedPayload"] | components["schemas"]["OrderStatusChangedPayload"] | components["schemas"]["SystemAlertPayload"];
-            /**
-             * Emitted At
-             * Format: date-time
-             */
-            emitted_at: string;
-            /** Event Id */
-            event_id: string;
-            /** Version */
-            version: number;
+            status: string;
+            /** Rss Mb */
+            rss_mb?: number | null;
+            /** Cgroup Mb */
+            cgroup_mb?: number | null;
         };
         /** ModulePingResponse */
         ModulePingResponse: {
             /** Module */
             module: string;
             /**
+             * Status
+             * @default skeleton_ready
+             */
+            status: string;
+            /**
              * Sample Price Vnd
              * Format: int64
              * @default 15000
              */
             sample_price_vnd: number;
-            /**
-             * Status
-             * @default skeleton_ready
-             */
-            status: string;
         };
-        /**
-         * OrderChannel
-         * @enum {string}
-         */
-        OrderChannel: "WEB" | "POS" | "SHOPEE" | "TIKTOK";
-        /**
-         * OrderPaymentStatus
-         * @enum {string}
-         */
-        OrderPaymentStatus: "UNPAID" | "UNPAID_COD" | "PARTIALLY_PAID" | "PAID" | "PARTIALLY_REFUNDED" | "REFUNDED" | "FAILED";
+        /** OverviewKPIs */
+        OverviewKPIs: {
+            /** Gross Revenue Vnd */
+            gross_revenue_vnd: number;
+            /** Net Revenue Vnd */
+            net_revenue_vnd: number;
+            /** Cogs Vnd */
+            cogs_vnd: number;
+            /** Gross Margin Vnd */
+            gross_margin_vnd: number;
+            /** Gross Margin Pct */
+            gross_margin_pct: number;
+            /** Marketplace Fee Vnd */
+            marketplace_fee_vnd: number;
+            /** Tax Withheld Vnd */
+            tax_withheld_vnd: number;
+            /** Order Count */
+            order_count: number;
+            /** Aov Vnd */
+            aov_vnd: number;
+        };
+        /** OverviewResponse */
+        OverviewResponse: {
+            /** Start Date */
+            start_date?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /** Channel */
+            channel?: string | null;
+            /** Warehouse Code */
+            warehouse_code?: string | null;
+            kpis: components["schemas"]["OverviewKPIs"];
+            /** Daily Series */
+            daily_series: components["schemas"]["DailyRevenuePoint"][];
+            /** Channel Breakdown */
+            channel_breakdown: components["schemas"]["ChannelBreakdownItem"][];
+            /** Branch Breakdown */
+            branch_breakdown: components["schemas"]["BranchBreakdownItem"][];
+            /** Cohort Series */
+            cohort_series: components["schemas"]["CohortSeriesPoint"][];
+        };
+        /** ProductForecastResponse */
+        ProductForecastResponse: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /**
+             * Horizon Days
+             * @default 28
+             */
+            horizon_days: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "m2_batch_insight" | "velocity_7d_fallback";
+            /** Model Version */
+            model_version: string;
+            /** Is Fallback */
+            is_fallback: boolean;
+            /** Scored At */
+            scored_at?: string | null;
+            /**
+             * Units Sold 7D
+             * @default 0
+             */
+            units_sold_7d: number;
+            /** Forecast 28D Q10 */
+            forecast_28d_q10: number;
+            /** Forecast 28D Q50 */
+            forecast_28d_q50: number;
+            /** Forecast 28D Q90 */
+            forecast_28d_q90: number;
+            /** Projected Revenue Q50 Vnd */
+            projected_revenue_q50_vnd: number;
+            /** Explanation */
+            explanation?: {
+                [key: string]: unknown;
+            };
+        };
+        /** RationaleSpan */
+        RationaleSpan: {
+            /** Text */
+            text: string;
+            /** Char Start */
+            char_start: number;
+            /** Char End */
+            char_end: number;
+            /** Weight */
+            weight: number;
+        };
+        /** ReadyResponse */
+        ReadyResponse: {
+            /** Status */
+            status: string;
+            /** Db Connected */
+            db_connected: boolean;
+            /** Schema Ready */
+            schema_ready: boolean;
+            /** Models Loaded */
+            models_loaded: boolean;
+            /** Models */
+            models: {
+                [key: string]: string;
+            };
+            /** Error */
+            error?: string | null;
+        };
+        /** RecItem */
+        RecItem: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Category Slug */
+            category_slug?: string | null;
+            /** Price Vnd */
+            price_vnd: number;
+            /** Available Qty */
+            available_qty: number;
+            /** In Stock */
+            in_stock: boolean;
+            /** Rank */
+            rank: number;
+            /** Score */
+            score: number;
+            /** Reason Code */
+            reason_code: string;
+        };
+        /** RecResponse */
+        RecResponse: {
+            /**
+             * Surface
+             * @enum {string}
+             */
+            surface: "S1" | "S2" | "S3" | "S4";
+            /**
+             * Effective Surface
+             * @enum {string}
+             */
+            effective_surface: "S1" | "S2" | "S3" | "S4";
+            /** Channel */
+            channel: string;
+            /** Warehouse Code */
+            warehouse_code: string;
+            /**
+             * Inference Mode
+             * @enum {string}
+             */
+            inference_mode: "onnx" | "numpy_bundle" | "fallback_rule" | "hf_proxy" | "lexical_fallback";
+            /** Model Version */
+            model_version: string;
+            /** Degraded Reason */
+            degraded_reason?: string | null;
+            /**
+             * Cold Start Triggered
+             * @default false
+             */
+            cold_start_triggered: boolean;
+            /** Items */
+            items: components["schemas"]["RecItem"][];
+            /** Latency Ms */
+            latency_ms: number;
+        };
+        /** SearchProductHit */
+        SearchProductHit: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Category Slug */
+            category_slug?: string | null;
+            /** Price Vnd */
+            price_vnd: number;
+            /** Similarity */
+            similarity: number;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
+        };
+        /** SearchResponse */
+        SearchResponse: {
+            /**
+             * Search Mode
+             * @enum {string}
+             */
+            search_mode: "vector_pgvector" | "lexical_fallback" | "trending_fallback";
+            /**
+             * Degraded
+             * @default false
+             */
+            degraded: boolean;
+            /** Fallback Reason */
+            fallback_reason?: string | null;
+            /** Retry After Sec */
+            retry_after_sec?: number | null;
+            /**
+             * Model Version
+             * @default m1_retrieval:v1.0.0
+             */
+            model_version: string;
+            /** Items */
+            items: components["schemas"]["SearchProductHit"][];
+            /** Latency Ms */
+            latency_ms: number;
+        };
+        /** SecurityHealthResponse */
+        SecurityHealthResponse: {
+            /** Open Alerts Count */
+            open_alerts_count: number;
+            /** Severity Counts */
+            severity_counts: {
+                [key: string]: number;
+            };
+            /** Alerts */
+            alerts: components["schemas"]["AnomalyAlertItem"][];
+            /** Order Cancel Rate Pct */
+            order_cancel_rate_pct: number;
+            /** Order Return Rate Pct */
+            order_return_rate_pct: number;
+            /** Payment Failure Rate Pct */
+            payment_failure_rate_pct: number;
+            /** Audit Events Count */
+            audit_events_count: number;
+            /** Audit Chain Intact */
+            audit_chain_intact: boolean;
+            /** Runtime Rss Mb */
+            runtime_rss_mb: number;
+            /** Runtime Cgroup Mb */
+            runtime_cgroup_mb: number;
+            /**
+             * Rss Limit Mb
+             * @default 380
+             */
+            rss_limit_mb: number;
+        };
+        /** SemanticSearchRequest */
+        SemanticSearchRequest: {
+            /** Query */
+            query: string;
+            /**
+             * Limit
+             * @default 12
+             */
+            limit: number;
+            /** Category Slug */
+            category_slug?: string | null;
+        };
+        /** SkuForecastItem */
+        SkuForecastItem: {
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+            /** Product Id */
+            product_id?: string | null;
+            /** Sku */
+            sku: string;
+            /** Product Name */
+            product_name: string;
+            /** Product Slug */
+            product_slug: string;
+            /** Size */
+            size?: string | null;
+            /** Color */
+            color?: string | null;
+            /**
+             * Warehouse Id
+             * Format: uuid
+             */
+            warehouse_id: string;
+            /** Warehouse Code */
+            warehouse_code: string;
+            /** Warehouse Name */
+            warehouse_name: string;
+            /** Units Sold 7D */
+            units_sold_7d: number;
+            /** Net Sales 7D Vnd */
+            net_sales_7d_vnd: number;
+            /** Forecast 28D Q10 */
+            forecast_28d_q10: number;
+            /** Forecast 28D Q50 */
+            forecast_28d_q50: number;
+            /** Forecast 28D Q90 */
+            forecast_28d_q90: number;
+        };
+        /** StoreListResponse */
+        StoreListResponse: {
+            /** Items */
+            items: components["schemas"]["StoreLocationItem"][];
+            /** Total */
+            total: number;
+        };
+        /** StoreLocationItem */
+        StoreLocationItem: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Is Hub */
+            is_hub: boolean;
+            /** Supports Bopis */
+            supports_bopis: boolean;
+            /** Address */
+            address?: string | null;
+            /** Latitude */
+            latitude?: number | null;
+            /** Longitude */
+            longitude?: number | null;
+            /** Opening Hours */
+            opening_hours?: string | null;
+            /** Distance Km */
+            distance_km?: number | null;
+        };
+        /** UtmBreakdownItem */
+        UtmBreakdownItem: {
+            /** Utm Source */
+            utm_source: string;
+            /** Page Views */
+            page_views: number;
+            /** Product Views */
+            product_views: number;
+            /** Add To Carts */
+            add_to_carts: number;
+            /** Begin Checkouts */
+            begin_checkouts: number;
+            /** Purchases */
+            purchases: number;
+            /** Conversion Rate Pct */
+            conversion_rate_pct: number;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
+        };
+        /** WarehouseHealthItem */
+        WarehouseHealthItem: {
+            /**
+             * Warehouse Id
+             * Format: uuid
+             */
+            warehouse_id: string;
+            /** Warehouse Code */
+            warehouse_code: string;
+            /** Warehouse Name */
+            warehouse_name: string;
+            /** Total Skus */
+            total_skus: number;
+            /** Stockout Skus */
+            stockout_skus: number;
+            /** Low Stock Skus */
+            low_stock_skus: number;
+            /** Inventory Value Vnd */
+            inventory_value_vnd: number;
+            /** Latitude */
+            latitude?: number | null;
+            /** Longitude */
+            longitude?: number | null;
+            /** Address */
+            address?: string | null;
+        };
+        /** AiResponseMeta */
+        AiResponseMeta: {
+            /** Model Version */
+            model_version: string;
+            /**
+             * Degraded Fallback
+             * @default false
+             */
+            degraded_fallback: boolean;
+            /**
+             * Latency Ms
+             * @default null
+             */
+            latency_ms: number | null;
+            /**
+             * Scored At
+             * @default null
+             */
+            scored_at: string | null;
+        };
+        /** ArtifactEntry */
+        ArtifactEntry: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "parquet" | "onnx" | "npz" | "lgbm_txt" | "joblib" | "json";
+            /** Version */
+            version: string;
+            /** Path */
+            path: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Row Count */
+            row_count: number;
+            /** Schema Fingerprint */
+            schema_fingerprint: string;
+            /**
+             * Required At Boot
+             * @default false
+             */
+            required_at_boot: boolean;
+            /**
+             * Download Url
+             * @default null
+             */
+            download_url: string | null;
+        };
+        /** ArtifactsManifest */
+        ArtifactsManifest: {
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "1.0";
+            /** Manifest Version */
+            manifest_version: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "PRE_DATA_EMPTY" | "DATA_READY" | "AI_READY";
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Artifacts */
+            artifacts?: {
+                [key: string]: components["schemas"]["ArtifactEntry"];
+            };
+        };
         /**
          * OrderStatus
          * @enum {string}
@@ -1051,323 +1401,8 @@ export interface components {
             order_id: string;
             status: components["schemas"]["OrderStatus"];
         };
-        /** OverviewKPIs */
-        OverviewKPIs: {
-            /** Aov Vnd */
-            aov_vnd: number;
-            /** Cogs Vnd */
-            cogs_vnd: number;
-            /** Gross Margin Pct */
-            gross_margin_pct: number;
-            /** Gross Margin Vnd */
-            gross_margin_vnd: number;
-            /** Gross Revenue Vnd */
-            gross_revenue_vnd: number;
-            /** Marketplace Fee Vnd */
-            marketplace_fee_vnd: number;
-            /** Net Revenue Vnd */
-            net_revenue_vnd: number;
-            /** Order Count */
-            order_count: number;
-            /** Tax Withheld Vnd */
-            tax_withheld_vnd: number;
-        };
-        /** OverviewResponse */
-        OverviewResponse: {
-            /** Branch Breakdown */
-            branch_breakdown: components["schemas"]["BranchBreakdownItem"][];
-            /** Channel */
-            channel?: string | null;
-            /** Channel Breakdown */
-            channel_breakdown: components["schemas"]["ChannelBreakdownItem"][];
-            /** Cohort Series */
-            cohort_series: components["schemas"]["CohortSeriesPoint"][];
-            /** Daily Series */
-            daily_series: components["schemas"]["DailyRevenuePoint"][];
-            /** End Date */
-            end_date?: string | null;
-            kpis: components["schemas"]["OverviewKPIs"];
-            /** Start Date */
-            start_date?: string | null;
-            /** Warehouse Code */
-            warehouse_code?: string | null;
-        };
-        /**
-         * PaymentAttemptStatus
-         * @enum {string}
-         */
-        PaymentAttemptStatus: "INITIATED" | "PENDING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REFUNDED";
-        /**
-         * PhysicalWarehouseCode
-         * @enum {string}
-         */
-        PhysicalWarehouseCode: "HUB-HCM" | "HCM-Q1" | "HCM-TD" | "HN-CG";
-        /** ProductForecastResponse */
-        ProductForecastResponse: {
-            /** Explanation */
-            explanation?: {
-                [key: string]: unknown;
-            };
-            /** Forecast 28D Q10 */
-            forecast_28d_q10: number;
-            /** Forecast 28D Q50 */
-            forecast_28d_q50: number;
-            /** Forecast 28D Q90 */
-            forecast_28d_q90: number;
-            /**
-             * Horizon Days
-             * @default 28
-             */
-            horizon_days: number;
-            /** Is Fallback */
-            is_fallback: boolean;
-            /** Model Version */
-            model_version: string;
-            /**
-             * Product Id
-             * Format: uuid
-             */
-            product_id: string;
-            /** Product Name */
-            product_name: string;
-            /** Projected Revenue Q50 Vnd */
-            projected_revenue_q50_vnd: number;
-            /** Scored At */
-            scored_at?: string | null;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "m2_batch_insight" | "velocity_7d_fallback";
-            /**
-             * Units Sold 7D
-             * @default 0
-             */
-            units_sold_7d: number;
-        };
-        /** RationaleSpan */
-        RationaleSpan: {
-            /** Char End */
-            char_end: number;
-            /** Char Start */
-            char_start: number;
-            /** Text */
-            text: string;
-            /** Weight */
-            weight: number;
-        };
-        /** ReadyResponse */
-        ReadyResponse: {
-            /** Db Connected */
-            db_connected: boolean;
-            /** Error */
-            error?: string | null;
-            /** Models */
-            models: {
-                [key: string]: string;
-            };
-            /** Models Loaded */
-            models_loaded: boolean;
-            /** Schema Ready */
-            schema_ready: boolean;
-            /** Status */
-            status: string;
-        };
-        /** RecItem */
-        RecItem: {
-            /** Available Qty */
-            available_qty: number;
-            /** Category Slug */
-            category_slug?: string | null;
-            /** In Stock */
-            in_stock: boolean;
-            /** Name */
-            name: string;
-            /** Price Vnd */
-            price_vnd: number;
-            /**
-             * Product Id
-             * Format: uuid
-             */
-            product_id: string;
-            /** Rank */
-            rank: number;
-            /** Reason Code */
-            reason_code: string;
-            /** Score */
-            score: number;
-            /** Slug */
-            slug: string;
-        };
-        /** RecResponse */
-        RecResponse: {
-            /** Channel */
-            channel: string;
-            /**
-             * Cold Start Triggered
-             * @default false
-             */
-            cold_start_triggered: boolean;
-            /** Degraded Reason */
-            degraded_reason?: string | null;
-            /**
-             * Effective Surface
-             * @enum {string}
-             */
-            effective_surface: "S1" | "S2" | "S3" | "S4";
-            /**
-             * Inference Mode
-             * @enum {string}
-             */
-            inference_mode: "onnx" | "numpy_bundle" | "fallback_rule" | "hf_proxy" | "lexical_fallback";
-            /** Items */
-            items: components["schemas"]["RecItem"][];
-            /** Latency Ms */
-            latency_ms: number;
-            /** Model Version */
-            model_version: string;
-            /**
-             * Surface
-             * @enum {string}
-             */
-            surface: "S1" | "S2" | "S3" | "S4";
-            /** Warehouse Code */
-            warehouse_code: string;
-        };
-        /** SearchProductHit */
-        SearchProductHit: {
-            /** Category Slug */
-            category_slug?: string | null;
-            /** Name */
-            name: string;
-            /** Price Vnd */
-            price_vnd: number;
-            /**
-             * Product Id
-             * Format: uuid
-             */
-            product_id: string;
-            /** Similarity */
-            similarity: number;
-            /** Slug */
-            slug: string;
-            /** Thumbnail Url */
-            thumbnail_url?: string | null;
-        };
-        /** SearchResponse */
-        SearchResponse: {
-            /**
-             * Degraded
-             * @default false
-             */
-            degraded: boolean;
-            /** Fallback Reason */
-            fallback_reason?: string | null;
-            /** Items */
-            items: components["schemas"]["SearchProductHit"][];
-            /** Latency Ms */
-            latency_ms: number;
-            /**
-             * Model Version
-             * @default m1_retrieval:v1.0.0
-             */
-            model_version: string;
-            /** Retry After Sec */
-            retry_after_sec?: number | null;
-            /**
-             * Search Mode
-             * @enum {string}
-             */
-            search_mode: "vector_pgvector" | "lexical_fallback" | "trending_fallback";
-        };
-        /** SecurityHealthResponse */
-        SecurityHealthResponse: {
-            /** Alerts */
-            alerts: components["schemas"]["AnomalyAlertItem"][];
-            /** Audit Chain Intact */
-            audit_chain_intact: boolean;
-            /** Audit Events Count */
-            audit_events_count: number;
-            /** Open Alerts Count */
-            open_alerts_count: number;
-            /** Order Cancel Rate Pct */
-            order_cancel_rate_pct: number;
-            /** Order Return Rate Pct */
-            order_return_rate_pct: number;
-            /** Payment Failure Rate Pct */
-            payment_failure_rate_pct: number;
-            /**
-             * Rss Limit Mb
-             * @default 380
-             */
-            rss_limit_mb: number;
-            /** Runtime Cgroup Mb */
-            runtime_cgroup_mb: number;
-            /** Runtime Rss Mb */
-            runtime_rss_mb: number;
-            /** Severity Counts */
-            severity_counts: {
-                [key: string]: number;
-            };
-        };
-        /** SemanticSearchRequest */
-        SemanticSearchRequest: {
-            /** Category Slug */
-            category_slug?: string | null;
-            /**
-             * Limit
-             * @default 12
-             */
-            limit: number;
-            /** Query */
-            query: string;
-        };
-        /** SkuForecastItem */
-        SkuForecastItem: {
-            /** Color */
-            color?: string | null;
-            /** Forecast 28D Q10 */
-            forecast_28d_q10: number;
-            /** Forecast 28D Q50 */
-            forecast_28d_q50: number;
-            /** Forecast 28D Q90 */
-            forecast_28d_q90: number;
-            /** Net Sales 7D Vnd */
-            net_sales_7d_vnd: number;
-            /** Product Name */
-            product_name: string;
-            /** Product Slug */
-            product_slug: string;
-            /** Size */
-            size?: string | null;
-            /** Sku */
-            sku: string;
-            /** Units Sold 7D */
-            units_sold_7d: number;
-            /**
-             * Variant Id
-             * Format: uuid
-             */
-            variant_id: string;
-            /** Warehouse Code */
-            warehouse_code: string;
-            /**
-             * Warehouse Id
-             * Format: uuid
-             */
-            warehouse_id: string;
-            /** Warehouse Name */
-            warehouse_name: string;
-        };
-        /**
-         * SortOrder
-         * @enum {string}
-         */
-        SortOrder: "asc" | "desc";
         /** StockUpdatedPayload */
         StockUpdatedPayload: {
-            /** Available */
-            available: number;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1376,34 +1411,8 @@ export interface components {
             /** Variant Id */
             variant_id: string;
             warehouse_code: components["schemas"]["WarehouseCode"];
-        };
-        /** StoreListResponse */
-        StoreListResponse: {
-            /** Items */
-            items: components["schemas"]["StoreLocationItem"][];
-            /** Total */
-            total: number;
-        };
-        /** StoreLocationItem */
-        StoreLocationItem: {
-            /** Address */
-            address?: string | null;
-            /** Code */
-            code: string;
-            /** Distance Km */
-            distance_km?: number | null;
-            /** Is Hub */
-            is_hub: boolean;
-            /** Latitude */
-            latitude?: number | null;
-            /** Longitude */
-            longitude?: number | null;
-            /** Name */
-            name: string;
-            /** Opening Hours */
-            opening_hours?: string | null;
-            /** Supports Bopis */
-            supports_bopis: boolean;
+            /** Available */
+            available: number;
         };
         /** SystemAlertPayload */
         SystemAlertPayload: {
@@ -1421,71 +1430,64 @@ export interface components {
             title: string;
         };
         /**
-         * UserRole
-         * @enum {string}
-         */
-        UserRole: "CUSTOMER" | "POS_STAFF" | "STORE_MANAGER" | "SUPER_ADMIN";
-        /** UtmBreakdownItem */
-        UtmBreakdownItem: {
-            /** Add To Carts */
-            add_to_carts: number;
-            /** Begin Checkouts */
-            begin_checkouts: number;
-            /** Conversion Rate Pct */
-            conversion_rate_pct: number;
-            /** Page Views */
-            page_views: number;
-            /** Product Views */
-            product_views: number;
-            /** Purchases */
-            purchases: number;
-            /** Utm Source */
-            utm_source: string;
-        };
-        /** ValidationError */
-        ValidationError: {
-            /** Context */
-            ctx?: Record<string, never>;
-            /** Input */
-            input?: unknown;
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-        };
-        /**
          * WarehouseCode
          * @enum {string}
          */
         WarehouseCode: "HUB-HCM" | "HCM-Q1" | "HCM-TD" | "HN-CG" | "IN-TRANSIT" | "HCM-Q1-QUARANTINE" | "HCM-TD-QUARANTINE" | "HN-CG-QUARANTINE" | "HUB-HCM-QUARANTINE";
-        /** WarehouseHealthItem */
-        WarehouseHealthItem: {
-            /** Address */
-            address?: string | null;
-            /** Inventory Value Vnd */
-            inventory_value_vnd: number;
-            /** Latitude */
-            latitude?: number | null;
-            /** Longitude */
-            longitude?: number | null;
-            /** Low Stock Skus */
-            low_stock_skus: number;
-            /** Stockout Skus */
-            stockout_skus: number;
-            /** Total Skus */
-            total_skus: number;
-            /** Warehouse Code */
-            warehouse_code: string;
+        /** KomaSseEvent */
+        KomaSseEvent: {
             /**
-             * Warehouse Id
-             * Format: uuid
+             * Channel
+             * @enum {string}
              */
-            warehouse_id: string;
-            /** Warehouse Name */
-            warehouse_name: string;
+            channel: "koma_stock" | "koma_orders" | "koma_alerts";
+            /** Event Id */
+            event_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Emitted At
+             * Format: date-time
+             */
+            emitted_at: string;
+            /** Data */
+            data: components["schemas"]["StockUpdatedPayload"] | components["schemas"]["OrderStatusChangedPayload"] | components["schemas"]["SystemAlertPayload"];
         };
+        /**
+         * PhysicalWarehouseCode
+         * @enum {string}
+         */
+        PhysicalWarehouseCode: "HUB-HCM" | "HCM-Q1" | "HCM-TD" | "HN-CG";
+        /**
+         * SortOrder
+         * @enum {string}
+         */
+        SortOrder: "asc" | "desc";
+        /**
+         * UserRole
+         * @enum {string}
+         */
+        UserRole: "CUSTOMER" | "POS_STAFF" | "STORE_MANAGER" | "SUPER_ADMIN";
+        /**
+         * OrderChannel
+         * @enum {string}
+         */
+        OrderChannel: "WEB" | "POS" | "SHOPEE" | "TIKTOK";
+        /**
+         * FulfillmentMethod
+         * @enum {string}
+         */
+        FulfillmentMethod: "DELIVERY" | "BOPIS" | "POS_TAKEAWAY";
+        /**
+         * OrderPaymentStatus
+         * @enum {string}
+         */
+        OrderPaymentStatus: "UNPAID" | "UNPAID_COD" | "PARTIALLY_PAID" | "PAID" | "PARTIALLY_REFUNDED" | "REFUNDED" | "FAILED";
+        /**
+         * PaymentAttemptStatus
+         * @enum {string}
+         */
+        PaymentAttemptStatus: "INITIATED" | "PENDING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REFUNDED";
     };
     responses: never;
     parameters: never;
@@ -1495,668 +1497,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    admin_ops_ping: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModulePingResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    ai_inference_absa_predict: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Admin-Secret"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AbsaPredictRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AbsaPredictResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    ai_inference_product_forecast: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                product_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProductForecastResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    ai_inference_fraud_alert_triage: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Admin-Secret"?: string | null;
-                "X-Reviewer-Id"?: string | null;
-            };
-            path: {
-                alert_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AlertTriageRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AlertTriageResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    ai_inference_fraud_score: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Admin-Secret"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FraudScoreRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FraudScoreResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    ai_inference_ping: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModulePingResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    ai_inference_recommendations: {
-        parameters: {
-            query?: {
-                anchor_product_id?: string | null;
-                anchor_product_ids?: string[] | null;
-                channel?: string;
-                exclude_product_ids?: string[] | null;
-                limit?: number;
-                surface?: "S1" | "S2" | "S3" | "S4";
-                user_id?: string | null;
-                warehouse_code?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    ai_inference_semantic_search: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SemanticSearchRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SearchResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    ai_inference_visual_search: {
-        parameters: {
-            query?: {
-                allow_fallback?: boolean;
-                category_slug?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_ai_inference_visual_search"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SearchResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Request Entity Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Unsupported Media Type */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    analytics_forecast: {
-        parameters: {
-            query?: {
-                limit?: number;
-                warehouse_code?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ForecastResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    analytics_funnel: {
-        parameters: {
-            query?: {
-                end_date?: string | null;
-                start_date?: string | null;
-                utm_source?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FunnelResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    analytics_overview: {
-        parameters: {
-            query?: {
-                channel?: string | null;
-                end_date?: string | null;
-                start_date?: string | null;
-                warehouse_code?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OverviewResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    analytics_bi_ping: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModulePingResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    analytics_security_health: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SecurityHealthResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
     auth_ping: {
         parameters: {
             query?: never;
@@ -2323,35 +1663,6 @@ export interface operations {
             };
         };
     };
-    payments_ping: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModulePingResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
     pos_ping: {
         parameters: {
             query?: never;
@@ -2381,7 +1692,698 @@ export interface operations {
             };
         };
     };
+    payments_ping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModulePingResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     reviews_cms_ping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModulePingResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ai_inference_ping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModulePingResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ai_inference_semantic_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SemanticSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ai_inference_visual_search: {
+        parameters: {
+            query?: {
+                limit?: number;
+                category_slug?: string | null;
+                allow_fallback?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_ai_inference_visual_search"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ai_inference_product_forecast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductForecastResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ai_inference_recommendations: {
+        parameters: {
+            query?: {
+                surface?: "S1" | "S2" | "S3" | "S4";
+                user_id?: string | null;
+                anchor_product_id?: string | null;
+                anchor_product_ids?: string[] | null;
+                channel?: string;
+                warehouse_code?: string;
+                exclude_product_ids?: string[] | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ai_inference_fraud_score: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Admin-Secret"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FraudScoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FraudScoreResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ai_inference_fraud_alert_triage: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Reviewer-Id"?: string | null;
+                "X-Admin-Secret"?: string | null;
+            };
+            path: {
+                alert_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertTriageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertTriageResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_inference_absa_predict: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Admin-Secret"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AbsaPredictRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbsaPredictResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_bi_ping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModulePingResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_overview: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                channel?: string | null;
+                warehouse_code?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_funnel: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                utm_source?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunnelResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_forecast: {
+        parameters: {
+            query?: {
+                warehouse_code?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_security_health: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityHealthResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_ops_ping: {
         parameters: {
             query?: never;
             header?: never;
@@ -2471,48 +2473,3 @@ export interface operations {
         };
     };
 }
-type FlattenedDeepRequired<T> = {
-    [K in keyof T]-?: FlattenedDeepRequired<T[K] extends unknown[] | undefined | null ? Extract<T[K], unknown[]>[number] : T[K]>;
-};
-type ReadonlyArray<T> = [
-    Exclude<T, undefined>
-] extends [
-    unknown[]
-] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const pathsApiV1AiRecommendationsGetParametersQuerySurfaceValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/ai/recommendations"]["get"]["parameters"]["query"]["surface"]> = ["S1", "S2", "S3", "S4"];
-export const absaPredictResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AbsaPredictResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
-export const alertTriageRequestExpected_statusAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AlertTriageRequest"]["expected_status"]> = ["OPEN", "REVIEWING", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"];
-export const alertTriageRequestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AlertTriageRequest"]["status"]> = ["REVIEWING", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"];
-export const artifactEntryKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArtifactEntry"]["kind"]> = ["parquet", "onnx", "npz", "lgbm_txt", "joblib", "json"];
-export const artifactsManifestStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArtifactsManifest"]["stage"]> = ["PRE_DATA_EMPTY", "DATA_READY", "AI_READY"];
-export const aspectPredictionAspectValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AspectPrediction"]["aspect"]> = ["chat_lieu", "kieu_dang", "kich_co", "gia_ca", "dich_vu"];
-export const aspectPredictionSentimentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AspectPrediction"]["sentiment"]> = ["NONE", "NEG", "NEU", "POS"];
-export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["BAD_REQUEST", "VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "FORBIDDEN_BRANCH_SCOPE", "NOT_FOUND", "CONFLICT", "INSUFFICIENT_STOCK", "RESERVATION_EXPIRED", "VIRTUAL_WAREHOUSE_FORBIDDEN", "VOUCHER_INVALID", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "PAYMENT_ALREADY_SUCCEEDED", "RATE_LIMITED", "MODEL_NOT_LOADED", "SERVICE_UNAVAILABLE", "UPSTREAM_UNAVAILABLE", "INTERNAL_ERROR"];
-export const fraudFeatureContributionDirectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudFeatureContribution"]["direction"]> = ["increase_risk", "decrease_risk"];
-export const fraudHeadResultAnomaly_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudHeadResult"]["anomaly_type"]> = ["cod_refusal_ring", "contextual_pos_discount", "voucher_splitting_race"];
-export const fraudHeadResultSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudHeadResult"]["severity"]> = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
-export const fraudScoreRequestChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudScoreRequest"]["channel"]> = ["POS", "WEB"];
-export const fraudScoreRequestEntity_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudScoreRequest"]["entity_type"]> = ["order", "pos_order", "voucher_redemption"];
-export const fraudScoreRequestHeadsAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudScoreRequest"]["heads"]> = ["cod_refusal_ring", "contextual_pos_discount", "voucher_splitting_race"];
-export const fraudScoreResponseChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudScoreResponse"]["channel"]> = ["POS", "WEB"];
-export const fraudScoreResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudScoreResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
-export const fraudScoreResponseRecommended_actionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudScoreResponse"]["recommended_action"]> = ["ALLOW", "STEP_UP_VERIFY", "HOLD_MANUAL_REVIEW"];
-export const fulfillmentMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FulfillmentMethod"]> = ["DELIVERY", "BOPIS", "POS_TAKEAWAY"];
-export const komaSseEventChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KomaSseEvent"]["channel"]> = ["koma_stock", "koma_orders", "koma_alerts"];
-export const orderChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderChannel"]> = ["WEB", "POS", "SHOPEE", "TIKTOK"];
-export const orderPaymentStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderPaymentStatus"]> = ["UNPAID", "UNPAID_COD", "PARTIALLY_PAID", "PAID", "PARTIALLY_REFUNDED", "REFUNDED", "FAILED"];
-export const orderStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderStatus"]> = ["DRAFT", "PENDING_PAYMENT", "CONFIRMED", "PACKING", "READY_FOR_PICKUP", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED", "RETURN_REQUESTED", "RETURNED"];
-export const orderStatusChangedPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderStatusChangedPayload"]["event_type"]> = ["order_status_changed"];
-export const paymentAttemptStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PaymentAttemptStatus"]> = ["INITIATED", "PENDING", "SUCCEEDED", "FAILED", "EXPIRED", "CANCELLED", "REFUNDED"];
-export const physicalWarehouseCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PhysicalWarehouseCode"]> = ["HUB-HCM", "HCM-Q1", "HCM-TD", "HN-CG"];
-export const productForecastResponseSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ProductForecastResponse"]["source"]> = ["m2_batch_insight", "velocity_7d_fallback"];
-export const recResponseEffective_surfaceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["effective_surface"]> = ["S1", "S2", "S3", "S4"];
-export const recResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
-export const recResponseSurfaceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["surface"]> = ["S1", "S2", "S3", "S4"];
-export const searchResponseSearch_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SearchResponse"]["search_mode"]> = ["vector_pgvector", "lexical_fallback", "trending_fallback"];
-export const sortOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SortOrder"]> = ["asc", "desc"];
-export const stockUpdatedPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StockUpdatedPayload"]["event_type"]> = ["stock_updated"];
-export const systemAlertPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SystemAlertPayload"]["event_type"]> = ["system_alert"];
-export const systemAlertPayloadSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SystemAlertPayload"]["severity"]> = ["info", "warning", "critical"];
-export const userRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UserRole"]> = ["CUSTOMER", "POS_STAFF", "STORE_MANAGER", "SUPER_ADMIN"];
-export const warehouseCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WarehouseCode"]> = ["HUB-HCM", "HCM-Q1", "HCM-TD", "HN-CG", "IN-TRANSIT", "HCM-Q1-QUARANTINE", "HCM-TD-QUARANTINE", "HN-CG-QUARANTINE", "HUB-HCM-QUARANTINE"];

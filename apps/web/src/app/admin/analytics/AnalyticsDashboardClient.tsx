@@ -138,6 +138,7 @@ interface WarehouseHealthItem {
 
 interface SkuForecastItem {
   variant_id: string;
+  product_id?: string | null;
   sku: string;
   product_name: string;
   size: string | null;
@@ -296,6 +297,54 @@ function getChannelBarColor(channel: string): string {
     default:
       return "bg-sky-600 dark:bg-sky-500";
   }
+}
+
+const WAREHOUSE_DISPLAY_NAMES: Record<string, string> = {
+  "HUB-HCM": "Kho Tổng Thủ Đức (Trung tâm)",
+  "HCM-Q1": "Chi nhánh Quận 1",
+  "HN-CG": "Chi nhánh Cầu Giấy",
+  "HCM-TD": "Chi nhánh Thủ Đức",
+};
+
+const ANOMALY_TYPE_LABELS: Record<string, string> = {
+  cod_refusal_ring: "Nghi vấn cụm bom hàng COD",
+  voucher_splitting_race: "Nghi vấn tách đơn trục lợi mã giảm giá",
+  voucher_abuse: "Nghi vấn lạm dụng mã giảm giá",
+  pos_discount_abuse: "Chiết khấu tại quầy bất thường",
+  pos_discount_anomaly: "Chiết khấu tại quầy bất thường",
+  contextual_pos_discount: "Chiết khấu tại quầy bất thường",
+  inventory_shrinkage: "Hao hụt tồn kho bất thường",
+  slow_drift_shrinkage: "Hao hụt tồn kho âm thầm theo thời gian",
+};
+
+const SEVERITY_LABELS: Record<string, string> = {
+  CRITICAL: "Nghiêm trọng",
+  HIGH: "Cao",
+  MEDIUM: "Trung bình",
+  LOW: "Thấp",
+};
+
+const FEATURE_LABELS: Record<string, string> = {
+  user_order_burst_15m: "Tần suất đặt đơn (15 phút)",
+  voucher_discount_ratio: "Tỷ lệ giảm giá mã ưu đãi",
+  ip_cod_refusal_rate_30d: "Tỷ lệ bom hàng COD theo IP (30 ngày)",
+  order_value_vnd: "Giá trị đơn hàng",
+  transfer_discrepancy_cusum: "Chênh lệch điều chuyển tích lũy",
+  warehouse_shrinkage_rate: "Tỷ lệ hao hụt kho",
+  cashier_discount_zscore_30d: "Độ lệch chiết khấu thu ngân (30 ngày)",
+  discount_vnd: "Mức chiết khấu",
+  ip_prior_orders_30d: "Số đơn cùng IP (30 ngày)",
+  addr_prior_unique_users_30d: "Số tài khoản trùng địa chỉ (30 ngày)",
+  user_orders_10m: "Số đơn trong 10 phút",
+  cashier_discount_ratio: "Tỷ lệ chiết khấu thu ngân",
+};
+
+function formatWarehouseName(code: string, fallback: string): string {
+  return WAREHOUSE_DISPLAY_NAMES[code] ?? fallback;
+}
+
+function formatPartnerName(name: string): string {
+  return name.replace(/\bThu Duc\b/g, "Thủ Đức");
 }
 
 function extractReasonVi(explanation: Record<string, unknown>): string {
@@ -502,6 +551,7 @@ function RevenueTimeSeriesChart({ data }: { data: DailyRevenuePoint[] }) {
 export default function AnalyticsDashboardClient() {
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [selectedForecastProductId, setSelectedForecastProductId] = useState<string | null>(null);
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [funnel, setFunnel] = useState<FunnelResponse | null>(null);
   const [forecast, setForecast] = useState<ForecastResponse | null>(null);
@@ -595,13 +645,28 @@ export default function AnalyticsDashboardClient() {
     const t = funnel.totals;
     const r = funnel.conversion_rates;
     return [
-      { key: "page_views", label: "Xem trang", count: t.page_views, ratePct: 100 },
+      { key: "page_views", label: "Xem trang", count: t.page_views, ratePct: t.page_views > 0 ? 100 : 0 },
       { key: "product_views", label: "Xem sản phẩm", count: t.product_views, ratePct: r.view_to_product_pct },
       { key: "add_to_carts", label: "Thêm vào giỏ", count: t.add_to_carts, ratePct: r.product_to_cart_pct },
       { key: "begin_checkouts", label: "Bắt đầu thanh toán", count: t.begin_checkouts, ratePct: r.cart_to_checkout_pct },
       { key: "purchases", label: "Hoàn tất đơn hàng", count: t.purchases, ratePct: r.checkout_to_purchase_pct },
     ];
   }, [funnel]);
+
+  const forecastProductOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const options: Array<{ productId: string; sku: string; productName: string }> = [];
+    for (const item of forecast?.top_sku_forecasts ?? []) {
+      if (!item.product_id || seen.has(item.product_id)) continue;
+      seen.add(item.product_id);
+      options.push({
+        productId: item.product_id,
+        sku: item.sku,
+        productName: item.product_name,
+      });
+    }
+    return options.slice(0, 6);
+  }, [forecast]);
 
   const rssLimit = security?.rss_limit_mb ?? 380;
   const rssCurrent = security?.runtime_rss_mb ?? 0;
@@ -614,7 +679,7 @@ export default function AnalyticsDashboardClient() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold tracking-wider text-indigo-600 uppercase dark:text-indigo-400">
-            KOMA STUDIO · Interactive BI &amp; Operations
+            KOMA STUDIO · Hệ thống Phân tích &amp; Vận hành
           </p>
           <h1 className="text-2xl font-bold tracking-tight">
             Bảng điều khiển Phân tích Đa kênh
@@ -722,7 +787,7 @@ export default function AnalyticsDashboardClient() {
         >
           <div className="flex items-center gap-2 font-semibold">
             <AlertTriangle className="h-4 w-4" />
-            Một số nguồn dữ liệu chưa phản hồi (kiểm tra FastAPI backend đang chạy)
+            Một số nguồn dữ liệu chưa phản hồi (vui lòng kiểm tra máy chủ dữ liệu)
           </div>
           <ul className="mt-1 list-disc pl-5 text-xs">
             {errors.map((err) => (
@@ -855,12 +920,23 @@ export default function AnalyticsDashboardClient() {
       {/* Viz 3: Branch Margin & Inventory Health + SKU 28d Forecast Drill-Down */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-semibold">
               <Building2 className="h-4 w-4 text-emerald-600" />
               Hiệu quả &amp; Tồn kho Chi nhánh
             </h2>
-            <span className="text-xs text-zinc-500">Bấm chi nhánh để drill-down</span>
+            {filters.warehouseCode !== "ALL" ? (
+              <button
+                type="button"
+                onClick={() => setFilters((prev) => ({ ...prev, warehouseCode: "ALL" }))}
+                className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300"
+              >
+                Đang lọc: {filters.warehouseCode} · Xem tất cả
+                <X className="h-3 w-3" />
+              </button>
+            ) : (
+              <span className="text-xs text-zinc-500">Bấm vào chi nhánh để lọc chi tiết</span>
+            )}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -876,6 +952,15 @@ export default function AnalyticsDashboardClient() {
                 {(overview?.branch_breakdown ?? []).map((b) => {
                   const inv = inventoryByCode.get(b.warehouse_code);
                   const active = filters.warehouseCode === b.warehouse_code;
+                  const stockout = inv?.stockout_skus ?? 0;
+                  const stockoutBadgeClass =
+                    !inv
+                      ? "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                      : stockout === 0
+                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                        : stockout < 10
+                          ? "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                          : "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300";
                   return (
                     <tr
                       key={b.warehouse_id}
@@ -896,10 +981,16 @@ export default function AnalyticsDashboardClient() {
                     >
                       <td className="py-3 font-medium">
                         <div className="flex items-center gap-1.5">
-                          <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
+                          <ChevronRight
+                            className={`h-3.5 w-3.5 transition-transform ${
+                              active ? "rotate-90 text-indigo-600" : "text-zinc-400"
+                            }`}
+                          />
                           <span>{b.warehouse_code}</span>
                         </div>
-                        <p className="pl-5 text-xs text-zinc-500">{b.warehouse_name}</p>
+                        <p className="pl-5 text-xs text-zinc-500">
+                          {formatWarehouseName(b.warehouse_code, b.warehouse_name)}
+                        </p>
                       </td>
                       <td className="py-3 text-right font-medium">
                         {formatCompactVnd(b.net_revenue_vnd)}
@@ -908,7 +999,9 @@ export default function AnalyticsDashboardClient() {
                         {formatPct(b.margin_pct)}
                       </td>
                       <td className="py-3 text-right">
-                        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${stockoutBadgeClass}`}
+                        >
                           {inv ? `${inv.stockout_skus}/${inv.total_skus}` : "—"}
                         </span>
                       </td>
@@ -921,12 +1014,12 @@ export default function AnalyticsDashboardClient() {
         </div>
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold">
               Dự báo nhu cầu 28 ngày theo sản phẩm
             </h2>
             <span className="text-xs text-zinc-500">
-              {filters.warehouseCode === "ALL" ? "Toàn hệ thống" : filters.warehouseCode}
+              {filters.warehouseCode === "ALL" ? "Toàn hệ thống" : filters.warehouseCode} · Bấm dòng để xem chi tiết
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -942,7 +1035,17 @@ export default function AnalyticsDashboardClient() {
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                 {(forecast?.top_sku_forecasts ?? []).slice(0, 8).map((sku) => (
-                  <tr key={`${sku.variant_id}-${sku.warehouse_code}`}>
+                  <tr
+                    key={`${sku.variant_id}-${sku.warehouse_code}`}
+                    onClick={() => {
+                      if (sku.product_id) setSelectedForecastProductId(sku.product_id);
+                    }}
+                    className={
+                      sku.product_id
+                        ? "cursor-pointer transition hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20"
+                        : ""
+                    }
+                  >
                     <td className="py-2.5">
                       <p className="font-semibold">{sku.sku}</p>
                       <p className="text-zinc-500">
@@ -972,14 +1075,16 @@ export default function AnalyticsDashboardClient() {
               Phễu chuyển đổi 5 bước &amp; Affiliate
             </h2>
             <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
-              CR tổng: {funnel ? formatPct(funnel.conversion_rates.overall_conversion_pct) : "—"}
+              Tỷ lệ chuyển đổi tổng:{" "}
+              {funnel ? formatPct(funnel.conversion_rates.overall_conversion_pct) : "—"}
             </span>
           </div>
 
           <div className="space-y-3">
             {funnelSteps.map((step, idx) => {
-              const topCount = Math.max(funnelSteps[0]?.count ?? 1, 1);
-              const barPct = Math.max((step.count / topCount) * 100, 3);
+              const topCount = Math.max(funnelSteps[0]?.count ?? 0, 1);
+              const barPct =
+                step.count <= 0 ? 0 : Math.max((step.count / topCount) * 100, 3);
               return (
                 <div key={step.key}>
                   <div className="flex items-center justify-between text-xs">
@@ -992,7 +1097,7 @@ export default function AnalyticsDashboardClient() {
                   </div>
                   <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
                     <div
-                      className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500"
+                      className="h-full rounded-full bg-indigo-600 transition-all dark:bg-indigo-500"
                       style={{ width: `${barPct}%` }}
                     />
                   </div>
@@ -1005,14 +1110,14 @@ export default function AnalyticsDashboardClient() {
             <h3 className="text-xs font-semibold text-zinc-500 uppercase">
               Đối tác Affiliate đang hoạt động
             </h3>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {(funnel?.affiliate_partners ?? []).map((partner) => (
                 <div
                   key={partner.id}
                   className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-950"
                 >
-                  <p className="font-semibold">{partner.display_name}</p>
-                  <p className="text-zinc-500">
+                  <p className="font-semibold">{formatPartnerName(partner.display_name)}</p>
+                  <p className="mt-0.5 text-zinc-500">
                     {partner.code} · Hoa hồng {(partner.commission_rate_bps / 100).toFixed(1)}%
                   </p>
                 </div>
@@ -1039,7 +1144,7 @@ export default function AnalyticsDashboardClient() {
             </span>
           </div>
 
-          {/* Operational Rates + Render Free RSS Bar */}
+          {/* Operational Rates + API Server Memory Bar */}
           <div className="grid grid-cols-3 gap-2 text-center text-xs">
             <div className="rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-950">
               <p className="text-zinc-500">Tỷ lệ hủy đơn</p>
@@ -1065,15 +1170,17 @@ export default function AnalyticsDashboardClient() {
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 font-medium">
                 <Cpu className="h-3.5 w-3.5 text-indigo-600" />
-                Render Free Runtime RSS
+                Bộ nhớ máy chủ API
               </span>
               <span className={isRssHealthy ? "text-emerald-600" : "text-rose-600"}>
-                {rssCurrent.toFixed(1)} MB / {rssLimit} MB
+                {rssCurrent > 0 ? `${rssCurrent.toFixed(1)} MB / ${rssLimit} MB` : "Đang đo..."}
               </span>
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
               <div
-                className={`h-full rounded-full ${isRssHealthy ? "bg-emerald-500" : "bg-rose-500"}`}
+                className={`h-full rounded-full transition-all ${
+                  isRssHealthy ? "bg-emerald-500" : "bg-rose-500"
+                }`}
                 style={{ width: `${rssPct}%` }}
               />
             </div>
@@ -1081,7 +1188,8 @@ export default function AnalyticsDashboardClient() {
 
           <div className="mt-4 space-y-2.5">
             {(security?.alerts ?? []).slice(0, 4).map((alert) => {
-              const isHigh = alert.severity.toUpperCase() === "HIGH";
+              const sevUpper = alert.severity.toUpperCase();
+              const isHigh = sevUpper === "HIGH" || sevUpper === "CRITICAL";
               const features = extractTopFeatures(alert.explanation_json);
               return (
                 <div
@@ -1089,7 +1197,9 @@ export default function AnalyticsDashboardClient() {
                   className="rounded-xl border border-zinc-200 p-3 text-xs dark:border-zinc-800"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">{alert.anomaly_type}</span>
+                    <span className="font-semibold">
+                      {ANOMALY_TYPE_LABELS[alert.anomaly_type] ?? alert.anomaly_type}
+                    </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                         isHigh
@@ -1097,7 +1207,7 @@ export default function AnalyticsDashboardClient() {
                           : "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
                       }`}
                     >
-                      {alert.severity.toUpperCase()} · {(alert.score * 100).toFixed(0)}%
+                      {SEVERITY_LABELS[sevUpper] ?? sevUpper} · {(alert.score * 100).toFixed(0)}%
                     </span>
                   </div>
                   <p className="mt-1 text-zinc-600 dark:text-zinc-400">
@@ -1108,9 +1218,9 @@ export default function AnalyticsDashboardClient() {
                       {features.map((feat) => (
                         <span
                           key={feat}
-                          className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[10px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                          className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
                         >
-                          {feat}
+                          {FEATURE_LABELS[feat] ?? feat}
                         </span>
                       ))}
                     </div>
@@ -1124,6 +1234,8 @@ export default function AnalyticsDashboardClient() {
 
       <AiOpsPanels
         alerts={security?.alerts ?? []}
+        forecastProducts={forecastProductOptions}
+        selectedProductId={selectedForecastProductId}
         onAlertUpdated={() => setRefreshTick((n) => n + 1)}
       />
     </div>

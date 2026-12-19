@@ -118,10 +118,17 @@ def _read_runtime_memory_mb() -> tuple[float, float]:
 
             counters = _ProcessMemoryCounters()
             counters.cb = ctypes.sizeof(_ProcessMemoryCounters)
-            handle = ctypes.windll.kernel32.GetCurrentProcess()
-            if ctypes.windll.psapi.GetProcessMemoryInfo(
-                handle, ctypes.byref(counters), counters.cb
-            ):
+            kernel32 = ctypes.windll.kernel32
+            psapi = ctypes.windll.psapi
+            kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+            psapi.GetProcessMemoryInfo.argtypes = [
+                wintypes.HANDLE,
+                ctypes.POINTER(_ProcessMemoryCounters),
+                wintypes.DWORD,
+            ]
+            psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+            handle = kernel32.GetCurrentProcess()
+            if psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
                 rss_mb = round(counters.WorkingSetSize / (1024.0 * 1024.0), 2)
         except Exception:
             rss_mb = 0.0
@@ -305,6 +312,24 @@ async def get_funnel_analytics(
         daily_rows = await repo.fetch_daily_funnel(
             start_date=start_date, end_date=end_date, utm_source=norm_utm
         )
+        if totals_row is None or (
+            int(totals_row["page_views"]) == 0
+            and int(totals_row["product_views"]) == 0
+            and int(totals_row["add_to_carts"]) == 0
+            and int(totals_row["begin_checkouts"]) == 0
+            and int(totals_row["purchases"]) == 0
+        ):
+            agg_totals = await repo.fetch_daily_funnel_agg_totals(
+                start_date=start_date, end_date=end_date, utm_source=norm_utm
+            )
+            if agg_totals is not None and int(agg_totals["page_views"]) > 0:
+                totals_row = agg_totals
+                utm_rows = await repo.fetch_daily_funnel_agg_utm_breakdown(
+                    start_date=start_date, end_date=end_date, utm_source=norm_utm
+                )
+                daily_rows = await repo.fetch_daily_funnel_agg_series(
+                    start_date=start_date, end_date=end_date, utm_source=norm_utm
+                )
         affiliate_rows = await repo.fetch_affiliate_partners()
 
     pv = int(totals_row["page_views"]) if totals_row else 0
@@ -413,6 +438,7 @@ async def get_forecast_analytics(
         top_sku_forecasts.append(
             SkuForecastItem(
                 variant_id=r["variant_id"],
+                product_id=r["product_id"] if "product_id" in r else None,
                 sku=str(r["sku"]),
                 product_name=str(r["product_name"]),
                 product_slug=str(r["product_slug"]),

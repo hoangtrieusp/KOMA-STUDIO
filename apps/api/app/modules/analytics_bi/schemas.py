@@ -171,6 +171,7 @@ class SkuForecastItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     variant_id: UUID
+    product_id: UUID | None = None
     sku: str
     product_name: str
     product_slug: str
