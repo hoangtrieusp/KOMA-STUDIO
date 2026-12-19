@@ -552,6 +552,149 @@ class AnalyticsBIRepo:
             warehouse_code,
         )
 
+    async def fetch_channel_breakdown_by_warehouse(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        warehouse_code: str,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            WITH all_channels(channel) AS (
+                VALUES ('WEB'), ('SHOPEE'), ('POS'), ('TIKTOK')
+            ),
+            filtered AS (
+                SELECT
+                    o.channel,
+                    COUNT(*)::bigint AS order_count,
+                    COALESCE(SUM(o.subtotal_vnd), 0)::bigint AS gross_subtotal_vnd,
+                    COALESCE(SUM(o.discount_amount), 0)::bigint AS discount_total_vnd,
+                    COALESCE(
+                        SUM(GREATEST(0, o.subtotal_vnd - o.discount_amount)),
+                        0
+                    )::bigint AS gross_revenue_vnd,
+                    COALESCE(SUM(o.platform_fee_vnd), 0)::bigint AS fee_vnd,
+                    COALESCE(SUM(o.platform_tax_withheld_vnd), 0)::bigint AS tax_withheld_vnd
+                FROM public.orders o
+                INNER JOIN public.warehouses w ON w.id = o.warehouse_id
+                WHERE o.status NOT IN ('DRAFT', 'CANCELLED', 'PENDING_PAYMENT', 'RETURNED')
+                  AND (
+                      $1::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+                  )
+                  AND (
+                      $2::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+                  )
+                  AND w.code = $3::text
+                GROUP BY o.channel
+            )
+            SELECT
+                c.channel,
+                COALESCE(f.order_count, 0)::bigint AS order_count,
+                COALESCE(f.gross_subtotal_vnd, 0)::bigint AS gross_subtotal_vnd,
+                COALESCE(f.discount_total_vnd, 0)::bigint AS discount_total_vnd,
+                COALESCE(f.gross_revenue_vnd, 0)::bigint AS gross_revenue_vnd,
+                COALESCE(f.fee_vnd, 0)::bigint AS fee_vnd,
+                COALESCE(f.tax_withheld_vnd, 0)::bigint AS tax_withheld_vnd,
+                GREATEST(
+                    0,
+                    COALESCE(f.gross_revenue_vnd, 0)
+                    - COALESCE(f.fee_vnd, 0)
+                    - COALESCE(f.tax_withheld_vnd, 0)
+                )::bigint AS net_payout_vnd
+            FROM all_channels c
+            LEFT JOIN filtered f ON f.channel = c.channel
+            ORDER BY gross_revenue_vnd DESC, c.channel ASC
+            """,
+            start_date,
+            end_date,
+            warehouse_code,
+        )
+
+    async def fetch_branch_breakdown_by_channel(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        channel: str,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            WITH filtered_orders AS (
+                SELECT
+                    o.id,
+                    o.warehouse_id,
+                    o.subtotal_vnd,
+                    o.discount_amount
+                FROM public.orders o
+                WHERE o.status NOT IN ('DRAFT', 'CANCELLED', 'PENDING_PAYMENT', 'RETURNED')
+                  AND (
+                      $1::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+                  )
+                  AND (
+                      $2::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+                  )
+                  AND o.channel = $3::text
+            ),
+            oi_agg AS (
+                SELECT
+                    oi.order_id,
+                    COALESCE(SUM(oi.qty * oi.unit_cost), 0)::bigint AS cogs_vnd
+                FROM public.order_items oi
+                INNER JOIN filtered_orders fo ON fo.id = oi.order_id
+                GROUP BY oi.order_id
+            ),
+            re_agg AS (
+                SELECT
+                    re.order_id,
+                    COALESCE(
+                        SUM(re.refund_vnd) FILTER (
+                            WHERE re.status = 'COMPLETED' AND re.type = 'RETURN'
+                        ),
+                        0
+                    )::bigint AS refund_vnd
+                FROM public.returns_exchanges re
+                INNER JOIN filtered_orders fo ON fo.id = re.order_id
+                GROUP BY re.order_id
+            ),
+            by_wh AS (
+                SELECT
+                    fo.warehouse_id,
+                    COALESCE(
+                        SUM(
+                            GREATEST(
+                                0,
+                                fo.subtotal_vnd - fo.discount_amount - COALESCE(re.refund_vnd, 0)
+                            )
+                        ),
+                        0
+                    )::bigint AS net_revenue_vnd,
+                    COALESCE(SUM(COALESCE(oi.cogs_vnd, 0)), 0)::bigint AS cogs_vnd
+                FROM filtered_orders fo
+                LEFT JOIN oi_agg oi ON oi.order_id = fo.id
+                LEFT JOIN re_agg re ON re.order_id = fo.id
+                GROUP BY fo.warehouse_id
+            )
+            SELECT
+                w.id AS warehouse_id,
+                w.code AS warehouse_code,
+                w.name AS warehouse_name,
+                COALESCE(bw.net_revenue_vnd, 0)::bigint AS net_revenue_vnd,
+                COALESCE(bw.cogs_vnd, 0)::bigint AS cogs_vnd
+            FROM public.warehouses w
+            LEFT JOIN by_wh bw ON bw.warehouse_id = w.id
+            WHERE w.code IN ('HUB-HCM', 'HCM-Q1', 'HCM-TD', 'HN-CG')
+            ORDER BY net_revenue_vnd DESC, w.code ASC
+            """,
+            start_date,
+            end_date,
+            channel,
+        )
+
     async def fetch_top_sku_velocity(
         self,
         *,

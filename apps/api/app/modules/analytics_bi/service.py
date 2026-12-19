@@ -215,6 +215,28 @@ async def get_overview_analytics(
                 if order_count > 0
                 else []
             )
+            channel_rows = (
+                await repo.fetch_channel_breakdown_by_warehouse(
+                    start_date=start_date,
+                    end_date=end_date,
+                    warehouse_code=norm_wh,
+                )
+                if norm_wh is not None
+                else await repo.fetch_channel_breakdown(
+                    start_date=start_date, end_date=end_date, channel=None
+                )
+            )
+            branch_rows = (
+                await repo.fetch_branch_breakdown_by_channel(
+                    start_date=start_date,
+                    end_date=end_date,
+                    channel=norm_channel,
+                )
+                if norm_channel is not None
+                else await repo.fetch_branch_breakdown(
+                    start_date=start_date, end_date=end_date, warehouse_code=None
+                )
+            )
         else:
             rev_row = await repo.fetch_revenue_totals(
                 start_date=start_date, end_date=end_date, channel=norm_channel
@@ -235,13 +257,13 @@ async def get_overview_analytics(
             cogs_vnd = int(branch_row["cogs_vnd"]) if branch_row else 0
             marketplace_fee_vnd = int(payout_row["fee_vnd"]) if payout_row else 0
             tax_withheld_vnd = int(payout_row["tax_withheld_vnd"]) if payout_row else 0
+            channel_rows = await repo.fetch_channel_breakdown(
+                start_date=start_date, end_date=end_date, channel=norm_channel
+            )
+            branch_rows = await repo.fetch_branch_breakdown(
+                start_date=start_date, end_date=end_date, warehouse_code=norm_wh
+            )
 
-        channel_rows = await repo.fetch_channel_breakdown(
-            start_date=start_date, end_date=end_date, channel=norm_channel
-        )
-        branch_rows = await repo.fetch_branch_breakdown(
-            start_date=start_date, end_date=end_date, warehouse_code=norm_wh
-        )
         cohort_rows = await repo.fetch_cohort_series(start_date=start_date, end_date=end_date)
 
     gross_margin_vnd = int(net_revenue_vnd - cogs_vnd)

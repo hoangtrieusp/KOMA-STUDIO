@@ -341,7 +341,15 @@ function formatPartnerName(name: string): string {
   return name.replace(/\bThu Duc\b/g, "Thủ Đức");
 }
 
-function RevenueTimeSeriesChart({ data }: { data: DailyRevenuePoint[] }) {
+function RevenueTimeSeriesChart({
+  data,
+  quickFixLabel,
+  onQuickFix,
+}: {
+  data: DailyRevenuePoint[];
+  quickFixLabel?: string | null;
+  onQuickFix?: () => void;
+}) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const chart = useMemo(() => {
@@ -406,7 +414,7 @@ function RevenueTimeSeriesChart({ data }: { data: DailyRevenuePoint[] }) {
 
   if (data.length === 0) {
     return (
-      <div className="flex h-[240px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-zinc-300 px-6 text-center dark:border-zinc-700">
+      <div className="flex h-[240px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 px-6 text-center dark:border-zinc-700">
         <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
           Không có đơn hàng phát sinh cho tổ hợp bộ lọc này.
         </p>
@@ -414,6 +422,15 @@ function RevenueTimeSeriesChart({ data }: { data: DailyRevenuePoint[] }) {
           Đơn sàn Shopee / TikTok chỉ xuất từ Kho Tổng (HUB-HCM); đơn tại quầy POS chỉ phát sinh tại
           3 chi nhánh cửa hàng (HCM-Q1, HCM-TD, HN-CG).
         </p>
+        {quickFixLabel && onQuickFix && (
+          <button
+            type="button"
+            onClick={onQuickFix}
+            className="mt-1 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white shadow-xs transition hover:bg-indigo-700"
+          >
+            {quickFixLabel}
+          </button>
+        )}
       </div>
     );
   }
@@ -560,7 +577,6 @@ export default function AnalyticsDashboardClient() {
   const [drawerError, setDrawerError] = useState<string | null>(null);
 
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
-  const [baseOverview, setBaseOverview] = useState<OverviewResponse | null>(null);
   const [funnel, setFunnel] = useState<FunnelResponse | null>(null);
   const [forecast, setForecast] = useState<ForecastResponse | null>(null);
   const [allWarehouseHealth, setAllWarehouseHealth] = useState<WarehouseHealthItem[]>([]);
@@ -571,11 +587,9 @@ export default function AnalyticsDashboardClient() {
   const fetchAll = useCallback(async (active: FilterState, signal: AbortSignal) => {
     const { startDate, endDate } = computeDateWindow(active.days);
 
-    const baseOverviewQs = new URLSearchParams();
-    if (startDate) baseOverviewQs.set("start_date", startDate);
-    if (endDate) baseOverviewQs.set("end_date", endDate);
-
-    const overviewQs = new URLSearchParams(baseOverviewQs);
+    const overviewQs = new URLSearchParams();
+    if (startDate) overviewQs.set("start_date", startDate);
+    if (endDate) overviewQs.set("end_date", endDate);
     if (active.channel !== "ALL") overviewQs.set("channel", active.channel);
     if (active.warehouseCode !== "ALL") overviewQs.set("warehouse_code", active.warehouseCode);
 
@@ -587,9 +601,7 @@ export default function AnalyticsDashboardClient() {
     const forecastQs = new URLSearchParams({ limit: "12" });
     if (active.warehouseCode !== "ALL") forecastQs.set("warehouse_code", active.warehouseCode);
 
-    const needBaseOverview = active.channel !== "ALL" || active.warehouseCode !== "ALL";
-
-    const promises: Array<Promise<unknown>> = [
+    const results = await Promise.allSettled([
       fetchBffJson<OverviewResponse>(`/api/backend/api/v1/analytics/overview?${overviewQs}`, signal),
       fetchBffJson<FunnelResponse>(`/api/backend/api/v1/analytics/funnel?${funnelQs}`, signal),
       fetchBffJson<ForecastResponse>(`/api/backend/api/v1/analytics/forecast?${forecastQs}`, signal),
@@ -597,49 +609,31 @@ export default function AnalyticsDashboardClient() {
         "/api/backend/api/v1/analytics/security-health?limit=10",
         signal,
       ),
-    ];
-
-    if (needBaseOverview) {
-      promises.push(
-        fetchBffJson<OverviewResponse>(
-          `/api/backend/api/v1/analytics/overview?${baseOverviewQs}`,
-          signal,
-        ),
-      );
-    }
-
-    const results = await Promise.allSettled(promises);
+    ]);
     if (signal.aborted) return;
 
     const nextErrors: string[] = [];
-    const [ov, fn, fc, sec, baseOv] = results;
+    const [ov, fn, fc, sec] = results;
 
     if (ov.status === "fulfilled") {
-      const ovData = ov.value as OverviewResponse;
-      setOverview(ovData);
-      if (!needBaseOverview) setBaseOverview(ovData);
+      setOverview(ov.value);
     } else {
       nextErrors.push(`Tổng quan: ${ov.reason instanceof Error ? ov.reason.message : "Lỗi kết nối"}`);
     }
 
-    if (needBaseOverview && baseOv && baseOv.status === "fulfilled") {
-      setBaseOverview(baseOv.value as OverviewResponse);
-    }
-
-    if (fn.status === "fulfilled") setFunnel(fn.value as FunnelResponse);
+    if (fn.status === "fulfilled") setFunnel(fn.value);
     else nextErrors.push(`Phễu chuyển đổi: ${fn.reason instanceof Error ? fn.reason.message : "Lỗi kết nối"}`);
 
     if (fc.status === "fulfilled") {
-      const fcData = fc.value as ForecastResponse;
-      setForecast(fcData);
+      setForecast(fc.value);
       if (active.warehouseCode === "ALL") {
-        setAllWarehouseHealth(fcData.warehouse_health);
+        setAllWarehouseHealth(fc.value.warehouse_health);
       }
     } else {
       nextErrors.push(`Dự báo tồn kho: ${fc.reason instanceof Error ? fc.reason.message : "Lỗi kết nối"}`);
     }
 
-    if (sec.status === "fulfilled") setSecurity(sec.value as SecurityHealthResponse);
+    if (sec.status === "fulfilled") setSecurity(sec.value);
     else nextErrors.push(`An toàn vận hành: ${sec.reason instanceof Error ? sec.reason.message : "Lỗi kết nối"}`);
 
     setErrors(nextErrors);
@@ -720,22 +714,34 @@ export default function AnalyticsDashboardClient() {
     return Array.from(set);
   }, [funnel, filters.utmSource]);
 
-  // Always keep all 4 channels visible for 1-click cross-highlighting
+  // Cross-filtered channels (filtered by active warehouse, all 4 channels always visible)
   const displayChannels = useMemo(
-    () => baseOverview?.channel_breakdown ?? overview?.channel_breakdown ?? [],
-    [baseOverview, overview],
+    () => overview?.channel_breakdown ?? [],
+    [overview],
   );
+
+  const channelOrdersByCode = useMemo(() => {
+    const map = new Map<string, number>();
+    displayChannels.forEach((c) => map.set(c.channel, c.order_count));
+    return map;
+  }, [displayChannels]);
 
   const maxChannelRev = useMemo(() => {
     if (displayChannels.length === 0) return 1;
     return Math.max(...displayChannels.map((c) => c.gross_revenue_vnd), 1);
   }, [displayChannels]);
 
-  // Always keep all 4 branches visible for 1-click cross-highlighting + inline detail expansion
+  // Cross-filtered branches (filtered by active channel, all 4 branches always visible)
   const displayBranches = useMemo(
-    () => baseOverview?.branch_breakdown ?? overview?.branch_breakdown ?? [],
-    [baseOverview, overview],
+    () => overview?.branch_breakdown ?? [],
+    [overview],
   );
+
+  const branchRevByCode = useMemo(() => {
+    const map = new Map<string, number>();
+    displayBranches.forEach((b) => map.set(b.warehouse_code, b.net_revenue_vnd));
+    return map;
+  }, [displayBranches]);
 
   const inventoryByCode = useMemo(() => {
     const map = new Map<string, WarehouseHealthItem>();
@@ -919,11 +925,18 @@ export default function AnalyticsDashboardClient() {
             }
             className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
           >
-            {CHANNEL_OPTIONS.map((ch) => (
-              <option key={ch} value={ch}>
-                {ch === "ALL" ? "Kênh: Tất cả" : `Kênh: ${ch}`}
-              </option>
-            ))}
+            {CHANNEL_OPTIONS.map((ch) => {
+              const noOrders =
+                ch !== "ALL" &&
+                filters.warehouseCode !== "ALL" &&
+                channelOrdersByCode.has(ch) &&
+                (channelOrdersByCode.get(ch) ?? 0) === 0;
+              return (
+                <option key={ch} value={ch}>
+                  {ch === "ALL" ? "Kênh: Tất cả" : `Kênh: ${ch}${noOrders ? " (0 đơn)" : ""}`}
+                </option>
+              );
+            })}
           </select>
 
           <select
@@ -934,11 +947,18 @@ export default function AnalyticsDashboardClient() {
             }
             className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
           >
-            {BRANCH_OPTIONS.map((br) => (
-              <option key={br} value={br}>
-                {br === "ALL" ? "Chi nhánh: Tất cả" : `Kho: ${br}`}
-              </option>
-            ))}
+            {BRANCH_OPTIONS.map((br) => {
+              const noRev =
+                br !== "ALL" &&
+                filters.channel !== "ALL" &&
+                branchRevByCode.has(br) &&
+                (branchRevByCode.get(br) ?? 0) === 0;
+              return (
+                <option key={br} value={br}>
+                  {br === "ALL" ? "Chi nhánh: Tất cả" : `Kho: ${br}${noRev ? " (0 đơn)" : ""}`}
+                </option>
+              );
+            })}
           </select>
 
           <select
@@ -1060,7 +1080,27 @@ export default function AnalyticsDashboardClient() {
                 : "Di chuột để xem chi tiết"}
             </span>
           </div>
-          <RevenueTimeSeriesChart data={overview?.daily_series ?? []} />
+          <RevenueTimeSeriesChart
+            data={overview?.daily_series ?? []}
+            quickFixLabel={
+              filters.channel === "SHOPEE" || filters.channel === "TIKTOK"
+                ? "Chuyển sang Kho Tổng (HUB-HCM)"
+                : filters.channel === "POS" && filters.warehouseCode === "HUB-HCM"
+                  ? "Xem tất cả chi nhánh cửa hàng"
+                  : hasActiveFilters
+                    ? "Đặt lại bộ lọc"
+                    : null
+            }
+            onQuickFix={() => {
+              if (filters.channel === "SHOPEE" || filters.channel === "TIKTOK") {
+                setFilters((prev) => ({ ...prev, warehouseCode: "HUB-HCM" }));
+              } else if (filters.channel === "POS" && filters.warehouseCode === "HUB-HCM") {
+                setFilters((prev) => ({ ...prev, warehouseCode: "ALL" }));
+              } else {
+                setFilters(DEFAULT_FILTERS);
+              }
+            }}
+          />
         </div>
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs xl:col-span-4 dark:border-zinc-800 dark:bg-zinc-900">
@@ -1069,13 +1109,18 @@ export default function AnalyticsDashboardClient() {
               <BarChart3 className="h-4 w-4 text-indigo-600" />
               Doanh thu theo kênh
             </h2>
-            <span className="text-xs text-zinc-500">Bấm để lọc chéo</span>
+            <span className="text-xs text-zinc-500">
+              {filters.warehouseCode !== "ALL"
+                ? `Tại ${filters.warehouseCode}`
+                : "Bấm để lọc chéo"}
+            </span>
           </div>
           <div className="space-y-3">
             {displayChannels.map((item) => {
-              const pct = Math.max((item.gross_revenue_vnd / maxChannelRev) * 100, 4);
+              const hasOrders = item.order_count > 0;
+              const pct = hasOrders ? Math.max((item.gross_revenue_vnd / maxChannelRev) * 100, 4) : 0;
               const isSelected = filters.channel === item.channel;
-              const isDimmed = filters.channel !== "ALL" && !isSelected;
+              const isDimmed = (filters.channel !== "ALL" && !isSelected) || !hasOrders;
               return (
                 <button
                   key={item.channel}
@@ -1091,7 +1136,7 @@ export default function AnalyticsDashboardClient() {
                     isSelected
                       ? "border-indigo-500 bg-indigo-50/60 ring-1 ring-indigo-500/30 dark:bg-indigo-950/30"
                       : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800"
-                  } ${isDimmed ? "opacity-50 hover:opacity-85" : ""}`}
+                  } ${isDimmed && !isSelected ? "opacity-50 hover:opacity-85" : ""}`}
                 >
                   <div className="flex items-center justify-between text-sm font-medium">
                     <span className="flex items-center gap-1.5">
@@ -1102,17 +1147,27 @@ export default function AnalyticsDashboardClient() {
                         </span>
                       )}
                     </span>
-                    <span>{formatCompactVnd(item.gross_revenue_vnd)}</span>
+                    <span className={hasOrders ? "" : "text-zinc-400"}>
+                      {formatCompactVnd(item.gross_revenue_vnd)}
+                    </span>
                   </div>
                   <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-                    <div
-                      className={`h-full rounded-full ${getChannelBarColor(item.channel)}`}
-                      style={{ width: `${pct}%` }}
-                    />
+                    {pct > 0 && (
+                      <div
+                        className={`h-full rounded-full ${getChannelBarColor(item.channel)}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    )}
                   </div>
                   <p className="mt-1.5 text-xs text-zinc-500">
-                    {numberFormatter.format(item.order_count)} đơn · Phí sàn:{" "}
-                    {formatCompactVnd(item.fee_vnd)}
+                    {hasOrders ? (
+                      <>
+                        {numberFormatter.format(item.order_count)} đơn · Phí sàn:{" "}
+                        {formatCompactVnd(item.fee_vnd)}
+                      </>
+                    ) : (
+                      `0 đơn · Không phát sinh tại ${filters.warehouseCode !== "ALL" ? filters.warehouseCode : "kỳ này"}`
+                    )}
                   </p>
                 </button>
               );
@@ -1139,7 +1194,11 @@ export default function AnalyticsDashboardClient() {
                 <X className="h-3 w-3" />
               </button>
             ) : (
-              <span className="text-xs text-zinc-500">Bấm chi nhánh để xem tồn kho &amp; lọc</span>
+              <span className="text-xs text-zinc-500">
+                {filters.channel !== "ALL"
+                  ? `Kênh ${filters.channel} · Bấm chi nhánh để lọc`
+                  : "Bấm chi nhánh để xem tồn kho & lọc"}
+              </span>
             )}
           </div>
           <div className="overflow-x-auto">
@@ -1156,7 +1215,8 @@ export default function AnalyticsDashboardClient() {
                 {displayBranches.map((b) => {
                   const inv = inventoryByCode.get(b.warehouse_code);
                   const active = filters.warehouseCode === b.warehouse_code;
-                  const dimmed = filters.warehouseCode !== "ALL" && !active;
+                  const hasRev = b.net_revenue_vnd > 0;
+                  const dimmed = (filters.warehouseCode !== "ALL" && !active) || !hasRev;
                   const stockout = inv?.stockout_skus ?? 0;
                   const stockoutBadgeClass = !inv
                     ? "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
@@ -1181,7 +1241,7 @@ export default function AnalyticsDashboardClient() {
                           active
                             ? "bg-indigo-50/70 dark:bg-indigo-950/30"
                             : "hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
-                        } ${dimmed ? "opacity-55 hover:opacity-90" : ""}`}
+                        } ${dimmed && !active ? "opacity-55 hover:opacity-90" : ""}`}
                       >
                         <td className="py-3 font-medium">
                           <div className="flex items-center gap-1.5">
@@ -1196,11 +1256,11 @@ export default function AnalyticsDashboardClient() {
                             {formatWarehouseName(b.warehouse_code, b.warehouse_name)}
                           </p>
                         </td>
-                        <td className="py-3 text-right font-medium">
+                        <td className={`py-3 text-right font-medium ${hasRev ? "" : "text-zinc-400"}`}>
                           {formatCompactVnd(b.net_revenue_vnd)}
                         </td>
                         <td className="py-3 text-right text-emerald-600 dark:text-emerald-400">
-                          {formatPct(b.margin_pct)}
+                          {hasRev ? formatPct(b.margin_pct) : <span className="text-zinc-400">—</span>}
                         </td>
                         <td className="py-3 text-right">
                           <span
