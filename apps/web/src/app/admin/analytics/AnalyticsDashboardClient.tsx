@@ -20,6 +20,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { AiOpsPanels } from "./AiOpsPanels";
 
 type DateRangeDays = 30 | 90 | 180 | 540;
 type ChannelCode = "ALL" | "WEB" | "SHOPEE" | "POS" | "TIKTOK";
@@ -1120,6 +1121,11 @@ export default function AnalyticsDashboardClient() {
           </div>
         </div>
       </section>
+
+      <AiOpsPanels
+        alerts={security?.alerts ?? []}
+        onAlertUpdated={() => setRefreshTick((n) => n + 1)}
+      />
     </div>
   );
 }

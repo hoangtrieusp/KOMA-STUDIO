@@ -24,6 +24,20 @@ services:
         value: "false"
       - key: PAYMENT_MODE
         value: "MOCK_GATEWAY"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: TOKENIZERS_PARALLELISM
+        value: "false"
+      - key: HF_SPACE_M1_URL
+        sync: false
+      - key: HF_SPACE_TOKEN
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_URL_SESSION
