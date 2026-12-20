@@ -15,6 +15,15 @@ class ModulePingResponse(BaseModel):
     sample_price_vnd: VndAmount = 15000
 
 
+class RoundingMeta(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    currency: str = "VND"
+    unit: str = "integer_vnd"
+    policy: str = "HALF_EVEN_INTEGER_VND"
+    max_reconciliation_delta_vnd: int = 1
+
+
 class OverviewKPIs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -32,8 +41,13 @@ class OverviewKPIs(BaseModel):
     discount_total_vnd: int = 0
     refund_total_vnd: int = 0
     net_payout_vnd: int = 0
+    cm1_vnd: int = 0
+    cm1_margin_pct: float = 0.0
     cm2_vnd: int = 0
     cm2_margin_pct: float = 0.0
+    opex_basis: str = "MISSING"
+    reported_cm2_is_cm1: bool = True
+    shipping_and_other_delta_vnd: int = 0
     cancel_rate_pct: float = 0.0
     return_rate_pct: float = 0.0
 
@@ -74,6 +88,8 @@ class ChannelBreakdownItem(BaseModel):
     tax_withheld_vnd: int
     net_payout_vnd: int
     cogs_vnd: int = 0
+    cm1_vnd: int = 0
+    cm1_margin_pct: float = 0.0
     cm2_vnd: int = 0
     cm2_margin_pct: float = 0.0
     aov_vnd: int = 0
@@ -167,6 +183,7 @@ class OverviewResponse(BaseModel):
     top_products: list[TopProductItem] = Field(default_factory=list)
     customer_mix: CustomerMixSummary | None = None
     return_reasons_by_channel: list[ChannelReturnBreakdownItem] = Field(default_factory=list)
+    rounding_meta: RoundingMeta = Field(default_factory=RoundingMeta)
 
 
 class SizeStockCell(BaseModel):
@@ -214,6 +231,9 @@ class DeadStockSummary(BaseModel):
     total_dead_skus: int
     total_dead_units: int
     tied_capital_vnd: int
+    aging_buckets: dict[str, int] = Field(default_factory=dict)
+    next_cursor: str | None = None
+    has_more: bool = False
     items: list[DeadStockItem] = Field(default_factory=list)
 
 

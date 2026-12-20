@@ -20,6 +20,8 @@ async def init_pool(dsn: str) -> tuple[asyncpg.Pool | None, str | None]:
                 server_settings={
                     "application_name": "koma-api",
                     "timezone": "UTC",
+                    "statement_timeout": "10000",
+                    "lock_timeout": "3000",
                 },
             ),
             timeout=5.0,

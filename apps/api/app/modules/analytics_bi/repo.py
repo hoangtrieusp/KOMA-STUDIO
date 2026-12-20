@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from uuid import UUID
 
 import asyncpg
 
@@ -10,6 +11,231 @@ import asyncpg
 class AnalyticsBIRepo:
     def __init__(self, conn: asyncpg.Connection) -> None:
         self._conn = conn
+
+    async def fetch_overview_pop_single_pass(
+        self,
+        *,
+        prev_start: date,
+        prev_end: date,
+        start_date: date,
+        end_date: date,
+        channel: str | None,
+        warehouse_code: str | None,
+    ) -> asyncpg.Record | None:
+        """Single-pass PoP aggregation using FILTER (WHERE ...) over [prev_start, end_date]."""
+        if channel is None and warehouse_code is None:
+            return await self._conn.fetchrow(
+                """
+                WITH rev AS (
+                    SELECT
+                        COALESCE(SUM(order_count) FILTER (
+                            WHERE revenue_date BETWEEN $3::date AND $4::date
+                        ), 0)::bigint AS curr_order_count,
+                        COALESCE(SUM(gross_subtotal_vnd) FILTER (
+                            WHERE revenue_date BETWEEN $3::date AND $4::date
+                        ), 0)::bigint AS curr_gross_subtotal_vnd,
+                        COALESCE(SUM(discount_total_vnd) FILTER (
+                            WHERE revenue_date BETWEEN $3::date AND $4::date
+                        ), 0)::bigint AS curr_discount_total_vnd,
+                        COALESCE(SUM(gross_revenue_vnd) FILTER (
+                            WHERE revenue_date BETWEEN $3::date AND $4::date
+                        ), 0)::bigint AS curr_gross_revenue_vnd,
+                        COALESCE(SUM(order_count) FILTER (
+                            WHERE revenue_date BETWEEN $1::date AND $2::date
+                        ), 0)::bigint AS prev_order_count,
+                        COALESCE(SUM(gross_subtotal_vnd) FILTER (
+                            WHERE revenue_date BETWEEN $1::date AND $2::date
+                        ), 0)::bigint AS prev_gross_subtotal_vnd,
+                        COALESCE(SUM(discount_total_vnd) FILTER (
+                            WHERE revenue_date BETWEEN $1::date AND $2::date
+                        ), 0)::bigint AS prev_discount_total_vnd,
+                        COALESCE(SUM(gross_revenue_vnd) FILTER (
+                            WHERE revenue_date BETWEEN $1::date AND $2::date
+                        ), 0)::bigint AS prev_gross_revenue_vnd
+                    FROM public.mv_daily_channel_revenue
+                    WHERE revenue_date BETWEEN $1::date AND $4::date
+                ),
+                bm AS (
+                    SELECT
+                        COALESCE(SUM(net_revenue_vnd) FILTER (
+                            WHERE order_date BETWEEN $3::date AND $4::date
+                        ), 0)::bigint AS curr_net_revenue_vnd,
+                        COALESCE(SUM(cogs_vnd) FILTER (
+                            WHERE order_date BETWEEN $3::date AND $4::date
+                        ), 0)::bigint AS curr_cogs_vnd,
+                        COALESCE(SUM(net_revenue_vnd) FILTER (
+                            WHERE order_date BETWEEN $1::date AND $2::date
+                        ), 0)::bigint AS prev_net_revenue_vnd,
+                        COALESCE(SUM(cogs_vnd) FILTER (
+                            WHERE order_date BETWEEN $1::date AND $2::date
+                        ), 0)::bigint AS prev_cogs_vnd
+                    FROM public.mv_branch_margin_daily
+                    WHERE order_date BETWEEN $1::date AND $4::date
+                ),
+                mp AS (
+                    SELECT
+                        COALESCE(SUM(fee_vnd) FILTER (
+                            WHERE order_date BETWEEN $3::date AND $4::date
+                        ), 0)::bigint AS curr_fee_vnd,
+                        COALESCE(SUM(tax_withheld_vnd) FILTER (
+                            WHERE order_date BETWEEN $3::date AND $4::date
+                        ), 0)::bigint AS curr_tax_withheld_vnd,
+                        COALESCE(SUM(fee_vnd) FILTER (
+                            WHERE order_date BETWEEN $1::date AND $2::date
+                        ), 0)::bigint AS prev_fee_vnd,
+                        COALESCE(SUM(tax_withheld_vnd) FILTER (
+                            WHERE order_date BETWEEN $1::date AND $2::date
+                        ), 0)::bigint AS prev_tax_withheld_vnd
+                    FROM public.mv_marketplace_payout_daily
+                    WHERE order_date BETWEEN $1::date AND $4::date
+                )
+                SELECT
+                    rev.curr_order_count,
+                    rev.curr_gross_subtotal_vnd,
+                    rev.curr_discount_total_vnd,
+                    rev.curr_gross_revenue_vnd,
+                    bm.curr_net_revenue_vnd,
+                    bm.curr_cogs_vnd,
+                    mp.curr_fee_vnd,
+                    mp.curr_tax_withheld_vnd,
+                    0::bigint AS curr_refund_total_vnd,
+                    rev.prev_order_count,
+                    rev.prev_gross_subtotal_vnd,
+                    rev.prev_discount_total_vnd,
+                    rev.prev_gross_revenue_vnd,
+                    bm.prev_net_revenue_vnd,
+                    bm.prev_cogs_vnd,
+                    mp.prev_fee_vnd,
+                    mp.prev_tax_withheld_vnd,
+                    0::bigint AS prev_refund_total_vnd
+                FROM rev CROSS JOIN bm CROSS JOIN mp
+                """,
+                prev_start,
+                prev_end,
+                start_date,
+                end_date,
+            )
+
+        return await self._conn.fetchrow(
+            """
+            WITH refunds AS (
+                SELECT
+                    order_id,
+                    COALESCE(SUM(refund_vnd), 0)::bigint AS refund_vnd
+                FROM public.returns_exchanges
+                WHERE status IN ('APPROVED', 'RECEIVED', 'COMPLETED')
+                GROUP BY order_id
+            ),
+            items AS (
+                SELECT
+                    order_id,
+                    COALESCE(
+                        SUM(
+                            GREATEST(
+                                0,
+                                (qty * unit_price) - COALESCE(voucher_discount_allocated, 0)
+                            )
+                        ),
+                        0
+                    )::bigint AS items_net_vnd,
+                    COALESCE(SUM(qty * unit_cost), 0)::bigint AS cogs_vnd
+                FROM public.order_items
+                GROUP BY order_id
+            ),
+            scoped AS (
+                SELECT
+                    (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS order_date,
+                    o.subtotal_vnd,
+                    o.discount_amount,
+                    GREATEST(0, o.total_vnd - COALESCE(r.refund_vnd, 0))::bigint AS gross_rev,
+                    GREATEST(
+                        0,
+                        COALESCE(it.items_net_vnd, o.total_vnd) - COALESCE(r.refund_vnd, 0)
+                    )::bigint AS net_rev,
+                    COALESCE(it.cogs_vnd, 0)::bigint AS cogs_vnd,
+                    CASE
+                        WHEN o.channel IN ('SHOPEE', 'TIKTOK') THEN o.platform_fee_vnd
+                        ELSE 0
+                    END AS fee_vnd,
+                    CASE
+                        WHEN o.channel IN ('SHOPEE', 'TIKTOK') THEN o.platform_tax_withheld_vnd
+                        ELSE 0
+                    END AS tax_vnd,
+                    COALESCE(r.refund_vnd, 0)::bigint AS refund_vnd
+                FROM public.orders o
+                INNER JOIN public.warehouses w ON w.id = o.warehouse_id
+                LEFT JOIN refunds r ON r.order_id = o.id
+                LEFT JOIN items it ON it.order_id = o.id
+                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
+                  AND (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      BETWEEN $1::date AND $4::date
+                  AND ($5::text IS NULL OR o.channel = $5::text)
+                  AND ($6::text IS NULL OR w.code = $6::text)
+            )
+            SELECT
+                COUNT(*) FILTER (
+                    WHERE order_date BETWEEN $3::date AND $4::date
+                )::bigint AS curr_order_count,
+                COALESCE(SUM(subtotal_vnd) FILTER (
+                    WHERE order_date BETWEEN $3::date AND $4::date
+                ), 0)::bigint AS curr_gross_subtotal_vnd,
+                COALESCE(SUM(discount_amount) FILTER (
+                    WHERE order_date BETWEEN $3::date AND $4::date
+                ), 0)::bigint AS curr_discount_total_vnd,
+                COALESCE(SUM(gross_rev) FILTER (
+                    WHERE order_date BETWEEN $3::date AND $4::date
+                ), 0)::bigint AS curr_gross_revenue_vnd,
+                COALESCE(SUM(net_rev) FILTER (
+                    WHERE order_date BETWEEN $3::date AND $4::date
+                ), 0)::bigint AS curr_net_revenue_vnd,
+                COALESCE(SUM(cogs_vnd) FILTER (
+                    WHERE order_date BETWEEN $3::date AND $4::date
+                ), 0)::bigint AS curr_cogs_vnd,
+                COALESCE(SUM(fee_vnd) FILTER (
+                    WHERE order_date BETWEEN $3::date AND $4::date
+                ), 0)::bigint AS curr_fee_vnd,
+                COALESCE(SUM(tax_vnd) FILTER (
+                    WHERE order_date BETWEEN $3::date AND $4::date
+                ), 0)::bigint AS curr_tax_withheld_vnd,
+                COALESCE(SUM(refund_vnd) FILTER (
+                    WHERE order_date BETWEEN $3::date AND $4::date
+                ), 0)::bigint AS curr_refund_total_vnd,
+                COUNT(*) FILTER (
+                    WHERE order_date BETWEEN $1::date AND $2::date
+                )::bigint AS prev_order_count,
+                COALESCE(SUM(subtotal_vnd) FILTER (
+                    WHERE order_date BETWEEN $1::date AND $2::date
+                ), 0)::bigint AS prev_gross_subtotal_vnd,
+                COALESCE(SUM(discount_amount) FILTER (
+                    WHERE order_date BETWEEN $1::date AND $2::date
+                ), 0)::bigint AS prev_discount_total_vnd,
+                COALESCE(SUM(gross_rev) FILTER (
+                    WHERE order_date BETWEEN $1::date AND $2::date
+                ), 0)::bigint AS prev_gross_revenue_vnd,
+                COALESCE(SUM(net_rev) FILTER (
+                    WHERE order_date BETWEEN $1::date AND $2::date
+                ), 0)::bigint AS prev_net_revenue_vnd,
+                COALESCE(SUM(cogs_vnd) FILTER (
+                    WHERE order_date BETWEEN $1::date AND $2::date
+                ), 0)::bigint AS prev_cogs_vnd,
+                COALESCE(SUM(fee_vnd) FILTER (
+                    WHERE order_date BETWEEN $1::date AND $2::date
+                ), 0)::bigint AS prev_fee_vnd,
+                COALESCE(SUM(tax_vnd) FILTER (
+                    WHERE order_date BETWEEN $1::date AND $2::date
+                ), 0)::bigint AS prev_tax_withheld_vnd,
+                COALESCE(SUM(refund_vnd) FILTER (
+                    WHERE order_date BETWEEN $1::date AND $2::date
+                ), 0)::bigint AS prev_refund_total_vnd
+            FROM scoped
+            """,
+            prev_start,
+            prev_end,
+            start_date,
+            end_date,
+            channel,
+            warehouse_code,
+        )
 
     async def fetch_revenue_totals(
         self,
@@ -1333,32 +1559,50 @@ class AnalyticsBIRepo:
                 ) AS anchor_date
                 FROM public.orders
             ),
-            sales_30d AS (
+            last_sale AS (
                 SELECT
                     oi.variant_id,
                     o.warehouse_id,
-                    COALESCE(SUM(oi.qty), 0)::bigint AS qty_30d
+                    MAX((o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) AS last_sold_date
                 FROM public.order_items oi
                 INNER JOIN public.orders o ON o.id = oi.order_id
-                CROSS JOIN max_dt
                 WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
-                  AND (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                      >= (max_dt.anchor_date - INTERVAL '29 days')::date
                 GROUP BY oi.variant_id, o.warehouse_id
+            ),
+            dead AS (
+                SELECT
+                    ib.available,
+                    (ib.available * pv.unit_cost)::bigint AS tied_capital_vnd,
+                    COALESCE((max_dt.anchor_date - ls.last_sold_date), 999)::int AS days_idle
+                FROM public.inventory_balances ib
+                INNER JOIN public.product_variants pv ON pv.id = ib.variant_id
+                INNER JOIN public.warehouses w ON w.id = ib.warehouse_id
+                CROSS JOIN max_dt
+                LEFT JOIN last_sale ls
+                    ON ls.variant_id = ib.variant_id AND ls.warehouse_id = ib.warehouse_id
+                WHERE w.code IN ('HUB-HCM', 'HCM-Q1', 'HCM-TD', 'HN-CG')
+                  AND ($1::text IS NULL OR w.code = $1::text)
+                  AND ib.available > 0
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM public.order_items oi2
+                      INNER JOIN public.orders o2 ON o2.id = oi2.order_id
+                      WHERE oi2.variant_id = ib.variant_id
+                        AND o2.warehouse_id = ib.warehouse_id
+                        AND o2.status NOT IN ('CANCELLED', 'RETURNED')
+                        AND (o2.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                            >= (max_dt.anchor_date - INTERVAL '29 days')::date
+                  )
             )
             SELECT
                 COUNT(*)::bigint AS total_dead_skus,
-                COALESCE(SUM(ib.available), 0)::bigint AS total_dead_units,
-                COALESCE(SUM(ib.available * pv.unit_cost), 0)::bigint AS tied_capital_vnd
-            FROM public.inventory_balances ib
-            INNER JOIN public.product_variants pv ON pv.id = ib.variant_id
-            INNER JOIN public.warehouses w ON w.id = ib.warehouse_id
-            LEFT JOIN sales_30d s
-                ON s.variant_id = ib.variant_id AND s.warehouse_id = ib.warehouse_id
-            WHERE w.code IN ('HUB-HCM', 'HCM-Q1', 'HCM-TD', 'HN-CG')
-              AND ($1::text IS NULL OR w.code = $1::text)
-              AND ib.available > 0
-              AND COALESCE(s.qty_30d, 0) = 0
+                COALESCE(SUM(available), 0)::bigint AS total_dead_units,
+                COALESCE(SUM(tied_capital_vnd), 0)::bigint AS tied_capital_vnd,
+                COUNT(*) FILTER (WHERE days_idle BETWEEN 30 AND 59)::bigint AS age_30_59d,
+                COUNT(*) FILTER (WHERE days_idle BETWEEN 60 AND 89)::bigint AS age_60_89d,
+                COUNT(*) FILTER (WHERE days_idle BETWEEN 90 AND 119)::bigint AS age_90_119d,
+                COUNT(*) FILTER (WHERE days_idle >= 120)::bigint AS age_120d_plus
+            FROM dead
             """,
             warehouse_code,
         )
@@ -1368,6 +1612,8 @@ class AnalyticsBIRepo:
         *,
         warehouse_code: str | None,
         limit: int = 12,
+        cursor_tied_capital_vnd: int | None = None,
+        cursor_variant_id: UUID | None = None,
     ) -> list[asyncpg.Record]:
         return await self._conn.fetch(
             """
@@ -1377,19 +1623,6 @@ class AnalyticsBIRepo:
                     CURRENT_DATE
                 ) AS anchor_date
                 FROM public.orders
-            ),
-            sales_30d AS (
-                SELECT
-                    oi.variant_id,
-                    o.warehouse_id,
-                    COALESCE(SUM(oi.qty), 0)::bigint AS qty_30d
-                FROM public.order_items oi
-                INNER JOIN public.orders o ON o.id = oi.order_id
-                CROSS JOIN max_dt
-                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
-                  AND (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                      >= (max_dt.anchor_date - INTERVAL '29 days')::date
-                GROUP BY oi.variant_id, o.warehouse_id
             )
             SELECT
                 ib.variant_id,
@@ -1406,17 +1639,35 @@ class AnalyticsBIRepo:
             INNER JOIN public.product_variants pv ON pv.id = ib.variant_id
             INNER JOIN public.products p ON p.id = pv.product_id
             INNER JOIN public.warehouses w ON w.id = ib.warehouse_id
-            LEFT JOIN sales_30d s
-                ON s.variant_id = ib.variant_id AND s.warehouse_id = ib.warehouse_id
+            CROSS JOIN max_dt
             WHERE w.code IN ('HUB-HCM', 'HCM-Q1', 'HCM-TD', 'HN-CG')
               AND ($1::text IS NULL OR w.code = $1::text)
               AND ib.available > 0
-              AND COALESCE(s.qty_30d, 0) = 0
-            ORDER BY (ib.available * pv.unit_cost) DESC, ib.available DESC, pv.sku ASC
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM public.order_items oi
+                  INNER JOIN public.orders o ON o.id = oi.order_id
+                  WHERE oi.variant_id = ib.variant_id
+                    AND o.warehouse_id = ib.warehouse_id
+                    AND o.status NOT IN ('CANCELLED', 'RETURNED')
+                    AND (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                        >= (max_dt.anchor_date - INTERVAL '29 days')::date
+              )
+              AND (
+                  $3::bigint IS NULL
+                  OR (ib.available * pv.unit_cost)::bigint < $3::bigint
+                  OR (
+                      (ib.available * pv.unit_cost)::bigint = $3::bigint
+                      AND ib.variant_id > $4::uuid
+                  )
+              )
+            ORDER BY (ib.available * pv.unit_cost) DESC, ib.variant_id ASC
             LIMIT $2::int
             """,
             warehouse_code,
             limit,
+            cursor_tied_capital_vnd,
+            cursor_variant_id,
         )
 
     async def fetch_transfer_opportunities(

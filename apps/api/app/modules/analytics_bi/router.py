@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from datetime import date
 from typing import Annotated
 
 import asyncpg
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from koma_contracts import ErrorEnvelope
 
-from app.core.deps import get_db_pool
+from app.core.deps import get_db_pool, require_admin_secret
 from app.modules.analytics_bi.schemas import (
     ForecastResponse,
     FunnelResponse,
@@ -27,6 +29,8 @@ from app.modules.analytics_bi.service import (
     get_ping_payload,
     get_security_health_analytics,
     get_voc_qc_summary,
+    stream_po_csv,
+    stream_transfers_csv,
 )
 
 router = APIRouter(prefix="/analytics", tags=["analytics_bi"])
@@ -132,15 +136,88 @@ async def analytics_voc_qc(
     "/merchandising",
     operation_id="analytics_merchandising",
     response_model=MerchandisingResponse,
-    responses={503: {"model": ErrorEnvelope}},
+    responses={400: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )
 async def analytics_merchandising(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
     warehouse_code: Annotated[str | None, Query(max_length=32)] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 15,
+    cursor: Annotated[str | None, Query(max_length=256)] = None,
 ) -> MerchandisingResponse:
     return await get_merchandising_analytics(
         pool,
         warehouse_code=warehouse_code,
         limit=limit,
+        cursor=cursor,
+    )
+
+
+@router.get(
+    "/export/po.csv",
+    operation_id="analytics_export_po_csv",
+    dependencies=[Depends(require_admin_secret)],
+    responses={
+        400: {"model": ErrorEnvelope},
+        401: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def export_po_csv(
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    warehouse_code: Annotated[str | None, Query(max_length=32)] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 50,
+    bom: Annotated[bool, Query()] = True,
+) -> StreamingResponse:
+    # Validate inputs eagerly before opening the streaming response
+    stream = stream_po_csv(pool, warehouse_code=warehouse_code, limit=limit, include_bom=bom)
+    chunks = [chunk async for chunk in stream]
+
+    async def _replay() -> AsyncIterator[bytes]:
+        for chunk in chunks:
+            yield chunk
+
+    return StreamingResponse(
+        _replay(),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="koma-po-recommendations.csv"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get(
+    "/export/transfers.csv",
+    operation_id="analytics_export_transfers_csv",
+    dependencies=[Depends(require_admin_secret)],
+    responses={
+        400: {"model": ErrorEnvelope},
+        401: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def export_transfers_csv(
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    warehouse_code: Annotated[str | None, Query(max_length=32)] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 50,
+    bom: Annotated[bool, Query()] = True,
+) -> StreamingResponse:
+    stream = stream_transfers_csv(
+        pool, warehouse_code=warehouse_code, limit=limit, include_bom=bom
+    )
+    chunks = [chunk async for chunk in stream]
+
+    async def _replay() -> AsyncIterator[bytes]:
+        for chunk in chunks:
+            yield chunk
+
+    return StreamingResponse(
+        _replay(),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="koma-branch-transfers.csv"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
     )
