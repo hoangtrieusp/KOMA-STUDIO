@@ -23,7 +23,7 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
     return <ProblemBanner problem={state.error} onRetry={onRetryInitial} retryLabel="Tải lại trang 1" />;
   }
 
-  if (state.status === "loading_initial") {
+  if (state.status === "idle" || state.status === "loading_initial") {
     return (
       <div className="space-y-4" aria-busy="true">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
