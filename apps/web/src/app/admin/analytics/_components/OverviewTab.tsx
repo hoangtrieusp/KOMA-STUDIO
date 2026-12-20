@@ -72,9 +72,9 @@ export function OverviewTab({
     { label: "Doanh thu thuần", value: kpis.net_revenue_vnd, tone: "bg-stone-700" },
     { label: "Vận chuyển & điều chỉnh", value: kpis.shipping_and_other_delta_vnd, tone: "bg-sky-700" },
     { label: "Phí sàn & thuế khấu trừ", value: -(kpis.marketplace_fee_vnd + kpis.tax_withheld_vnd), tone: "bg-rose-700" },
-    { label: "Thực nhận (Net Payout)", value: kpis.net_payout_vnd, tone: "bg-emerald-700" },
-    { label: "Giá vốn hàng bán (COGS)", value: -kpis.cogs_vnd, tone: "bg-orange-700" },
-    { label: "CM1 (Chưa trừ OPEX)", value: kpis.cm1_vnd, tone: "bg-teal-700" },
+    { label: "Tiền thực nhận về ví", value: kpis.net_payout_vnd, tone: "bg-emerald-700" },
+    { label: "Giá vốn hàng bán", value: -kpis.cogs_vnd, tone: "bg-orange-700" },
+    { label: "Lợi nhuận sau phí (chưa trừ chi phí vận hành)", value: kpis.cm1_vnd, tone: "bg-teal-700" },
   ];
 
   const popText = (val: number | null | undefined, suffix = "%") =>
@@ -219,8 +219,8 @@ export function OverviewTab({
                   <th className="px-3 py-2.5 text-right font-medium">Đơn</th>
                   <th className="px-3 py-2.5 text-right font-medium">Doanh thu gộp</th>
                   <th className="px-3 py-2.5 text-right font-medium">Phí sàn (%)</th>
-                  <th className="px-3 py-2.5 text-right font-medium">CM1</th>
-                  <th className="py-2.5 pl-3 text-right font-medium">Biên CM1</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Lợi nhuận sau phí</th>
+                  <th className="py-2.5 pl-3 text-right font-medium">Tỉ suất LN</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">

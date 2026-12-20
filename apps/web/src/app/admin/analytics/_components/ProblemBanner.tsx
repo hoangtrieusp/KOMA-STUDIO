@@ -40,23 +40,32 @@ export function ProblemBanner({
               {problem.title}
               {problem.status > 0 ? ` (HTTP ${problem.status})` : ""}
             </p>
-            <p className="text-rose-800">{problem.detail}</p>
-            <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs text-rose-700">
-              <span>code: {problem.code}</span>
-              <span>·</span>
-              <span>request_id: {problem.request_id}</span>
-              {problem.request_id && problem.request_id !== "n/a" ? (
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="inline-flex min-h-[28px] items-center gap-1 rounded-md border border-rose-300 bg-white px-2 text-xs font-medium text-rose-800 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-900"
-                  aria-label="Sao chép mã truy vấn request_id"
-                >
-                  {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-                  {copied ? "Đã chép" : "Chép"}
-                </button>
-              ) : null}
-            </div>
+            <p className="text-rose-800">
+              {problem.code === "NETWORK_ERROR"
+                ? "Không thể tải dữ liệu từ máy chủ lúc này. Vui lòng thử lại sau ít giây."
+                : problem.detail}
+            </p>
+            <details className="pt-1 text-xs text-rose-700">
+              <summary className="cursor-pointer select-none font-medium hover:underline">
+                Chi tiết kỹ thuật
+              </summary>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono">
+                <span>mã lỗi: {problem.code}</span>
+                <span>·</span>
+                <span>mã truy vấn: {problem.request_id}</span>
+                {problem.request_id && problem.request_id !== "n/a" ? (
+                  <button
+                    type="button"
+                    onClick={handleCopy}
+                    className="inline-flex min-h-[28px] items-center gap-1 rounded-md border border-rose-300 bg-white px-2 text-xs font-medium text-rose-800 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-900"
+                    aria-label="Sao chép mã truy vấn"
+                  >
+                    {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {copied ? "Đã chép" : "Chép"}
+                  </button>
+                ) : null}
+              </div>
+            </details>
           </div>
         </div>
 

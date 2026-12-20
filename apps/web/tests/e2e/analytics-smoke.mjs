@@ -30,10 +30,10 @@ async function run() {
       waitUntil: "networkidle",
       timeout: 30_000,
     });
-    await page.getByText("Thác lợi nhuận (P&L Waterfall)").waitFor({ timeout: 20_000 });
+    await page.getByText("Cơ cấu doanh thu & lợi nhuận").waitFor({ timeout: 20_000 });
     const overviewText = await page.textContent("body");
     results.overview = {
-      hasCm1Badge: Boolean(overviewText?.includes("CM1 · Chưa phải CM2")),
+      hasCm1Badge: Boolean(overviewText?.includes("Chưa trừ chi phí vận hành")),
       hasReconciled: Boolean(overviewText?.includes("Khớp ≤ 1 ₫")),
       hasAll4Channels:
         Boolean(overviewText?.includes("Website")) &&
@@ -44,7 +44,7 @@ async function run() {
     };
 
     // 2. Tab 2: Merchandising & Dead Stock cursor Load More
-    await page.getByRole("button", { name: "Tồn kho & Dead Stock" }).click();
+    await page.getByRole("button", { name: "Tồn kho & Hàng tồn chậm" }).click();
     const deadSection = page.locator("section", { hasText: /Chi tiết SKU[\u2013-]kho đọng vốn/i });
     await deadSection.waitFor({ timeout: 25_000 });
     await deadSection.locator("table tbody tr").first().waitFor({ timeout: 25_000 });

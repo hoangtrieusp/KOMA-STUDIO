@@ -12,8 +12,8 @@ import { OverviewTab } from "./OverviewTab";
 import { RiskTab } from "./RiskTab";
 
 const TABS: ReadonlyArray<{ id: AnalyticsTab; label: string }> = [
-  { id: "overview", label: "Tổng quan P&L" },
-  { id: "merchandising", label: "Tồn kho & Dead Stock" },
+  { id: "overview", label: "Tổng quan doanh thu" },
+  { id: "merchandising", label: "Tồn kho & Hàng tồn chậm" },
   { id: "growth", label: "Tăng trưởng & Kênh" },
   { id: "risk", label: "Rủi ro & Vận hành" },
 ];
@@ -35,10 +35,10 @@ export function AnalyticsShell() {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-medium uppercase tracking-widest text-stone-500">
-            KOMA STUDIO · Admin BI
+            KOMA STUDIO · Quản trị kinh doanh
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
-            Phân tích hiệu quả &amp; Tồn kho đa kênh
+            Báo cáo bán hàng &amp; Tồn kho đa kênh
           </h1>
         </div>
         <ExportButtons filters={filters} />

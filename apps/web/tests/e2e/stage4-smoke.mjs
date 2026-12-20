@@ -71,7 +71,7 @@ async function run() {
     };
 
     // 3. ExportButtons: 401 inline alert with login link
-    await page.getByRole("button", { name: "Xuất PO CSV" }).click();
+    await page.getByRole("button", { name: "Xuất đề xuất nhập hàng" }).click();
     const exportAlert = page.locator('[role="alert"]', { hasText: /đăng nhập quản trị|Admin\/Store Manager/i }).first();
     await exportAlert.waitFor({ timeout: 10_000 });
     const exportLoginLink = exportAlert.getByRole("link", { name: "Đăng nhập quản trị" });

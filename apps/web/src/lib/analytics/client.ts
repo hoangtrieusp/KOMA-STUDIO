@@ -11,7 +11,7 @@ import { AnalyticsApiError, parseProblemResponse } from "./problem";
 const DEFAULT_TIMEOUT_MS = 45_000;
 
 function getPublicApiBase(): string {
-  return (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+  return (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").trim().replace(/\/+$/, "");
 }
 
 function buildCombinedSignal(

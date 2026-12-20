@@ -113,7 +113,7 @@ export function ExportButtons({ filters }: ExportButtonsProps) {
           className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:opacity-60"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
-          {busyKind === "po" ? "Đang xuất PO…" : "Xuất PO CSV"}
+          {busyKind === "po" ? "Đang tải..." : "Xuất đề xuất nhập hàng"}
         </button>
         <button
           type="button"
@@ -122,7 +122,7 @@ export function ExportButtons({ filters }: ExportButtonsProps) {
           className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:opacity-60"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
-          {busyKind === "transfers" ? "Đang xuất điều chuyển…" : "Xuất điều chuyển CSV"}
+          {busyKind === "transfers" ? "Đang tải..." : "Xuất phiếu điều chuyển"}
         </button>
       </div>
 
