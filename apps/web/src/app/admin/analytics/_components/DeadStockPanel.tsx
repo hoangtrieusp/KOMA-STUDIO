@@ -210,7 +210,7 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
             <div>
               <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
                 <Layers className="h-4 w-4 text-stone-700" aria-hidden="true" />
-                Sản phẩm thiếu / gãy size
+                Sản phẩm lẻ size
               </h2>
               <p className="mt-0.5 text-xs text-stone-500">
                 Dòng hàng còn tồn nhưng bị khuyết kích cỡ phổ biến
@@ -231,7 +231,7 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
                 <table className="w-full min-w-[420px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-stone-200 text-stone-500">
-                      <th className="py-2 pr-2 font-medium">Sản phẩm &amp; Kho</th>
+                      <th className="py-2 pr-2 font-medium">Sản phẩm</th>
                       <th className="py-2 pl-2 text-right font-medium">Tồn theo kích cỡ</th>
                     </tr>
                   </thead>

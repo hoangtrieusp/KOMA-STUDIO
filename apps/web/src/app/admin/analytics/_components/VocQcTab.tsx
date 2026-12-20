@@ -13,17 +13,17 @@ interface VocQcTabProps {
 }
 
 const ASPECT_LABELS: Record<string, { name: string; hint: string }> = {
-  chat_lieu: { name: "Chất liệu & Vải", hint: "Độ mềm, thoáng mát, co giãn, độ bền vải" },
-  kich_co: { name: "Kích cỡ & Form dáng", hint: "Độ vừa vặn vai, tay áo, chiều dài, bảng size" },
-  gia_ca: { name: "Giá cả & Giá trị", hint: "Mức giá so với chất lượng sản phẩm" },
-  dich_vu: { name: "Dịch vụ & Giao hàng", hint: "Tư vấn, đóng gói, thời gian giao nhận" },
-  kieu_dang: { name: "Kiểu dáng & Thiết kế", hint: "Màu sắc, đường may, thẩm mỹ tổng thể" },
+  chat_lieu: { name: "Chất liệu", hint: "Độ mềm, thoáng mát, co giãn và độ bền vải" },
+  kich_co: { name: "Kích cỡ", hint: "Độ vừa vặn vai, tay áo, chiều dài và bảng size" },
+  gia_ca: { name: "Giá bán", hint: "Mức giá so với chất lượng thực tế" },
+  dich_vu: { name: "Dịch vụ", hint: "Tư vấn, đóng gói và thời gian giao hàng" },
+  kieu_dang: { name: "Kiểu dáng", hint: "Màu sắc, đường may và thẩm mỹ tổng thể" },
 };
 
 const QC_LEVEL_META: Record<string, { label: string; badgeClass: string }> = {
   CRITICAL: { label: "Cần xử lý ngay", badgeClass: "bg-rose-100 text-rose-900 border-rose-300" },
   HIGH: { label: "Cảnh báo cao", badgeClass: "bg-orange-100 text-orange-900 border-orange-300" },
-  MEDIUM: { label: "Cần kiểm tra QC", badgeClass: "bg-amber-50 text-amber-900 border-amber-200" },
+  MEDIUM: { label: "Cần kiểm tra", badgeClass: "bg-amber-50 text-amber-900 border-amber-200" },
   OK: { label: "Theo dõi nhẹ", badgeClass: "bg-stone-100 text-stone-700 border-stone-200" },
 };
 
@@ -114,7 +114,7 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
-          <p className="text-xs font-medium text-stone-500">Đánh giá đã phân tích (AI ABSA)</p>
+          <p className="text-xs font-medium text-stone-500">Đánh giá đã phân tích</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
             {formatInt(data.analyzed_reviews)}
             <span className="ml-1.5 text-sm font-normal text-stone-400">
@@ -122,12 +122,12 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
             </span>
           </p>
           <p className="mt-1 text-xs text-stone-500">
-            Đọc tự động cảm xúc theo 5 khía cạnh thời trang
+            Tổng hợp cảm nhận khách hàng theo 5 tiêu chí sản phẩm
           </p>
         </div>
 
         <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
-          <p className="text-xs font-medium text-stone-500">Điểm mạnh nhất / Cần cải thiện</p>
+          <p className="text-xs font-medium text-stone-500">Điểm mạnh nổi bật</p>
           <p className="mt-2 text-lg font-semibold text-emerald-700">
             {bestAspect ? (ASPECT_LABELS[bestAspect.aspect_key]?.name ?? bestAspect.aspect_key) : "—"}{" "}
             <span className="font-mono text-base tabular-nums">
@@ -135,7 +135,7 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
             </span>
           </p>
           <p className="mt-1 text-xs text-stone-500">
-            Nhiều góp ý nhất:{" "}
+            Cần cải thiện nhất:{" "}
             <strong className="text-stone-800">
               {weakestAspect
                 ? `${ASPECT_LABELS[weakestAspect.aspect_key]?.name ?? weakestAspect.aspect_key} (${formatPct(weakestAspect.neg_pct)} chưa hài lòng)`
@@ -145,7 +145,7 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
         </div>
 
         <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
-          <p className="text-xs font-medium text-stone-500">Cảnh báo chất lượng QC</p>
+          <p className="text-xs font-medium text-stone-500">Sản phẩm cần kiểm tra</p>
           <p
             className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${
               data.flagged_qc_rows > 0 ? "text-amber-700" : "text-emerald-700"
@@ -154,7 +154,7 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
             {formatInt(data.flagged_qc_rows)} sản phẩm
           </p>
           <p className="mt-1 text-xs text-stone-500">
-            Trên tổng {formatInt(data.total_qc_rows)} nhóm sản phẩm đang theo dõi
+            Trên tổng {formatInt(data.total_qc_rows)} dòng sản phẩm đang theo dõi
           </p>
         </div>
       </div>
@@ -164,10 +164,10 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
               <Sparkles className="h-4 w-4 text-stone-700" aria-hidden="true" />
-              Bảng điểm 5 khía cạnh từ đánh giá khách hàng (M5 ABSA)
+              Mức độ hài lòng theo từng yếu tố
             </h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Phân loại tỷ lệ khen (xanh), trung lập (xám) và phàn nàn (đỏ) trên từng yếu tố sản phẩm
+              Tỷ lệ khách khen (xanh), trung lập (xám) và chưa hài lòng (đỏ) trên từng tiêu chí
             </p>
           </div>
           <div className="flex items-center gap-3 text-xs text-stone-600">
@@ -232,7 +232,7 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
               <MessageSquareQuote className="h-4 w-4 text-stone-700" aria-hidden="true" />
-              Cảnh báo chất lượng sản phẩm &amp; Trích dẫn bình luận khách
+              Sản phẩm khách góp ý nhiều
             </h2>
             <p className="mt-0.5 text-xs text-stone-500">
               Ưu tiên các mẫu có tỷ lệ phàn nàn cao để bộ phận sản xuất và thiết kế điều chỉnh kịp thời

@@ -14,7 +14,7 @@ interface ForecastPanelProps {
 }
 
 const WAREHOUSE_DISPLAY_NAME: Record<string, string> = {
-  "HUB-HCM": "Kho Tổng Thủ Đức (Hub)",
+  "HUB-HCM": "Kho Tổng Thủ Đức",
   "HCM-Q1": "Cửa hàng Quận 1",
   "HCM-TD": "Cửa hàng Thủ Đức",
   "HN-CG": "Cửa hàng Cầu Giấy",
@@ -170,10 +170,10 @@ export function ForecastPanel({ warehouseCode, enabled }: ForecastPanelProps) {
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
               <TrendingUp className="h-4 w-4 text-stone-700" aria-hidden="true" />
-              Dự báo nhu cầu 28 ngày &amp; Đề xuất nhập hàng
+              Dự báo nhu cầu nhập hàng (28 ngày)
             </h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Dự báo sức bán theo mô hình AI (khoảng thấp – trung bình – cao) để chủ động đặt hàng trước khi đứt mẫu
+              Ước tính sức bán 4 tuần tới để chủ động đặt hàng trước khi hết mẫu
             </p>
           </div>
           <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">

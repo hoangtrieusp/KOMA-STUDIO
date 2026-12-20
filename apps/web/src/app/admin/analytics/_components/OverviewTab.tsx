@@ -114,13 +114,13 @@ export function OverviewTab({
 
   const waterfallSteps: Array<{ label: string; value: number; tone: string; isSubtotal?: boolean }> = [
     { label: "Tổng giá trị đơn hàng", value: grossBeforeDiscount, tone: "bg-stone-800", isSubtotal: true },
-    { label: "Giảm giá & Hoàn tiền", value: -(kpis.discount_total_vnd + kpis.refund_total_vnd), tone: "bg-amber-500" },
+    { label: "Giảm giá, hoàn tiền", value: -(kpis.discount_total_vnd + kpis.refund_total_vnd), tone: "bg-amber-500" },
     { label: "Doanh thu thuần", value: kpis.net_revenue_vnd, tone: "bg-stone-700", isSubtotal: true },
     ...(kpis.shipping_and_other_delta_vnd !== 0
-      ? [{ label: "Vận chuyển & điều chỉnh", value: kpis.shipping_and_other_delta_vnd, tone: "bg-sky-600" }]
+      ? [{ label: "Phí vận chuyển", value: kpis.shipping_and_other_delta_vnd, tone: "bg-sky-600" }]
       : []),
     ...(totalPlatformFees > 0
-      ? [{ label: "Phí sàn & thuế khấu trừ", value: -totalPlatformFees, tone: "bg-rose-600" }]
+      ? [{ label: "Phí sàn, thuế khấu trừ", value: -totalPlatformFees, tone: "bg-rose-600" }]
       : []),
     { label: "Tiền thực nhận về ví", value: kpis.net_payout_vnd, tone: "bg-emerald-600", isSubtotal: true },
     { label: "Giá vốn hàng bán", value: -kpis.cogs_vnd, tone: "bg-orange-500" },
@@ -182,8 +182,8 @@ export function OverviewTab({
           </p>
           <p className="mt-1.5 text-xs text-stone-500">
             {totalPlatformFees > 0
-              ? `Đã trừ phí & thuế sàn: ${formatVndCompact(totalPlatformFees)}`
-              : "Không phát sinh phí & thuế sàn"}
+              ? `Đã trừ phí sàn, thuế: ${formatVndCompact(totalPlatformFees)}`
+              : "Không phát sinh phí sàn"}
           </p>
         </div>
 
@@ -232,7 +232,7 @@ export function OverviewTab({
           </span>
         </div>
         <div className="flex flex-col gap-0.5">
-          <span className="text-[11px] font-medium text-stone-500">Tỷ lệ hoàn / trả hàng</span>
+          <span className="text-[11px] font-medium text-stone-500">Tỷ lệ trả hàng</span>
           <span
             className={`font-mono text-sm font-semibold tabular-nums ${
               kpis.return_rate_pct > 6
@@ -246,7 +246,7 @@ export function OverviewTab({
           </span>
         </div>
         <div className="flex flex-col gap-0.5">
-          <span className="text-[11px] font-medium text-stone-500">Tổng giảm giá &amp; khuyến mãi</span>
+          <span className="text-[11px] font-medium text-stone-500">Tổng tiền giảm giá</span>
           <span className="font-mono text-sm font-semibold tabular-nums text-stone-900">
             {formatVnd(kpis.discount_total_vnd)}
           </span>
@@ -267,7 +267,7 @@ export function OverviewTab({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm xl:col-span-5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-stone-900">Cơ cấu doanh thu &amp; lợi nhuận</h2>
+            <h2 className="text-base font-semibold text-stone-900">Chi tiết doanh thu, lợi nhuận</h2>
             <span
               title={
                 isReconciled

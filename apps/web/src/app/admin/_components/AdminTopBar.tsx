@@ -94,7 +94,7 @@ export function AdminTopBar() {
           </Link>
           <span className="hidden h-4 w-px bg-stone-200 sm:inline-block" aria-hidden="true" />
           <span className="hidden truncate text-xs font-medium text-stone-500 sm:inline">
-            Cổng quản trị bán hàng &amp; tồn kho
+            Quản trị kinh doanh
           </span>
         </div>
 

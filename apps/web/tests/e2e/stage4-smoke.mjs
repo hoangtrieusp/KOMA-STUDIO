@@ -81,15 +81,15 @@ async function run() {
     };
 
     // 4. RiskTab: triage buttons + 401 inline alert when unauthenticated
-    await page.getByRole("button", { name: "Rủi ro & Vận hành" }).click();
-    await page.getByText("Cảnh báo gian lận & bất thường").waitFor({ timeout: 25_000 });
+    await page.getByRole("button", { name: "Cảnh báo" }).click();
+    await page.getByText("Cảnh báo đơn hàng bất thường").waitFor({ timeout: 25_000 });
     const triageBtn = page.locator("table tbody tr button").first();
     const hasTriageBtn = await triageBtn.isVisible().catch(() => false);
     let triage401AlertVisible = false;
     let triage401LoginLink = false;
     if (hasTriageBtn) {
       await triageBtn.click();
-      const riskAlert = page.locator("section", { hasText: "Cảnh báo gian lận" }).locator('[role="alert"]').first();
+      const riskAlert = page.locator("section", { hasText: "Cảnh báo đơn hàng bất thường" }).locator('[role="alert"]').first();
       await riskAlert.waitFor({ timeout: 10_000 });
       triage401AlertVisible = await riskAlert.isVisible();
       triage401LoginLink = await riskAlert.getByRole("link", { name: "Đăng nhập quản trị" }).isVisible();

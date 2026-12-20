@@ -14,11 +14,11 @@ import { RiskTab } from "./RiskTab";
 import { VocQcTab } from "./VocQcTab";
 
 const TABS: ReadonlyArray<{ id: AnalyticsTab; label: string }> = [
-  { id: "overview", label: "Tổng quan doanh thu" },
-  { id: "merchandising", label: "Tồn kho & Hàng tồn chậm" },
-  { id: "growth", label: "Tăng trưởng & Kênh" },
-  { id: "voc", label: "Phản hồi & Chất lượng QC" },
-  { id: "risk", label: "Rủi ro & Vận hành" },
+  { id: "overview", label: "Tổng quan" },
+  { id: "merchandising", label: "Tồn kho" },
+  { id: "growth", label: "Kênh bán" },
+  { id: "voc", label: "Đánh giá" },
+  { id: "risk", label: "Cảnh báo" },
 ];
 
 export function AnalyticsShell() {
@@ -39,10 +39,10 @@ export function AnalyticsShell() {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-medium uppercase tracking-widest text-stone-500">
-            KOMA STUDIO · Quản trị kinh doanh
+            KOMA STUDIO · Báo cáo quản trị
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
-            Báo cáo bán hàng &amp; Tồn kho đa kênh
+            Tổng quan kinh doanh đa kênh
           </h1>
         </div>
         <ExportButtons filters={filters} />

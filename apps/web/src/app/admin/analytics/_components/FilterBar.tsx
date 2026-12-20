@@ -138,7 +138,7 @@ export function FilterBar({
           </label>
 
           <label className="flex flex-col gap-1 text-xs font-medium text-stone-600">
-            <span>Kho / Cửa hàng</span>
+            <span>Chi nhánh</span>
             <select
               value={filters.warehouse_code ?? ""}
               onChange={(e) => {
@@ -147,7 +147,7 @@ export function FilterBar({
               }}
               className="min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 text-sm text-stone-900 transition-colors hover:border-stone-300 focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             >
-              <option value="">Tất cả kho &amp; cửa hàng</option>
+              <option value="">Tất cả chi nhánh</option>
               {WAREHOUSE_CODES.map((code) => (
                 <option key={code} value={code}>
                   {WAREHOUSE_LABELS[code]} ({code})
