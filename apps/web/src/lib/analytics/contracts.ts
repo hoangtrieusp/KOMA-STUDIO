@@ -26,6 +26,7 @@ export type OverviewKpisV2 = components["schemas"]["OverviewKPIs"];
 export type ChannelBreakdownRowV2 = components["schemas"]["ChannelBreakdownItem"];
 export type OverviewDeltasV2 = components["schemas"]["OverviewDeltas"];
 export type OverviewResponseV2 = components["schemas"]["OverviewResponse"];
+export type DailyRevenuePointV2 = components["schemas"]["DailyRevenuePoint"];
 export type DeadStockItemV2 = components["schemas"]["DeadStockItem"];
 export type DeadStockSummaryV2 = components["schemas"]["DeadStockSummary"];
 export type MerchandisingResponseV2 = components["schemas"]["MerchandisingResponse"];

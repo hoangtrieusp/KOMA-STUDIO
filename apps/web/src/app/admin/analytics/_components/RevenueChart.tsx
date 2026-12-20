@@ -1,0 +1,251 @@
+"use client";
+
+import { useState } from "react";
+import type { DailyRevenuePointV2 } from "@/lib/analytics/contracts";
+import { formatInt, formatVnd, formatVndCompact } from "@/lib/analytics/format";
+
+interface RevenueChartProps {
+  dailySeries: DailyRevenuePointV2[];
+  previousDailySeries?: DailyRevenuePointV2[];
+}
+
+const CHART_W = 720;
+const CHART_H = 220;
+const PAD_LEFT = 56;
+const PAD_RIGHT = 16;
+const PAD_TOP = 16;
+const PAD_BOTTOM = 32;
+const PLOT_W = CHART_W - PAD_LEFT - PAD_RIGHT;
+const PLOT_H = CHART_H - PAD_TOP - PAD_BOTTOM;
+
+function formatShortDate(isoDate: string): string {
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}/${parts[1]}`;
+}
+
+export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueChartProps) {
+  const [showPrevious, setShowPrevious] = useState(previousDailySeries.length > 0);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+
+  if (dailySeries.length === 0) {
+    return (
+      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-stone-900">Biểu đồ doanh thu theo ngày</h2>
+        <p className="mt-3 text-sm text-stone-500">
+          Chưa có chuỗi dữ liệu doanh thu theo ngày cho bộ lọc hiện tại.
+        </p>
+      </section>
+    );
+  }
+
+  const hasPrevious = previousDailySeries.length > 0;
+  const maxCurrent = Math.max(...dailySeries.map((d) => d.gross_revenue_vnd), 0);
+  const maxPrev =
+    showPrevious && hasPrevious
+      ? Math.max(...previousDailySeries.map((d) => d.gross_revenue_vnd), 0)
+      : 0;
+  const maxVal = Math.max(maxCurrent, maxPrev, 1);
+
+  const count = dailySeries.length;
+  const xFor = (i: number, total: number) =>
+    total <= 1 ? PAD_LEFT + PLOT_W / 2 : PAD_LEFT + (i / (total - 1)) * PLOT_W;
+  const yFor = (val: number) => PAD_TOP + PLOT_H - (Math.max(0, val) / maxVal) * PLOT_H;
+
+  const currentPoints = dailySeries.map((d, i) => `${xFor(i, count).toFixed(1)},${yFor(d.gross_revenue_vnd).toFixed(1)}`);
+  const areaPath =
+    count > 1
+      ? `M ${xFor(0, count).toFixed(1)},${(PAD_TOP + PLOT_H).toFixed(1)} L ${currentPoints.join(" L ")} L ${xFor(count - 1, count).toFixed(1)},${(PAD_TOP + PLOT_H).toFixed(1)} Z`
+      : "";
+  const linePath = `M ${currentPoints.join(" L ")}`;
+
+  const prevPath =
+    showPrevious && hasPrevious
+      ? `M ${previousDailySeries
+          .map(
+            (d, i) =>
+              `${xFor(i, previousDailySeries.length).toFixed(1)},${yFor(d.gross_revenue_vnd).toFixed(1)}`,
+          )
+          .join(" L ")}`
+      : "";
+
+  const yTicks = [0, 0.5, 1].map((ratio) => ({
+    y: PAD_TOP + PLOT_H * (1 - ratio),
+    value: Math.round(maxVal * ratio),
+  }));
+
+  const labelStep = Math.max(1, Math.ceil(count / 6));
+  const activePoint = activeIndex !== null ? dailySeries[activeIndex] ?? null : null;
+
+  return (
+    <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-stone-900">Biểu đồ doanh thu theo ngày</h2>
+          <p className="mt-0.5 text-xs text-stone-500">
+            Doanh thu gộp hàng ngày (VND nguyên) · Di chuột hoặc chạm để xem chi tiết
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 text-xs text-stone-700">
+            <span className="h-2.5 w-2.5 rounded-full bg-stone-900" aria-hidden="true" />
+            Kỳ hiện tại
+          </span>
+          {hasPrevious ? (
+            <button
+              type="button"
+              onClick={() => setShowPrevious((v) => !v)}
+              aria-pressed={showPrevious}
+              className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors ${
+                showPrevious
+                  ? "border-stone-400 bg-stone-100 text-stone-900"
+                  : "border-stone-200 bg-white text-stone-500 hover:bg-stone-50"
+              }`}
+            >
+              <span
+                className={`h-0.5 w-3 border-t-2 border-dashed ${
+                  showPrevious ? "border-stone-500" : "border-stone-300"
+                }`}
+                aria-hidden="true"
+              />
+              Kỳ trước
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {activePoint ? (
+        <div
+          role="status"
+          className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-700"
+        >
+          <span className="font-semibold text-stone-900">
+            {formatShortDate(activePoint.revenue_date)} ({activePoint.revenue_date})
+          </span>
+          <span>
+            Doanh thu gộp:{" "}
+            <strong className="font-mono tabular-nums text-stone-900">
+              {formatVnd(activePoint.gross_revenue_vnd)}
+            </strong>
+          </span>
+          <span>
+            Số đơn:{" "}
+            <strong className="font-mono tabular-nums text-stone-900">
+              {formatInt(activePoint.order_count)}
+            </strong>
+          </span>
+          <span>
+            Giảm giá:{" "}
+            <strong className="font-mono tabular-nums text-stone-900">
+              {formatVnd(activePoint.discount_total_vnd)}
+            </strong>
+          </span>
+        </div>
+      ) : (
+        <div className="mt-3 h-[34px] text-xs text-stone-400 flex items-center">
+          Tổng {formatInt(count)} ngày trong kỳ báo cáo
+        </div>
+      )}
+
+      <div className="mt-2 w-full overflow-x-auto">
+        <svg
+          viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+          className="h-auto w-full min-w-[320px] select-none"
+          role="img"
+          aria-label="Biểu đồ đường doanh thu gộp theo ngày"
+          onMouseLeave={() => setActiveIndex(null)}
+        >
+          {yTicks.map((t) => (
+            <g key={t.value}>
+              <line
+                x1={PAD_LEFT}
+                x2={CHART_W - PAD_RIGHT}
+                y1={t.y}
+                y2={t.y}
+                stroke="#e7e5e4"
+                strokeWidth="1"
+              />
+              <text
+                x={PAD_LEFT - 8}
+                y={t.y + 4}
+                textAnchor="end"
+                className="fill-stone-500 text-[10px] font-mono"
+              >
+                {formatVndCompact(t.value)}
+              </text>
+            </g>
+          ))}
+
+          {areaPath ? <path d={areaPath} fill="#1c1917" fillOpacity="0.06" /> : null}
+
+          {prevPath ? (
+            <path
+              d={prevPath}
+              fill="none"
+              stroke="#78716c"
+              strokeWidth="1.75"
+              strokeDasharray="4 4"
+            />
+          ) : null}
+
+          <path d={linePath} fill="none" stroke="#1c1917" strokeWidth="2.25" strokeLinejoin="round" />
+
+          {dailySeries.map((d, i) => {
+            const x = xFor(i, count);
+            const y = yFor(d.gross_revenue_vnd);
+            const isActive = activeIndex === i;
+            const showLabel = i === 0 || i === count - 1 || i % labelStep === 0;
+            const hitW = count > 1 ? Math.max(10, PLOT_W / (count - 1)) : PLOT_W;
+
+            return (
+              <g key={d.revenue_date}>
+                {isActive ? (
+                  <line
+                    x1={x}
+                    x2={x}
+                    y1={PAD_TOP}
+                    y2={PAD_TOP + PLOT_H}
+                    stroke="#a8a29e"
+                    strokeWidth="1"
+                    strokeDasharray="3 3"
+                  />
+                ) : null}
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={isActive ? 4.5 : count <= 14 ? 3 : 0}
+                  fill="#1c1917"
+                  stroke="#ffffff"
+                  strokeWidth={isActive ? 2 : 1}
+                />
+                {showLabel ? (
+                  <text
+                    x={x}
+                    y={CHART_H - 10}
+                    textAnchor={i === 0 ? "start" : i === count - 1 ? "end" : "middle"}
+                    className="fill-stone-500 text-[10px] font-mono"
+                  >
+                    {formatShortDate(d.revenue_date)}
+                  </text>
+                ) : null}
+                <rect
+                  x={x - hitW / 2}
+                  y={PAD_TOP}
+                  width={hitW}
+                  height={PLOT_H}
+                  fill="transparent"
+                  className="cursor-crosshair"
+                  onMouseEnter={() => setActiveIndex(i)}
+                  onFocus={() => setActiveIndex(i)}
+                  tabIndex={0}
+                  aria-label={`${d.revenue_date}: ${formatVnd(d.gross_revenue_vnd)}, ${formatInt(d.order_count)} đơn`}
+                />
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </section>
+  );
+}

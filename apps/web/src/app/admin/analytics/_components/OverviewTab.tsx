@@ -5,6 +5,7 @@ import type { AnalyticsQueryFilters, OverviewResponseV2 } from "@/lib/analytics/
 import { formatInt, formatPct, formatVnd, formatVndCompact } from "@/lib/analytics/format";
 import type { ProblemDetails } from "@/lib/analytics/problem";
 import { ProblemBanner } from "./ProblemBanner";
+import { RevenueChart } from "./RevenueChart";
 
 interface OverviewTabProps {
   data: OverviewResponseV2 | null;
@@ -159,6 +160,11 @@ export function OverviewTab({
       {!deltas ? (
         <p className="text-xs text-stone-500">Kỳ trước chưa có dữ liệu để tính tăng trưởng PoP (hiển thị —).</p>
       ) : null}
+
+      <RevenueChart
+        dailySeries={data.daily_series}
+        previousDailySeries={data.previous_daily_series}
+      />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm xl:col-span-5">
