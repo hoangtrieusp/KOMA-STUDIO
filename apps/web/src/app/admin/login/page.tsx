@@ -38,7 +38,7 @@ export default async function AdminLoginPage({
             Đăng nhập quản trị
           </h1>
           <p className="mt-1 text-xs text-neutral-500">
-            Sử dụng tài khoản Admin hoặc Quản lý chi nhánh để truy cập Analytics và vận hành.
+            Sử dụng tài khoản Quản trị viên hoặc Quản lý cửa hàng để truy cập báo cáo và vận hành.
           </p>
         </div>
 

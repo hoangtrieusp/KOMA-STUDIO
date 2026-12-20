@@ -186,7 +186,7 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
               <Users className="h-4 w-4 text-stone-700" aria-hidden="true" />
-              Đối tác Affiliate
+              Đối tác tiếp thị liên kết
             </h2>
             <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
               {formatInt(affiliate_partners.length)} đối tác
@@ -239,7 +239,7 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
                 {affiliate_partners.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-6 text-center text-sm text-stone-500">
-                      Chưa có đối tác Affiliate nào trong kỳ lọc.
+                      Chưa có đối tác tiếp thị liên kết nào trong kỳ lọc.
                     </td>
                   </tr>
                 ) : null}
@@ -250,12 +250,12 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
       </div>
 
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-stone-900">Hiệu quả theo nguồn UTM</h2>
+        <h2 className="text-base font-semibold text-stone-900">Hiệu quả theo nguồn truy cập</h2>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[560px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
-                <th className="py-2.5 pr-3 font-medium">Nguồn UTM</th>
+                <th className="py-2.5 pr-3 font-medium">Nguồn truy cập</th>
                 <th className="px-3 py-2.5 text-right font-medium">Xem trang</th>
                 <th className="px-3 py-2.5 text-right font-medium">Thêm giỏ</th>
                 <th className="px-3 py-2.5 text-right font-medium">Mua hàng</th>
@@ -277,7 +277,7 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
               {utm_breakdown.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-6 text-center text-sm text-stone-500">
-                    Chưa có dữ liệu UTM trong kỳ lọc.
+                    Chưa có dữ liệu nguồn truy cập trong kỳ lọc.
                   </td>
                 </tr>
               ) : null}

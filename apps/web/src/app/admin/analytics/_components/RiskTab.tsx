@@ -28,6 +28,13 @@ const SEVERITY_BADGE: Record<string, string> = {
   LOW: "bg-stone-100 text-stone-800",
 };
 
+const SEVERITY_LABEL: Record<string, string> = {
+  CRITICAL: "Nghiêm trọng",
+  HIGH: "Cao",
+  MEDIUM: "Trung bình",
+  LOW: "Thấp",
+};
+
 const STATUS_LABEL: Record<string, string> = {
   OPEN: "Mở",
   REVIEWING: "Đang xem xét",
@@ -254,7 +261,7 @@ export function RiskTab({ enabled }: RiskTabProps) {
 
         <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Chuỗi kiểm toán</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Nhật ký hệ thống</p>
             <ShieldCheck
               className={`h-4 w-4 ${data.audit_chain_intact ? "text-emerald-700" : "text-rose-700"}`}
               aria-hidden="true"
@@ -264,13 +271,13 @@ export function RiskTab({ enabled }: RiskTabProps) {
             {data.audit_chain_intact ? "Toàn vẹn" : "Cần kiểm tra"}
           </p>
           <p className="mt-1 text-xs text-stone-500">
-            {formatInt(data.audit_events_count)} sự kiện audit
+            {formatInt(data.audit_events_count)} bản ghi nhật ký
           </p>
         </div>
 
         <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-stone-500">RAM FastAPI (RSS)</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Bộ nhớ máy chủ</p>
             <Cpu className={`h-4 w-4 ${isRssHealthy ? "text-emerald-700" : "text-rose-700"}`} aria-hidden="true" />
           </div>
           <p className="mt-2 font-mono text-xl font-semibold tabular-nums text-stone-900">
@@ -338,7 +345,7 @@ export function RiskTab({ enabled }: RiskTabProps) {
                   <tr key={alert.id} className="hover:bg-stone-50">
                     <td className="py-3 pr-3">
                       <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeClass}`}>
-                        {alert.severity}
+                        {SEVERITY_LABEL[alert.severity?.toUpperCase?.() ?? ""] ?? alert.severity}
                       </span>
                     </td>
                     <td className="px-3 py-3 text-stone-900">

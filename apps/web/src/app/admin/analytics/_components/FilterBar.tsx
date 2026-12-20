@@ -27,7 +27,7 @@ const CHANNEL_LABELS: Record<AnalyticsChannel, string> = {
   WEB: "Website",
   SHOPEE: "Shopee",
   TIKTOK: "TikTok Shop",
-  POS: "POS tại quầy",
+  POS: "Bán tại cửa hàng",
 };
 
 interface FilterBarProps {

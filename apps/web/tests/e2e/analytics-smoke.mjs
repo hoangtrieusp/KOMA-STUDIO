@@ -37,7 +37,7 @@ async function run() {
       hasReconciled: Boolean(overviewText?.includes("Khớp ≤ 1 ₫")),
       hasAll4Channels:
         Boolean(overviewText?.includes("Website")) &&
-        Boolean(overviewText?.includes("POS tại quầy")) &&
+        Boolean(overviewText?.includes("Bán tại cửa hàng")) &&
         Boolean(overviewText?.includes("Shopee")) &&
         Boolean(overviewText?.includes("TikTok Shop")),
       overflow1440: await checkHorizontalOverflow(page),
@@ -45,18 +45,18 @@ async function run() {
 
     // 2. Tab 2: Merchandising & Dead Stock cursor Load More
     await page.getByRole("button", { name: "Tồn kho & Hàng tồn chậm" }).click();
-    const deadSection = page.locator("section", { hasText: /Chi tiết SKU[\u2013-]kho đọng vốn/i });
+    const deadSection = page.locator("section", { hasText: /Danh sách hàng tồn chậm đọng vốn/i });
     await deadSection.waitFor({ timeout: 25_000 });
     await deadSection.locator("table tbody tr").first().waitFor({ timeout: 25_000 });
     const p1Rows = await deadSection.locator("table tbody tr").count();
-    const loadMoreBtn = page.getByRole("button", { name: /Tải thêm SKU[\u2013-]kho/i });
+    const loadMoreBtn = page.getByRole("button", { name: /Xem thêm hàng tồn chậm/i });
     let p2Rows = p1Rows;
     if (await loadMoreBtn.isVisible()) {
       await loadMoreBtn.click();
       await page.waitForFunction(
         (prev) => {
           const heading = Array.from(document.querySelectorAll("section")).find((s) =>
-            /Chi tiết SKU[\u2013-]kho đọng vốn/i.test(s.textContent || ""),
+            /Danh sách hàng tồn chậm đọng vốn/i.test(s.textContent || ""),
           );
           return heading ? heading.querySelectorAll("table tbody tr").length > prev : false;
         },
@@ -69,7 +69,7 @@ async function run() {
     results.merchandising = {
       p1Rows,
       p2Rows,
-      hasSkuWarehouseLabel: /SKU[\u2013-]kho/i.test(deadBody),
+      hasSkuWarehouseLabel: /mặt hàng theo kho/i.test(deadBody),
       overflow1440: await checkHorizontalOverflow(page),
     };
 
@@ -79,18 +79,18 @@ async function run() {
     const growthBody = await page.textContent("body");
     results.growth = {
       hasFunnel: Boolean(growthBody?.includes("Xem sản phẩm")) && Boolean(growthBody?.includes("Hoàn tất đơn hàng")),
-      hasAffiliates: Boolean(growthBody?.includes("Đối tác Affiliate")),
-      hasUtmTable: Boolean(growthBody?.includes("Hiệu quả theo nguồn UTM")),
+      hasAffiliates: Boolean(growthBody?.includes("Đối tác tiếp thị liên kết")),
+      hasUtmTable: Boolean(growthBody?.includes("Hiệu quả theo nguồn truy cập")),
       overflow1440: await checkHorizontalOverflow(page),
     };
 
     // 4. Tab 4: Risk & Ops
     await page.getByRole("button", { name: "Rủi ro & Vận hành" }).click();
-    await page.getByText("RAM FastAPI (RSS)").waitFor({ timeout: 20_000 });
+    await page.getByText("Bộ nhớ máy chủ").waitFor({ timeout: 20_000 });
     const riskBody = await page.textContent("body");
     results.risk = {
-      hasRssMeter: Boolean(riskBody?.includes("RAM FastAPI (RSS)")),
-      hasAuditChain: Boolean(riskBody?.includes("Chuỗi kiểm toán")),
+      hasRssMeter: Boolean(riskBody?.includes("Bộ nhớ máy chủ")),
+      hasAuditChain: Boolean(riskBody?.includes("Nhật ký hệ thống")),
       hasAlertsTable: Boolean(riskBody?.includes("Cảnh báo gian lận")),
       overflow1440: await checkHorizontalOverflow(page),
     };

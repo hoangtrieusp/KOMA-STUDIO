@@ -56,7 +56,7 @@ export function ExportButtons({ filters }: ExportButtonsProps) {
             tone: "auth",
             message:
               body?.detail ||
-              "Cần đăng nhập quản trị để xuất file CSV (koma_access_token hết hạn hoặc thiếu).",
+              "Vui lòng đăng nhập tài khoản quản trị để tải báo cáo.",
             showLoginLink: true,
           });
           return;
@@ -66,7 +66,7 @@ export function ExportButtons({ filters }: ExportButtonsProps) {
             tone: "auth",
             message:
               body?.detail ||
-              "Tài khoản hiện tại không có quyền Admin/Store Manager để xuất báo cáo CSV.",
+              "Tài khoản hiện tại không có quyền Quản trị viên hoặc Quản lý cửa hàng để tải báo cáo.",
           });
           return;
         }

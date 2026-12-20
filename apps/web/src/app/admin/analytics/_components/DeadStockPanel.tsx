@@ -47,11 +47,11 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Tổng vị trí SKU–kho tồn chậm</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Mặt hàng tồn chậm theo kho</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
             {formatInt(state.totalDeadSkus)}
           </p>
-          <p className="mt-1 text-xs text-stone-500">Tính theo cặp (variant_id, warehouse_id)</p>
+          <p className="mt-1 text-xs text-stone-500">Tính riêng theo từng phân loại và từng kho</p>
         </div>
 
         <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
@@ -67,12 +67,12 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
             {formatVnd(state.tiedCapitalVnd)}
           </p>
-          <p className="mt-1 text-xs text-stone-500">Đứt size: {formatInt(state.brokenSizeRuns.length)} dòng sản phẩm</p>
+          <p className="mt-1 text-xs text-stone-500">Thiếu kích cỡ: {formatInt(state.brokenSizeRuns.length)} dòng sản phẩm</p>
         </div>
       </div>
 
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-stone-900">Phân bổ tuổi tồn kho (Aging Buckets)</h2>
+        <h2 className="text-base font-semibold text-stone-900">Phân bổ thời gian tồn kho</h2>
         <div
           className="mt-3 flex h-4 w-full overflow-hidden rounded-full bg-stone-100"
           role="img"
@@ -110,10 +110,10 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
 
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-stone-900">Chi tiết SKU–kho đọng vốn</h2>
+          <h2 className="text-base font-semibold text-stone-900">Danh sách hàng tồn chậm đọng vốn</h2>
           <p className="text-xs text-stone-600">
             Đang hiển thị <span className="font-mono font-semibold tabular-nums">{formatInt(state.items.length)}</span> /{" "}
-            <span className="font-mono font-semibold tabular-nums">{formatInt(state.totalDeadSkus)}</span> vị trí SKU–kho
+            <span className="font-mono font-semibold tabular-nums">{formatInt(state.totalDeadSkus)}</span> mặt hàng theo kho
           </p>
         </div>
 
@@ -121,7 +121,7 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
           <table className="w-full min-w-[680px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
-                <th className="py-2.5 pr-3 font-medium">SKU</th>
+                <th className="py-2.5 pr-3 font-medium">Mã hàng</th>
                 <th className="px-3 py-2.5 font-medium">Sản phẩm</th>
                 <th className="px-3 py-2.5 font-medium">Kho</th>
                 <th className="px-3 py-2.5 text-right font-medium">Tồn kho</th>
@@ -175,7 +175,7 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
               disabled={state.status === "loading_more"}
               className="min-h-[44px] rounded-xl bg-stone-900 px-6 text-sm font-medium text-stone-50 transition-colors hover:bg-stone-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             >
-              {state.status === "loading_more" ? "Đang tải thêm…" : "Tải thêm SKU–kho"}
+              {state.status === "loading_more" ? "Đang tải thêm…" : "Xem thêm hàng tồn chậm"}
             </button>
           ) : (
             <p className="text-xs text-stone-500">Đã hiển thị toàn bộ dữ liệu trong phạm vi lọc hiện tại.</p>
