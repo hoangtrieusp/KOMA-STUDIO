@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Info } from "lucide-react";
 import type { AnalyticsQueryFilters, OverviewResponseV2 } from "@/lib/analytics/contracts";
 import { formatInt, formatPct, formatVnd, formatVndCompact } from "@/lib/analytics/format";
 import type { ProblemDetails } from "@/lib/analytics/problem";
@@ -18,10 +18,45 @@ interface OverviewTabProps {
 
 const CHANNEL_NAME_MAP: Record<string, string> = {
   WEB: "Website",
-  POS: "POS tại quầy",
+  POS: "Bán tại cửa hàng",
   SHOPEE: "Shopee",
   TIKTOK: "TikTok Shop",
 };
+
+const WAREHOUSE_NAME_MAP: Record<string, string> = {
+  "HUB-HCM": "Kho Tổng Thủ Đức",
+  "HCM-Q1": "Cửa hàng Quận 1",
+  "HCM-TD": "Cửa hàng Thủ Đức",
+  "HN-CG": "Cửa hàng Cầu Giấy",
+};
+
+function DeltaBadge({ val, suffix = "%" }: { val: number | null | undefined; suffix?: string }) {
+  if (val === null || val === undefined || !Number.isFinite(val)) {
+    return <span className="text-stone-400">Chưa có kỳ trước</span>;
+  }
+  const isPositive = val > 0;
+  const isNegative = val < 0;
+  const formatted = `${val > 0 ? "+" : ""}${val.toFixed(1).replace(".", ",")}${suffix}`;
+
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+        isPositive
+          ? "bg-emerald-50 text-emerald-700"
+          : isNegative
+            ? "bg-rose-50 text-rose-700"
+            : "bg-stone-100 text-stone-600"
+      }`}
+    >
+      {isPositive ? (
+        <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+      ) : isNegative ? (
+        <ArrowDownRight className="h-3 w-3" aria-hidden="true" />
+      ) : null}
+      {formatted}
+    </span>
+  );
+}
 
 export function OverviewTab({
   data,
@@ -59,26 +94,38 @@ export function OverviewTab({
   const isEmptySelection = kpis.order_count === 0;
   const isHubPosCombo = filters.warehouse_code === "HUB-HCM" && filters.channel === "POS";
 
-  const showCm1Badge = kpis.opex_basis === "MISSING" || kpis.reported_cm2_is_cm1;
+  const showCm1Note = kpis.opex_basis === "MISSING" || kpis.reported_cm2_is_cm1;
   const sumChannelCm1 = channel_breakdown.reduce((acc, row) => acc + Math.trunc(row.cm1_vnd), 0);
   const maxTolerance = rounding_meta?.max_reconciliation_delta_vnd ?? 1;
   const cm1Delta = Math.abs(sumChannelCm1 - Math.trunc(kpis.cm1_vnd));
   const isReconciled = channel_breakdown.length === 0 || cm1Delta <= maxTolerance;
 
-  const waterfallBase = Math.max(kpis.gross_revenue_vnd, 1);
-  const waterfallSteps: Array<{ label: string; value: number; tone: string }> = [
-    { label: "Doanh thu gộp", value: kpis.gross_revenue_vnd, tone: "bg-stone-800" },
-    { label: "Giảm giá & Hoàn tiền", value: -(kpis.discount_total_vnd + kpis.refund_total_vnd), tone: "bg-amber-600" },
-    { label: "Doanh thu thuần", value: kpis.net_revenue_vnd, tone: "bg-stone-700" },
-    { label: "Vận chuyển & điều chỉnh", value: kpis.shipping_and_other_delta_vnd, tone: "bg-sky-700" },
-    { label: "Phí sàn & thuế khấu trừ", value: -(kpis.marketplace_fee_vnd + kpis.tax_withheld_vnd), tone: "bg-rose-700" },
-    { label: "Tiền thực nhận về ví", value: kpis.net_payout_vnd, tone: "bg-emerald-700" },
-    { label: "Giá vốn hàng bán", value: -kpis.cogs_vnd, tone: "bg-orange-700" },
-    { label: "Lợi nhuận sau phí (chưa trừ chi phí vận hành)", value: kpis.cm1_vnd, tone: "bg-teal-700" },
+  const totalPlatformFees = kpis.marketplace_fee_vnd + kpis.tax_withheld_vnd;
+  const grossBeforeDiscount =
+    kpis.gross_subtotal_vnd > 0 ? kpis.gross_subtotal_vnd : kpis.gross_revenue_vnd;
+  const waterfallBase = Math.max(grossBeforeDiscount, 1);
+
+  const waterfallSteps: Array<{ label: string; value: number; tone: string; isSubtotal?: boolean }> = [
+    { label: "Tổng giá trị đơn hàng", value: grossBeforeDiscount, tone: "bg-stone-800", isSubtotal: true },
+    { label: "Giảm giá & Hoàn tiền", value: -(kpis.discount_total_vnd + kpis.refund_total_vnd), tone: "bg-amber-500" },
+    { label: "Doanh thu thuần", value: kpis.net_revenue_vnd, tone: "bg-stone-700", isSubtotal: true },
+    ...(kpis.shipping_and_other_delta_vnd !== 0
+      ? [{ label: "Vận chuyển & điều chỉnh", value: kpis.shipping_and_other_delta_vnd, tone: "bg-sky-600" }]
+      : []),
+    ...(totalPlatformFees > 0
+      ? [{ label: "Phí sàn & thuế khấu trừ", value: -totalPlatformFees, tone: "bg-rose-600" }]
+      : []),
+    { label: "Tiền thực nhận về ví", value: kpis.net_payout_vnd, tone: "bg-emerald-600", isSubtotal: true },
+    { label: "Giá vốn hàng bán", value: -kpis.cogs_vnd, tone: "bg-orange-500" },
+    { label: "Lợi nhuận sau phí", value: kpis.cm1_vnd, tone: "bg-teal-600", isSubtotal: true },
   ];
 
-  const popText = (val: number | null | undefined, suffix = "%") =>
-    val === null || val === undefined ? "—" : `${val > 0 ? "+" : ""}${val.toFixed(1)}${suffix}`;
+  const scopeLabel = [
+    filters.warehouse_code ? WAREHOUSE_NAME_MAP[filters.warehouse_code] ?? filters.warehouse_code : null,
+    filters.channel ? CHANNEL_NAME_MAP[filters.channel] ?? filters.channel : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className={`space-y-6 transition-opacity ${isLoading ? "opacity-60" : "opacity-100"}`}>
@@ -106,60 +153,61 @@ export function OverviewTab({
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Doanh thu thuần</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-stone-500">Doanh thu thuần</p>
+            <DeltaBadge val={deltas?.net_revenue_pct} />
+          </div>
+          <p className="mt-2.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-stone-900">
             {formatVnd(kpis.net_revenue_vnd)}
           </p>
-          <p className="mt-1 text-xs text-stone-600">
-            {formatInt(kpis.order_count)} đơn · So kỳ trước: {popText(deltas?.net_revenue_pct)}
+          <p className="mt-1.5 text-xs text-stone-500">
+            {formatInt(kpis.order_count)} đơn · Đơn TB {formatVnd(kpis.aov_vnd)}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Tiền thực nhận về ví</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-stone-500">Tiền thực nhận về ví</p>
+          </div>
+          <p className="mt-2.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-stone-900">
             {formatVnd(kpis.net_payout_vnd)}
           </p>
-          <p className="mt-1 text-xs text-stone-600">
-            Phí &amp; thuế sàn: {formatVndCompact(kpis.marketplace_fee_vnd + kpis.tax_withheld_vnd)}
+          <p className="mt-1.5 text-xs text-stone-500">
+            {totalPlatformFees > 0
+              ? `Đã trừ phí & thuế sàn: ${formatVndCompact(totalPlatformFees)}`
+              : "Không phát sinh phí & thuế sàn"}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Biên lợi nhuận gộp</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-stone-500">Biên lợi nhuận gộp</p>
+            <DeltaBadge val={deltas?.gross_margin_pp} suffix=" đ%" />
+          </div>
+          <p className="mt-2.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-stone-900">
             {formatPct(kpis.gross_margin_pct)}
           </p>
-          <p className="mt-1 text-xs text-stone-600">
-            {formatVndCompact(kpis.gross_margin_vnd)} · So kỳ trước: {popText(deltas?.gross_margin_pp, " điểm %")}
+          <p className="mt-1.5 text-xs text-stone-500">
+            Lợi nhuận gộp: {formatVndCompact(kpis.gross_margin_vnd)}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-stone-600">Lợi nhuận sau phí</p>
-            {showCm1Badge ? (
-              <span
-                title="Tính theo lợi nhuận đóng góp CM1, chưa khấu trừ chi phí vận hành cửa hàng (OPEX)."
-                className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900"
-              >
-                Chưa trừ chi phí vận hành
-              </span>
-            ) : null}
+            <p className="text-xs font-medium text-stone-500">Lợi nhuận sau phí</p>
+            <span className="rounded-md bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-stone-700">
+              {formatPct(kpis.cm1_margin_pct)}
+            </span>
           </div>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+          <p className="mt-2.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-stone-900">
             {formatVnd(kpis.cm1_vnd)}
           </p>
-          <p className="mt-1 text-xs text-stone-600">
-            Tỉ suất: {formatPct(kpis.cm1_margin_pct)} · Đơn trung bình: {formatVndCompact(kpis.aov_vnd)}
+          <p className="mt-1.5 text-xs text-stone-500">
+            {showCm1Note ? "Chưa trừ chi phí vận hành cửa hàng" : `Tỉ suất lợi nhuận: ${formatPct(kpis.cm1_margin_pct)}`}
           </p>
         </div>
       </div>
-
-      {!deltas ? (
-        <p className="text-xs text-stone-500">Kỳ trước chưa có dữ liệu để so sánh tăng trưởng.</p>
-      ) : null}
 
       <RevenueChart
         dailySeries={data.daily_series}
@@ -167,12 +215,17 @@ export function OverviewTab({
       />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm xl:col-span-5">
+        <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm xl:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-stone-900">Cơ cấu doanh thu &amp; lợi nhuận</h2>
             <span
+              title={
+                isReconciled
+                  ? "Tổng theo từng kênh khớp hoàn toàn với số tổng toàn kỳ (sai số làm tròn ≤ 1 ₫)."
+                  : `Chênh lệch đối soát giữa tổng kỳ và tổng kênh: ${formatVnd(cm1Delta)}`
+              }
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                isReconciled ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"
+                isReconciled ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-800"
               }`}
             >
               {isReconciled ? (
@@ -180,18 +233,28 @@ export function OverviewTab({
               ) : (
                 <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              {isReconciled ? "Khớp ≤ 1 ₫" : `Lệch ${formatVnd(cm1Delta)}`}
+              {isReconciled ? "Đã đối soát" : `Lệch ${formatVnd(cm1Delta)}`}
             </span>
           </div>
 
-          <ul className="mt-4 space-y-2.5">
+          <ul className="mt-4 space-y-3">
             {waterfallSteps.map((step) => {
-              const widthPct = Math.min(100, Math.max(4, Math.round((Math.abs(step.value) / waterfallBase) * 100)));
+              const widthPct = Math.min(100, Math.max(3, Math.round((Math.abs(step.value) / waterfallBase) * 100)));
               return (
                 <li key={step.label} className="space-y-1">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-stone-700">{step.label}</span>
-                    <span className="font-mono font-medium tabular-nums text-stone-900">
+                    <span className={step.isSubtotal ? "font-medium text-stone-900" : "text-stone-600"}>
+                      {step.label}
+                    </span>
+                    <span
+                      className={`font-mono tabular-nums ${
+                        step.value < 0
+                          ? "text-rose-700"
+                          : step.isSubtotal
+                            ? "font-semibold text-stone-900"
+                            : "font-medium text-stone-800"
+                      }`}
+                    >
                       {step.value < 0 ? "-" : ""}
                       {formatVnd(Math.abs(step.value))}
                     </span>
@@ -205,46 +268,54 @@ export function OverviewTab({
           </ul>
         </section>
 
-        <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm xl:col-span-7">
-          <h2 className="text-base font-semibold text-stone-900">So sánh hiệu quả 4 kênh bán</h2>
-          <p className="mt-1 text-xs text-stone-500">
-            Thuế sàn khấu trừ theo Nghị định 252/2026/NĐ-CP. Số liệu tiền tệ làm tròn số nguyên VND.
-          </p>
+        <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm xl:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-stone-900">Hiệu quả theo kênh bán</h2>
+            {scopeLabel ? (
+              <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+                {scopeLabel}
+              </span>
+            ) : null}
+          </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+            <table className="w-full min-w-[540px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
-                  <th className="py-2.5 pr-3 font-medium">Kênh</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Đơn</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Doanh thu gộp</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Phí sàn (%)</th>
+                <tr className="border-b border-stone-200 text-xs text-stone-500">
+                  <th className="py-2.5 pr-3 font-medium">Kênh bán</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Số đơn</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Doanh thu thuần</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Phí sàn</th>
                   <th className="px-3 py-2.5 text-right font-medium">Lợi nhuận sau phí</th>
-                  <th className="py-2.5 pl-3 text-right font-medium">Tỉ suất LN</th>
+                  <th className="py-2.5 pl-3 text-right font-medium">Tỉ suất</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
                 {channel_breakdown.map((row) => {
                   const feeRate = row.gross_revenue_vnd > 0 ? (row.fee_vnd / row.gross_revenue_vnd) * 100 : 0;
+                  const isEmptyRow = row.order_count === 0;
                   return (
-                    <tr key={row.channel} className="hover:bg-stone-50">
-                      <td className="py-3 pr-3 font-medium text-stone-900">
+                    <tr
+                      key={row.channel}
+                      className={`transition-colors hover:bg-stone-50/80 ${isEmptyRow ? "text-stone-400" : ""}`}
+                    >
+                      <td className={`py-3 pr-3 font-medium ${isEmptyRow ? "text-stone-400" : "text-stone-900"}`}>
                         {CHANNEL_NAME_MAP[row.channel] ?? row.channel}
                       </td>
-                      <td className="px-3 py-3 text-right font-mono tabular-nums text-stone-700">
-                        {formatInt(row.order_count)}
+                      <td className="px-3 py-3 text-right font-mono tabular-nums">
+                        {isEmptyRow ? "—" : formatInt(row.order_count)}
                       </td>
-                      <td className="px-3 py-3 text-right font-mono tabular-nums text-stone-900">
-                        {formatVnd(row.gross_revenue_vnd)}
+                      <td className={`px-3 py-3 text-right font-mono tabular-nums ${isEmptyRow ? "" : "text-stone-900"}`}>
+                        {isEmptyRow ? "—" : formatVnd(row.gross_revenue_vnd)}
                       </td>
-                      <td className="px-3 py-3 text-right font-mono tabular-nums text-stone-700">
-                        {formatPct(feeRate, 2)}
+                      <td className="px-3 py-3 text-right font-mono tabular-nums">
+                        {!isEmptyRow && feeRate > 0 ? formatPct(feeRate, 1) : "—"}
                       </td>
-                      <td className="px-3 py-3 text-right font-mono font-medium tabular-nums text-stone-900">
-                        {formatVnd(row.cm1_vnd)}
+                      <td className={`px-3 py-3 text-right font-mono tabular-nums ${isEmptyRow ? "" : "font-medium text-stone-900"}`}>
+                        {isEmptyRow ? "—" : formatVnd(row.cm1_vnd)}
                       </td>
-                      <td className="py-3 pl-3 text-right font-mono tabular-nums text-stone-700">
-                        {formatPct(row.cm1_margin_pct)}
+                      <td className="py-3 pl-3 text-right font-mono tabular-nums">
+                        {isEmptyRow ? "—" : formatPct(row.cm1_margin_pct)}
                       </td>
                     </tr>
                   );
@@ -252,6 +323,10 @@ export function OverviewTab({
               </tbody>
             </table>
           </div>
+
+          <p className="mt-4 text-[11px] text-stone-400">
+            Thuế sàn khấu trừ được tính theo Nghị định 252/2026/NĐ-CP. Toàn bộ số tiền hiển thị theo đơn vị VND.
+          </p>
         </section>
       </div>
     </div>

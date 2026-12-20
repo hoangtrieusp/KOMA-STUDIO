@@ -23,9 +23,9 @@ export function formatVndCompact(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   const sign = value < 0 ? "-" : "";
   const abs = Math.abs(Math.trunc(value));
-  if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(2)} tỷ`;
-  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)} tr`;
-  if (abs >= 1_000) return `${sign}${Math.round(abs / 1_000)}K ₫`;
+  if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(2).replace(".", ",")} tỷ`;
+  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1).replace(".", ",")} tr`;
+  if (abs >= 1_000) return `${sign}${INT_FORMATTER.format(abs)} ₫`;
   return `${sign}${INT_FORMATTER.format(abs)} ₫`;
 }
 
@@ -36,7 +36,14 @@ export function formatInt(value: number | null | undefined): string {
 
 export function formatPct(value: number | null | undefined, digits = 1): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
-  return `${value.toFixed(digits)}%`;
+  return `${value.toFixed(digits).replace(".", ",")}%`;
+}
+
+export function formatDateVi(isoDate: string | null | undefined): string {
+  if (!isoDate) return "—";
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
 export function assertVndInteger(label: string, value: number): void {

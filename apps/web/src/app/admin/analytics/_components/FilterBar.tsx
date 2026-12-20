@@ -1,5 +1,6 @@
 "use client";
 
+import { RotateCcw } from "lucide-react";
 import {
   ANALYTICS_CHANNELS,
   WAREHOUSE_CODES,
@@ -13,7 +14,7 @@ const PRESETS: ReadonlyArray<{ days: 7 | 30 | 90 | 180 | 365; label: string }> =
   { days: 30, label: "30 ngày" },
   { days: 90, label: "90 ngày" },
   { days: 180, label: "180 ngày" },
-  { days: 365, label: "365 ngày" },
+  { days: 365, label: "1 năm" },
 ];
 
 const WAREHOUSE_LABELS: Record<WarehouseCode, string> = {
@@ -52,39 +53,56 @@ export function FilterBar({
   return (
     <section
       aria-label="Bộ lọc phân tích"
-      className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
+      className="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-sm"
     >
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Khoảng thời gian nhanh">
-          {PRESETS.map((preset) => {
-            const isActive = activeDays === preset.days;
-            return (
-              <button
-                key={preset.days}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => onPreset(preset.days)}
-                className={`min-h-[44px] rounded-xl px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 ${
-                  isActive
-                    ? "bg-stone-900 text-stone-50"
-                    : "border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
-                }`}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
+      <div className="flex flex-col gap-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div
+            className="inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-xl bg-stone-100 p-1"
+            role="group"
+            aria-label="Khoảng thời gian nhanh"
+          >
+            {PRESETS.map((preset) => {
+              const isActive = activeDays === preset.days;
+              return (
+                <button
+                  key={preset.days}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => onPreset(preset.days)}
+                  className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-all sm:px-3 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 ${
+                    isActive
+                      ? "bg-stone-900 text-stone-50 shadow-xs"
+                      : "text-stone-600 hover:bg-white/80 hover:text-stone-900"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={onReset}
+            disabled={isLoading}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Đặt lại bộ lọc
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="flex flex-col gap-1 text-xs font-medium text-stone-600">
             <span>Từ ngày</span>
             <input
               type="date"
+              lang="vi"
               value={filters.start_date}
               max={filters.end_date}
               onChange={(e) => onChange({ start_date: e.target.value })}
-              className="min-h-[44px] rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+              className="min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 text-sm text-stone-900 transition-colors hover:border-stone-300 focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             />
           </label>
 
@@ -92,10 +110,11 @@ export function FilterBar({
             <span>Đến ngày</span>
             <input
               type="date"
+              lang="vi"
               value={filters.end_date}
               min={filters.start_date}
               onChange={(e) => onChange({ end_date: e.target.value })}
-              className="min-h-[44px] rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+              className="min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 text-sm text-stone-900 transition-colors hover:border-stone-300 focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             />
           </label>
 
@@ -107,7 +126,7 @@ export function FilterBar({
                 const val = e.target.value;
                 onChange({ channel: val ? (val as AnalyticsChannel) : undefined });
               }}
-              className="min-h-[44px] rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+              className="min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 text-sm text-stone-900 transition-colors hover:border-stone-300 focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             >
               <option value="">Tất cả kênh</option>
               {ANALYTICS_CHANNELS.map((ch) => (
@@ -126,9 +145,9 @@ export function FilterBar({
                 const val = e.target.value;
                 onChange({ warehouse_code: val ? (val as WarehouseCode) : undefined });
               }}
-              className="min-h-[44px] rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+              className="min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 text-sm text-stone-900 transition-colors hover:border-stone-300 focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             >
-              <option value="">Tất cả kho</option>
+              <option value="">Tất cả kho &amp; cửa hàng</option>
               {WAREHOUSE_CODES.map((code) => (
                 <option key={code} value={code}>
                   {WAREHOUSE_LABELS[code]} ({code})
@@ -136,15 +155,6 @@ export function FilterBar({
               ))}
             </select>
           </label>
-
-          <button
-            type="button"
-            onClick={onReset}
-            disabled={isLoading}
-            className="min-h-[44px] rounded-xl border border-stone-300 bg-stone-50 px-3.5 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
-          >
-            Đặt lại
-          </button>
         </div>
       </div>
 

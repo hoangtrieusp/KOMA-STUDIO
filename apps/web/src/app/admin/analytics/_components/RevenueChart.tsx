@@ -2,19 +2,19 @@
 
 import { useState } from "react";
 import type { DailyRevenuePointV2 } from "@/lib/analytics/contracts";
-import { formatInt, formatVnd, formatVndCompact } from "@/lib/analytics/format";
+import { formatDateVi, formatInt, formatVnd, formatVndCompact } from "@/lib/analytics/format";
 
 interface RevenueChartProps {
   dailySeries: DailyRevenuePointV2[];
   previousDailySeries?: DailyRevenuePointV2[];
 }
 
-const CHART_W = 720;
-const CHART_H = 220;
-const PAD_LEFT = 56;
+const CHART_W = 760;
+const CHART_H = 224;
+const PAD_LEFT = 58;
 const PAD_RIGHT = 16;
 const PAD_TOP = 16;
-const PAD_BOTTOM = 32;
+const PAD_BOTTOM = 30;
 const PLOT_W = CHART_W - PAD_LEFT - PAD_RIGHT;
 const PLOT_H = CHART_H - PAD_TOP - PAD_BOTTOM;
 
@@ -25,12 +25,15 @@ function formatShortDate(isoDate: string): string {
 }
 
 export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueChartProps) {
-  const [showPrevious, setShowPrevious] = useState(previousDailySeries.length > 0);
+  // Default comparison off on dense ranges (>31 days) so the main trend stays easy to read.
+  const [showPrevious, setShowPrevious] = useState(
+    previousDailySeries.length > 0 && dailySeries.length <= 31,
+  );
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
   if (dailySeries.length === 0) {
     return (
-      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
         <h2 className="text-base font-semibold text-stone-900">Biểu đồ doanh thu theo ngày</h2>
         <p className="mt-3 text-sm text-stone-500">
           Chưa có chuỗi dữ liệu doanh thu theo ngày cho bộ lọc hiện tại.
@@ -40,6 +43,13 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
   }
 
   const hasPrevious = previousDailySeries.length > 0;
+  const totalRevenue = dailySeries.reduce((acc, d) => acc + d.gross_revenue_vnd, 0);
+  const avgDaily = Math.round(totalRevenue / dailySeries.length);
+  let peakPoint = dailySeries[0];
+  for (const d of dailySeries) {
+    if (d.gross_revenue_vnd > peakPoint.gross_revenue_vnd) peakPoint = d;
+  }
+
   const maxCurrent = Math.max(...dailySeries.map((d) => d.gross_revenue_vnd), 0);
   const maxPrev =
     showPrevious && hasPrevious
@@ -78,18 +88,18 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
   const activePoint = activeIndex !== null ? dailySeries[activeIndex] ?? null : null;
 
   return (
-    <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-stone-900">Biểu đồ doanh thu theo ngày</h2>
           <p className="mt-0.5 text-xs text-stone-500">
-            Doanh thu gộp hàng ngày (VND nguyên) · Di chuột hoặc chạm để xem chi tiết
+            Diễn biến doanh thu trong {formatInt(count)} ngày · Di chuột hoặc chạm để xem chi tiết từng ngày
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 text-xs text-stone-700">
-            <span className="h-2.5 w-2.5 rounded-full bg-stone-900" aria-hidden="true" />
+        <div className="flex items-center gap-2">
+          <span className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 text-xs font-medium text-stone-800">
+            <span className="h-2 w-2 rounded-full bg-stone-900" aria-hidden="true" />
             Kỳ hiện tại
           </span>
           {hasPrevious ? (
@@ -97,15 +107,15 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
               type="button"
               onClick={() => setShowPrevious((v) => !v)}
               aria-pressed={showPrevious}
-              className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors ${
+              className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
                 showPrevious
                   ? "border-stone-400 bg-stone-100 text-stone-900"
-                  : "border-stone-200 bg-white text-stone-500 hover:bg-stone-50"
+                  : "border-stone-200 bg-white text-stone-500 hover:bg-stone-50 hover:text-stone-700"
               }`}
             >
               <span
                 className={`h-0.5 w-3 border-t-2 border-dashed ${
-                  showPrevious ? "border-stone-500" : "border-stone-300"
+                  showPrevious ? "border-stone-600" : "border-stone-300"
                 }`}
                 aria-hidden="true"
               />
@@ -118,13 +128,13 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
       {activePoint ? (
         <div
           role="status"
-          className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-700"
+          className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs text-stone-700"
         >
           <span className="font-semibold text-stone-900">
-            {formatShortDate(activePoint.revenue_date)} ({activePoint.revenue_date})
+            Ngày {formatDateVi(activePoint.revenue_date)}
           </span>
           <span>
-            Doanh thu gộp:{" "}
+            Doanh thu:{" "}
             <strong className="font-mono tabular-nums text-stone-900">
               {formatVnd(activePoint.gross_revenue_vnd)}
             </strong>
@@ -143,12 +153,22 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
           </span>
         </div>
       ) : (
-        <div className="mt-3 h-[34px] text-xs text-stone-400 flex items-center">
-          Tổng {formatInt(count)} ngày trong kỳ báo cáo
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl bg-stone-50/70 px-3.5 py-2 text-xs text-stone-600">
+          <span>
+            Trung bình/ngày:{" "}
+            <strong className="font-mono tabular-nums text-stone-900">{formatVnd(avgDaily)}</strong>
+          </span>
+          <span>
+            Cao nhất:{" "}
+            <strong className="font-mono tabular-nums text-stone-900">
+              {formatVnd(peakPoint.gross_revenue_vnd)}
+            </strong>{" "}
+            <span className="text-stone-400">({formatShortDate(peakPoint.revenue_date)})</span>
+          </span>
         </div>
       )}
 
-      <div className="mt-2 w-full overflow-x-auto">
+      <div className="mt-3 w-full overflow-x-auto">
         <svg
           viewBox={`0 0 ${CHART_W} ${CHART_H}`}
           className="h-auto w-full min-w-[320px] select-none"
@@ -156,6 +176,13 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
           aria-label="Biểu đồ đường doanh thu gộp theo ngày"
           onMouseLeave={() => setActiveIndex(null)}
         >
+          <defs>
+            <linearGradient id="komaRevenueArea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1c1917" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="#1c1917" stopOpacity="0.01" />
+            </linearGradient>
+          </defs>
+
           {yTicks.map((t) => (
             <g key={t.value}>
               <line
@@ -165,31 +192,40 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
                 y2={t.y}
                 stroke="#e7e5e4"
                 strokeWidth="1"
+                strokeDasharray={t.value === 0 ? undefined : "3 3"}
               />
               <text
-                x={PAD_LEFT - 8}
+                x={PAD_LEFT - 10}
                 y={t.y + 4}
                 textAnchor="end"
-                className="fill-stone-500 text-[10px] font-mono"
+                className="fill-stone-400 text-[10px] font-mono"
               >
                 {formatVndCompact(t.value)}
               </text>
             </g>
           ))}
 
-          {areaPath ? <path d={areaPath} fill="#1c1917" fillOpacity="0.06" /> : null}
+          {areaPath ? <path d={areaPath} fill="url(#komaRevenueArea)" /> : null}
 
           {prevPath ? (
             <path
               d={prevPath}
               fill="none"
-              stroke="#78716c"
-              strokeWidth="1.75"
+              stroke="#a8a29e"
+              strokeWidth="1.5"
               strokeDasharray="4 4"
+              strokeLinecap="round"
             />
           ) : null}
 
-          <path d={linePath} fill="none" stroke="#1c1917" strokeWidth="2.25" strokeLinejoin="round" />
+          <path
+            d={linePath}
+            fill="none"
+            stroke="#1c1917"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
 
           {dailySeries.map((d, i) => {
             const x = xFor(i, count);
@@ -222,9 +258,9 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
                 {showLabel ? (
                   <text
                     x={x}
-                    y={CHART_H - 10}
+                    y={CHART_H - 8}
                     textAnchor={i === 0 ? "start" : i === count - 1 ? "end" : "middle"}
-                    className="fill-stone-500 text-[10px] font-mono"
+                    className="fill-stone-400 text-[10px] font-mono"
                   >
                     {formatShortDate(d.revenue_date)}
                   </text>

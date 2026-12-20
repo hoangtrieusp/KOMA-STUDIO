@@ -46,25 +46,25 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Mặt hàng tồn chậm theo kho</p>
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Mặt hàng tồn chậm theo kho</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
             {formatInt(state.totalDeadSkus)}
           </p>
           <p className="mt-1 text-xs text-stone-500">Tính riêng theo từng phân loại và từng kho</p>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Tổng sản phẩm tồn</p>
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Tổng sản phẩm tồn</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
             {formatInt(state.totalDeadUnits)}
           </p>
           <p className="mt-1 text-xs text-stone-500">Cơ hội điều chuyển: {formatInt(state.transferOpportunities.length)}</p>
         </div>
 
-        <div className="rounded-2xl border border-rose-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-rose-700">Vốn đọng (giá vốn)</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Vốn đọng (giá vốn)</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-rose-700">
             {formatVnd(state.tiedCapitalVnd)}
           </p>
           <p className="mt-1 text-xs text-stone-500">Thiếu kích cỡ: {formatInt(state.brokenSizeRuns.length)} dòng sản phẩm</p>

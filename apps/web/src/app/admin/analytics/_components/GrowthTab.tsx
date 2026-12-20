@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, Link2, Users } from "lucide-react";
 import { fetchFunnelV2 } from "@/lib/analytics/client";
 import type { AnalyticsQueryFilters, FunnelResponseV2 } from "@/lib/analytics/contracts";
-import { formatInt, formatPct, formatVnd } from "@/lib/analytics/format";
+import { formatDateVi, formatInt, formatPct, formatVnd } from "@/lib/analytics/format";
 import { AnalyticsApiError, isAbortError, type ProblemDetails } from "@/lib/analytics/problem";
 import { ProblemBanner } from "./ProblemBanner";
 
@@ -121,36 +121,38 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
       {error ? <ProblemBanner problem={error} onRetry={retry} /> : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Lượt xem trang</p>
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Lượt xem trang</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
             {formatInt(totals.page_views)}
           </p>
           <p className="mt-1 text-xs text-stone-500">Xem sản phẩm: {formatInt(totals.product_views)}</p>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Thêm vào giỏ</p>
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Thêm vào giỏ</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
             {formatInt(totals.add_to_carts)}
           </p>
           <p className="mt-1 text-xs text-stone-500">Tỷ lệ: {formatPct(conversion_rates.product_to_cart_pct)}</p>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Hoàn tất đơn</p>
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Hoàn tất đơn</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
             {formatInt(totals.purchases)}
           </p>
           <p className="mt-1 text-xs text-stone-500">Từ thanh toán: {formatPct(conversion_rates.checkout_to_purchase_pct)}</p>
         </div>
 
-        <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">Tỷ lệ chuyển đổi tổng</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Tỷ lệ chuyển đổi tổng</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-emerald-700">
             {formatPct(conversion_rates.overall_conversion_pct, 2)}
           </p>
-          <p className="mt-1 text-xs text-stone-500">Kỳ {filters.start_date} → {filters.end_date}</p>
+          <p className="mt-1 text-xs text-stone-500">
+            Kỳ {formatDateVi(filters.start_date)} – {formatDateVi(filters.end_date)}
+          </p>
         </div>
       </div>
 
