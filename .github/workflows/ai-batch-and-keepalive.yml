@@ -1,0 +1,71 @@
+name: AI Batch Sync & Free-Tier Keepalive
+
+on:
+  schedule:
+    # Off-peak prime minutes avoid top-of-hour GitHub Actions queue spikes
+    - cron: "17 19 * * *"   # Daily 02:17 ICT: M2 forecast + MV refresh + keepalive
+    - cron: "43 20 * * 0"   # Weekly Sun 03:43 ICT: M5 ABSA backfill chunk
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Batch job to run"
+        type: choice
+        options:
+          - keepalive
+          - m2_forecast
+          - m5_backfill
+        default: keepalive
+
+permissions:
+  contents: read
+
+concurrency:
+  group: koma-ai-batch-${{ github.event.schedule || inputs.job || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    if: github.event.schedule == '17 19 * * *' || inputs.job == 'keepalive'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: astral-sh/setup-uv@v5
+      - name: Run Supabase & HF Space keepalive
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_SESSION: ${{ secrets.DATABASE_URL_SESSION }}
+          HF_SPACE_M1_URL: ${{ secrets.HF_SPACE_M1_URL }}
+        run: uv run python scripts/ai_batch_sync.py --job keepalive
+
+  m2-forecast:
+    if: github.event.schedule == '17 19 * * *' || inputs.job == 'm2_forecast'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: astral-sh/setup-uv@v5
+      - name: Run M2 atomic batch forecast & MV refresh
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_SESSION: ${{ secrets.DATABASE_URL_SESSION }}
+        run: uv run python scripts/ai_batch_sync.py --job m2_forecast
+
+  m5-backfill:
+    if: github.event.schedule == '43 20 * * 0' || inputs.job == 'm5_backfill'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: astral-sh/setup-uv@v5
+      - name: Run M5 chunked ABSA backfill & QC summary
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_SESSION: ${{ secrets.DATABASE_URL_SESSION }}
+        run: uv run python scripts/ai_batch_sync.py --job m5_backfill --batch-size 200

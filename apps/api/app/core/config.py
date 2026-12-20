@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     integrations_enabled: bool = False
     payment_mode: Literal["MOCK_GATEWAY", "PAYOS"] = "MOCK_GATEWAY"
 
+    # AI Inference (M1 HF Space Proxy & Resilience)
+    hf_space_m1_url: str | None = None
+    hf_space_token: SecretStr | None = None
+    hf_space_timeout_sec: float = 25.0
+    hf_space_connect_timeout_sec: float = 5.0
+    m1_max_image_bytes: int = 5 * 1024 * 1024
+    ai_circuit_breaker_failures: int = 3
+    ai_circuit_breaker_cooldown_sec: float = 60.0
+
     @field_validator("database_url", "database_url_session", mode="before")
     @classmethod
     def _normalize_dsn(cls, v: object) -> object:
