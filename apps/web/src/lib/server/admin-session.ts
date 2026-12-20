@@ -67,12 +67,21 @@ function verifyHs256Jwt(token: string, secret: string): Record<string, unknown> 
   }
 }
 
+export interface VerifyAdminSessionOptions {
+  /** Allow explicit opt-in dev bypass ONLY outside production (used by analytics CSV export). */
+  allowDevBypass?: boolean;
+}
+
 /**
  * Verifies an admin session from Authorization Bearer or `koma_access_token` HttpOnly cookie.
- * Fail-closed (401/403) by default; allows explicit opt-in dev bypass ONLY outside production.
+ * Fail-closed (401/403) by default; allows explicit opt-in dev bypass ONLY when requested outside production.
  */
-export function verifyAdminSession(req: NextRequest): AdminAuthResult {
+export function verifyAdminSession(
+  req: NextRequest,
+  options: VerifyAdminSessionOptions = {},
+): AdminAuthResult {
   if (
+    options.allowDevBypass !== false &&
     process.env.NODE_ENV !== "production" &&
     process.env.ALLOW_DEV_ANALYTICS_EXPORT === "true"
   ) {
@@ -95,7 +104,7 @@ export function verifyAdminSession(req: NextRequest): AdminAuthResult {
       ok: false,
       status: 401,
       code: "UNAUTHORIZED",
-      detail: "Cần đăng nhập quản trị (koma_access_token hoặc Bearer token) để xuất CSV.",
+      detail: "Cần đăng nhập quản trị (koma_access_token hoặc Bearer token) để thực hiện thao tác này.",
     };
   }
 
@@ -115,7 +124,7 @@ export function verifyAdminSession(req: NextRequest): AdminAuthResult {
       ok: false,
       status: 403,
       code: "FORBIDDEN",
-      detail: "Tài khoản không có quyền Admin/Store Manager để xuất dữ liệu báo cáo.",
+      detail: "Tài khoản không có quyền Admin/Store Manager để truy cập tài nguyên này.",
     };
   }
 
