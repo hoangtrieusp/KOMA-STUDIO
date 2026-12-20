@@ -1,0 +1,90 @@
+"use client";
+
+import type { AnalyticsTab } from "@/lib/analytics/contracts";
+import { useAnalyticsFilters } from "../_hooks/useAnalyticsFilters";
+import { useDeadStockCursor } from "../_hooks/useDeadStockCursor";
+import { useOverviewData } from "../_hooks/useOverviewData";
+import { DeadStockPanel } from "./DeadStockPanel";
+import { ExportButtons } from "./ExportButtons";
+import { FilterBar } from "./FilterBar";
+import { OverviewTab } from "./OverviewTab";
+
+const TABS: ReadonlyArray<{ id: AnalyticsTab; label: string }> = [
+  { id: "overview", label: "Tổng quan P&L" },
+  { id: "merchandising", label: "Tồn kho & Dead Stock" },
+];
+
+export function AnalyticsShell() {
+  const { filters, validationError, activeDays, setFilters, applyPreset, resetFilters } =
+    useAnalyticsFilters();
+
+  const overviewEnabled = filters.tab === "overview";
+  const merchandisingEnabled = filters.tab === "merchandising";
+
+  const overview = useOverviewData(filters, overviewEnabled, validationError);
+  const deadStock = useDeadStockCursor(filters.warehouse_code, merchandisingEnabled, 20);
+
+  return (
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-widest text-stone-500">
+            KOMA STUDIO · Admin BI
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
+            Phân tích hiệu quả &amp; Tồn kho đa kênh
+          </h1>
+        </div>
+        <ExportButtons filters={filters} />
+      </header>
+
+      <FilterBar
+        filters={filters}
+        activeDays={activeDays}
+        validationError={validationError}
+        isLoading={overviewEnabled ? overview.isLoading : deadStock.state.status === "loading_initial"}
+        onChange={setFilters}
+        onPreset={applyPreset}
+        onReset={resetFilters}
+      />
+
+      <nav aria-label="Chuyển mục phân tích" className="flex gap-2 border-b border-stone-200 pb-2">
+        {TABS.map((tab) => {
+          const isActive = filters.tab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              aria-current={isActive ? "page" : undefined}
+              onClick={() => setFilters({ tab: tab.id })}
+              className={`min-h-[44px] rounded-xl px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 ${
+                isActive
+                  ? "bg-stone-900 text-stone-50"
+                  : "text-stone-700 hover:bg-stone-200/70"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      {merchandisingEnabled ? (
+        <DeadStockPanel
+          state={deadStock.state}
+          onRetryInitial={deadStock.loadInitial}
+          onLoadMore={deadStock.loadMore}
+        />
+      ) : (
+        <OverviewTab
+          data={overview.data}
+          filters={filters}
+          isLoading={overview.isLoading}
+          isColdStart={overview.isColdStart}
+          error={overview.error}
+          onRetry={overview.retry}
+        />
+      )}
+    </div>
+  );
+}
