@@ -94,7 +94,7 @@ export function verifyAdminSession(
       ok: false,
       status: 401,
       code: "AUTH_NOT_CONFIGURED",
-      detail: "Server JWT verification secret is not configured.",
+      detail: "Hệ thống chưa cấu hình khóa xác thực phiên quản trị.",
     };
   }
 
@@ -104,7 +104,7 @@ export function verifyAdminSession(
       ok: false,
       status: 401,
       code: "UNAUTHORIZED",
-      detail: "Cần đăng nhập quản trị (koma_access_token hoặc Bearer token) để thực hiện thao tác này.",
+      detail: "Vui lòng đăng nhập tài khoản quản trị để thực hiện thao tác này.",
     };
   }
 
@@ -124,7 +124,7 @@ export function verifyAdminSession(
       ok: false,
       status: 403,
       code: "FORBIDDEN",
-      detail: "Tài khoản không có quyền Admin/Store Manager để truy cập tài nguyên này.",
+      detail: "Tài khoản không có quyền Quản trị viên hoặc Quản lý cửa hàng để thực hiện thao tác này.",
     };
   }
 

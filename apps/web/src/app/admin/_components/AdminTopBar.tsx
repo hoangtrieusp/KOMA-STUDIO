@@ -13,8 +13,10 @@ interface AuthUser {
 }
 
 const ROLE_LABEL: Record<string, string> = {
+  SUPER_ADMIN: "Quản trị viên",
   ADMIN: "Quản trị viên",
   STORE_MANAGER: "Quản lý cửa hàng",
+  POS_STAFF: "Nhân viên bán hàng",
   STAFF: "Nhân viên",
 };
 
