@@ -7,11 +7,15 @@ import { useOverviewData } from "../_hooks/useOverviewData";
 import { DeadStockPanel } from "./DeadStockPanel";
 import { ExportButtons } from "./ExportButtons";
 import { FilterBar } from "./FilterBar";
+import { GrowthTab } from "./GrowthTab";
 import { OverviewTab } from "./OverviewTab";
+import { RiskTab } from "./RiskTab";
 
 const TABS: ReadonlyArray<{ id: AnalyticsTab; label: string }> = [
   { id: "overview", label: "Tổng quan P&L" },
   { id: "merchandising", label: "Tồn kho & Dead Stock" },
+  { id: "growth", label: "Tăng trưởng & Kênh" },
+  { id: "risk", label: "Rủi ro & Vận hành" },
 ];
 
 export function AnalyticsShell() {
@@ -20,6 +24,8 @@ export function AnalyticsShell() {
 
   const overviewEnabled = filters.tab === "overview";
   const merchandisingEnabled = filters.tab === "merchandising";
+  const growthEnabled = filters.tab === "growth";
+  const riskEnabled = filters.tab === "risk";
 
   const overview = useOverviewData(filters, overviewEnabled, validationError);
   const deadStock = useDeadStockCursor(filters.warehouse_code, merchandisingEnabled, 20);
@@ -48,7 +54,10 @@ export function AnalyticsShell() {
         onReset={resetFilters}
       />
 
-      <nav aria-label="Chuyển mục phân tích" className="flex gap-2 border-b border-stone-200 pb-2">
+      <nav
+        aria-label="Chuyển mục phân tích"
+        className="flex flex-wrap gap-2 border-b border-stone-200 pb-2"
+      >
         {TABS.map((tab) => {
           const isActive = filters.tab === tab.id;
           return (
@@ -75,6 +84,14 @@ export function AnalyticsShell() {
           onRetryInitial={deadStock.loadInitial}
           onLoadMore={deadStock.loadMore}
         />
+      ) : growthEnabled ? (
+        <GrowthTab
+          filters={filters}
+          enabled={growthEnabled}
+          validationError={validationError}
+        />
+      ) : riskEnabled ? (
+        <RiskTab enabled={riskEnabled} />
       ) : (
         <OverviewTab
           data={overview.data}

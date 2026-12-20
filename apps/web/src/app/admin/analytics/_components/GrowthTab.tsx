@@ -1,0 +1,290 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Copy, Link2, Users } from "lucide-react";
+import { fetchFunnelV2 } from "@/lib/analytics/client";
+import type { AnalyticsQueryFilters, FunnelResponseV2 } from "@/lib/analytics/contracts";
+import { formatInt, formatPct, formatVnd } from "@/lib/analytics/format";
+import { AnalyticsApiError, isAbortError, type ProblemDetails } from "@/lib/analytics/problem";
+import { ProblemBanner } from "./ProblemBanner";
+
+interface GrowthTabProps {
+  filters: AnalyticsQueryFilters;
+  enabled: boolean;
+  validationError: string | null;
+}
+
+function toProblemDetails(err: unknown): ProblemDetails {
+  if (err instanceof AnalyticsApiError) return err.problem;
+  return {
+    type: "about:blank",
+    title: "Lỗi kết nối",
+    status: 0,
+    detail: err instanceof Error ? err.message : "Không thể tải dữ liệu phễu tăng trưởng.",
+    instance: "",
+    code: "NETWORK_ERROR",
+    request_id: "n/a",
+  };
+}
+
+export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps) {
+  const [data, setData] = useState<FunnelResponseV2 | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<ProblemDetails | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const seqRef = useRef(0);
+
+  const retry = useCallback(() => setReloadToken((n) => n + 1), []);
+
+  const handleCopyCode = useCallback((code: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(code);
+    }
+    setCopiedCode(code);
+    window.setTimeout(() => {
+      setCopiedCode((prev) => (prev === code ? null : prev));
+    }, 1800);
+  }, []);
+
+  useEffect(() => {
+    if (!enabled || validationError) return;
+    const controller = new AbortController();
+    const seq = ++seqRef.current;
+
+    const startTimer = window.setTimeout(() => {
+      if (seq === seqRef.current && !controller.signal.aborted) {
+        setIsLoading(true);
+        setError(null);
+      }
+    }, 0);
+
+    fetchFunnelV2(
+      {
+        start_date: filters.start_date,
+        end_date: filters.end_date,
+      },
+      controller.signal,
+    )
+      .then((res) => {
+        if (seq !== seqRef.current || controller.signal.aborted) return;
+        setData(res);
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        if (seq !== seqRef.current || controller.signal.aborted || isAbortError(err)) return;
+        setError(toProblemDetails(err));
+      })
+      .finally(() => {
+        window.clearTimeout(startTimer);
+        if (seq === seqRef.current && !controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      window.clearTimeout(startTimer);
+      controller.abort();
+    };
+  }, [enabled, validationError, filters.start_date, filters.end_date, reloadToken]);
+
+  if (error && !data) {
+    return <ProblemBanner problem={error} onRetry={retry} />;
+  }
+
+  if (!data && isLoading) {
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-24 animate-pulse rounded-2xl bg-stone-200" />
+          ))}
+        </div>
+        <div className="h-64 animate-pulse rounded-2xl bg-stone-200" />
+      </div>
+    );
+  }
+
+  if (!data) return null;
+
+  const { totals, conversion_rates, utm_breakdown, affiliate_partners } = data;
+  const funnelSteps = [
+    { key: "product_views", label: "Xem sản phẩm", count: totals.product_views, ratePct: totals.product_views > 0 ? 100 : 0 },
+    { key: "add_to_carts", label: "Thêm vào giỏ", count: totals.add_to_carts, ratePct: conversion_rates.product_to_cart_pct },
+    { key: "begin_checkouts", label: "Bắt đầu thanh toán", count: totals.begin_checkouts, ratePct: conversion_rates.cart_to_checkout_pct },
+    { key: "purchases", label: "Hoàn tất đơn hàng", count: totals.purchases, ratePct: conversion_rates.checkout_to_purchase_pct },
+  ];
+  const topCount = Math.max(funnelSteps[0]?.count ?? 0, 1);
+
+  return (
+    <div className={`space-y-6 transition-opacity ${isLoading ? "opacity-60" : "opacity-100"}`}>
+      {error ? <ProblemBanner problem={error} onRetry={retry} /> : null}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Lượt xem trang</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+            {formatInt(totals.page_views)}
+          </p>
+          <p className="mt-1 text-xs text-stone-500">Xem sản phẩm: {formatInt(totals.product_views)}</p>
+        </div>
+
+        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Thêm vào giỏ</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+            {formatInt(totals.add_to_carts)}
+          </p>
+          <p className="mt-1 text-xs text-stone-500">Tỷ lệ: {formatPct(conversion_rates.product_to_cart_pct)}</p>
+        </div>
+
+        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Hoàn tất đơn</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+            {formatInt(totals.purchases)}
+          </p>
+          <p className="mt-1 text-xs text-stone-500">Từ thanh toán: {formatPct(conversion_rates.checkout_to_purchase_pct)}</p>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">Tỷ lệ chuyển đổi tổng</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+            {formatPct(conversion_rates.overall_conversion_pct, 2)}
+          </p>
+          <p className="mt-1 text-xs text-stone-500">Kỳ {filters.start_date} → {filters.end_date}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm xl:col-span-5">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
+            <Link2 className="h-4 w-4 text-stone-700" aria-hidden="true" />
+            Phễu chuyển đổi 4 bước
+          </h2>
+          <ul className="mt-4 space-y-3.5">
+            {funnelSteps.map((step, idx) => {
+              const barPct = step.count <= 0 ? 0 : Math.max((step.count / topCount) * 100, 3);
+              return (
+                <li key={step.key} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-stone-800">
+                      {idx + 1}. {step.label}
+                    </span>
+                    <span className="font-mono tabular-nums text-stone-600">
+                      {formatInt(step.count)} ({formatPct(step.ratePct)})
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-stone-100">
+                    <div className="h-full rounded-full bg-stone-800" style={{ width: `${barPct}%` }} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm xl:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
+              <Users className="h-4 w-4 text-stone-700" aria-hidden="true" />
+              Đối tác Affiliate
+            </h2>
+            <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+              {formatInt(affiliate_partners.length)} đối tác
+            </span>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
+                  <th className="py-2.5 pr-3 font-medium">Đối tác / Mã</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Hoa hồng</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Đơn</th>
+                  <th className="py-2.5 pl-3 text-right font-medium">Doanh thu</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {affiliate_partners.map((partner) => {
+                  const isCopied = copiedCode === partner.code;
+                  return (
+                    <tr key={partner.id} className="hover:bg-stone-50">
+                      <td className="py-3 pr-3">
+                        <p className="font-medium text-stone-900">{partner.display_name}</p>
+                        <div className="mt-1 flex items-center gap-2">
+                          <span className="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-xs text-stone-700">
+                            {partner.code}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyCode(partner.code)}
+                            className="inline-flex min-h-[28px] items-center gap-1 rounded px-1.5 text-xs font-medium text-stone-700 hover:bg-stone-200/70"
+                          >
+                            {isCopied ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+                            {isCopied ? "Đã chép" : "Chép"}
+                          </button>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums text-stone-700">
+                        {formatPct(partner.commission_rate_bps / 100)}
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums text-stone-700">
+                        {formatInt(partner.orders_count ?? 0)}
+                      </td>
+                      <td className="py-3 pl-3 text-right font-mono font-medium tabular-nums text-stone-900">
+                        {formatVnd(partner.revenue_vnd ?? 0)}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {affiliate_partners.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-6 text-center text-sm text-stone-500">
+                      Chưa có đối tác Affiliate nào trong kỳ lọc.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-stone-900">Hiệu quả theo nguồn UTM</h2>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
+                <th className="py-2.5 pr-3 font-medium">Nguồn UTM</th>
+                <th className="px-3 py-2.5 text-right font-medium">Xem trang</th>
+                <th className="px-3 py-2.5 text-right font-medium">Thêm giỏ</th>
+                <th className="px-3 py-2.5 text-right font-medium">Mua hàng</th>
+                <th className="py-2.5 pl-3 text-right font-medium">Tỷ lệ chuyển đổi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {utm_breakdown.map((row) => (
+                <tr key={row.utm_source} className="hover:bg-stone-50">
+                  <td className="py-2.5 pr-3 font-mono text-xs font-medium text-stone-900">{row.utm_source}</td>
+                  <td className="px-3 py-2.5 text-right font-mono tabular-nums text-stone-700">{formatInt(row.page_views)}</td>
+                  <td className="px-3 py-2.5 text-right font-mono tabular-nums text-stone-700">{formatInt(row.add_to_carts)}</td>
+                  <td className="px-3 py-2.5 text-right font-mono tabular-nums text-stone-900">{formatInt(row.purchases)}</td>
+                  <td className="py-2.5 pl-3 text-right font-mono font-medium tabular-nums text-emerald-800">
+                    {formatPct(row.conversion_rate_pct, 2)}
+                  </td>
+                </tr>
+              ))}
+              {utm_breakdown.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-sm text-stone-500">
+                    Chưa có dữ liệu UTM trong kỳ lọc.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
