@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { NextRequest } from "next/server";
+import { verifyAdminSession } from "@/lib/server/admin-session";
 
 const ALLOWED_PARAMS = new Set([
   "start_date",
@@ -26,6 +27,29 @@ export async function proxyAnalyticsCsvExport(
   req: NextRequest,
   upstreamPath: "/export/po.csv" | "/export/transfers.csv",
 ): Promise<Response> {
+  const auth = verifyAdminSession(req);
+  if (!auth.ok) {
+    return Response.json(
+      {
+        type: "about:blank",
+        title: auth.status === 403 ? "Forbidden" : "Unauthorized",
+        status: auth.status,
+        detail: auth.detail,
+        instance: req.nextUrl.pathname,
+        code: auth.code,
+        request_id: crypto.randomUUID(),
+      },
+      {
+        status: auth.status,
+        headers: {
+          "Content-Type": "application/problem+json",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      },
+    );
+  }
+
   const adminSecret = getAdminSecret();
   if (!adminSecret) {
     return Response.json(
