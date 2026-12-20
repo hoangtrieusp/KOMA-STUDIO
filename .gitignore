@@ -34,5 +34,6 @@ __pycache__/
 node_modules/
 apps/web/.next/
 apps/web/out/
+.visual_qa/
 *.tsbuildinfo
 next-env.d.ts
