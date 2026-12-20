@@ -8,6 +8,7 @@ import {
   type MerchandisingResponseV2,
   type WarehouseCode,
   getDeadStockRowKey,
+  normalizeAgingBuckets,
 } from "@/lib/analytics/contracts";
 import { AnalyticsApiError, isAbortError, type ProblemDetails } from "@/lib/analytics/problem";
 
@@ -30,8 +31,8 @@ export interface DeadStockState {
   nextCursor: string | null;
   hasMore: boolean;
   error: ProblemDetails | null;
-  brokenSizeRuns: MerchandisingResponseV2["broken_size_runs"];
-  transferOpportunities: MerchandisingResponseV2["transfer_opportunities"];
+  brokenSizeRuns: NonNullable<MerchandisingResponseV2["broken_size_runs"]>;
+  transferOpportunities: NonNullable<MerchandisingResponseV2["transfer_opportunities"]>;
 }
 
 const EMPTY_BUCKETS: Record<AgingBucketKey, number> = {
@@ -72,19 +73,20 @@ function reducer(state: DeadStockState, action: Action): DeadStockState {
       };
     case "INITIAL_OK": {
       const ds = action.payload.dead_stock;
-      const hasMore = Boolean(ds.has_more && ds.next_cursor);
+      const nextCursor = ds.next_cursor ?? null;
+      const hasMore = Boolean(ds.has_more && nextCursor);
       return {
         status: hasMore ? "ready" : "exhausted",
-        items: ds.items,
-        agingBuckets: ds.aging_buckets ?? EMPTY_BUCKETS,
+        items: ds.items ?? [],
+        agingBuckets: normalizeAgingBuckets(ds.aging_buckets),
         totalDeadSkus: ds.total_dead_skus,
         totalDeadUnits: ds.total_dead_units,
         tiedCapitalVnd: ds.tied_capital_vnd,
-        nextCursor: ds.next_cursor,
+        nextCursor,
         hasMore,
         error: null,
-        brokenSizeRuns: action.payload.broken_size_runs,
-        transferOpportunities: action.payload.transfer_opportunities,
+        brokenSizeRuns: action.payload.broken_size_runs ?? [],
+        transferOpportunities: action.payload.transfer_opportunities ?? [],
       };
     }
     case "INITIAL_ERROR":
@@ -101,13 +103,13 @@ function reducer(state: DeadStockState, action: Action): DeadStockState {
       };
     case "MORE_OK": {
       const ds = action.payload.dead_stock;
-      const hasMore = Boolean(ds.has_more && ds.next_cursor);
+      const nextCursor = ds.next_cursor ?? null;
+      const hasMore = Boolean(ds.has_more && nextCursor);
       return {
         ...state,
         status: hasMore ? "ready" : "exhausted",
         items: [...state.items, ...action.appended],
-        // Preserve agingBuckets, totalDeadSkus, totalDeadUnits, tiedCapitalVnd across pages
-        nextCursor: ds.next_cursor,
+        nextCursor,
         hasMore,
         error: null,
       };
@@ -164,7 +166,7 @@ export function useDeadStockCursor(
       .then((res) => {
         if (seq !== seqRef.current || controller.signal.aborted) return;
         const uniqueItems: DeadStockItemV2[] = [];
-        for (const item of res.dead_stock.items) {
+        for (const item of res.dead_stock.items ?? []) {
           const key = getDeadStockRowKey(item);
           if (!seenKeysRef.current.has(key)) {
             seenKeysRef.current.add(key);
@@ -211,7 +213,7 @@ export function useDeadStockCursor(
       .then((res) => {
         if (seq !== seqRef.current || controller.signal.aborted) return;
         const appended: DeadStockItemV2[] = [];
-        for (const item of res.dead_stock.items) {
+        for (const item of res.dead_stock.items ?? []) {
           const key = getDeadStockRowKey(item);
           if (!seenKeysRef.current.has(key)) {
             seenKeysRef.current.add(key);

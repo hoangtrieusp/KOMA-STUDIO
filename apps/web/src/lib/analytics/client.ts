@@ -1,7 +1,9 @@
 import {
   type AnalyticsChannel,
+  type FunnelResponseV2,
   type MerchandisingResponseV2,
   type OverviewResponseV2,
+  type SecurityHealthResponseV2,
   type WarehouseCode,
 } from "./contracts";
 import { AnalyticsApiError, parseProblemResponse } from "./problem";
@@ -108,6 +110,32 @@ export function fetchMerchandisingV2(
   if (query.limit) params.set("limit", String(query.limit));
   if (query.cursor) params.set("cursor", query.cursor);
   return fetchAnalyticsJson<MerchandisingResponseV2>("/merchandising", params, { signal });
+}
+
+export interface FunnelQueryParams {
+  start_date: string;
+  end_date: string;
+  utm_source?: string;
+}
+
+export function fetchFunnelV2(
+  query: FunnelQueryParams,
+  signal?: AbortSignal,
+): Promise<FunnelResponseV2> {
+  const params = new URLSearchParams();
+  params.set("start_date", query.start_date);
+  params.set("end_date", query.end_date);
+  if (query.utm_source) params.set("utm_source", query.utm_source);
+  return fetchAnalyticsJson<FunnelResponseV2>("/funnel", params, { signal });
+}
+
+export function fetchSecurityHealthV2(
+  limit = 20,
+  signal?: AbortSignal,
+): Promise<SecurityHealthResponseV2> {
+  const params = new URLSearchParams();
+  params.set("limit", String(limit));
+  return fetchAnalyticsJson<SecurityHealthResponseV2>("/security-health", params, { signal });
 }
 
 export function buildCsvExportHref(
