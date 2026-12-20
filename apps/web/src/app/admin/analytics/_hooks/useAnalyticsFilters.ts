@@ -12,6 +12,7 @@ import {
   isWarehouseCode,
 } from "@/lib/analytics/contracts";
 import {
+  type AnalyticsPresetDays,
   DEFAULT_DATASET_ANCHOR_DATE,
   isValidIsoDate,
   presetToDateWindow,
@@ -23,7 +24,7 @@ export interface UseAnalyticsFiltersResult {
   validationError: string | null;
   activeDays: number;
   setFilters: (patch: Partial<AnalyticsQueryFilters>) => void;
-  applyPreset: (days: 7 | 30 | 90 | 180 | 365) => void;
+  applyPreset: (days: AnalyticsPresetDays) => void;
   resetFilters: () => void;
 }
 
@@ -80,7 +81,7 @@ export function useAnalyticsFilters(): UseAnalyticsFiltersResult {
   );
 
   const applyPreset = useCallback(
-    (days: 7 | 30 | 90 | 180 | 365) => {
+    (days: AnalyticsPresetDays) => {
       const window = presetToDateWindow(days, DEFAULT_DATASET_ANCHOR_DATE);
       pushFilters({ ...filters, ...window });
     },

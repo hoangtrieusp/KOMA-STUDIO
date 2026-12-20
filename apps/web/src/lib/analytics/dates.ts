@@ -61,6 +61,14 @@ export function validateDateWindow(startDate: string, endDate: string): DateWind
       error: "Định dạng ngày không hợp lệ (cần YYYY-MM-DD).",
     };
   }
+  const today = todayICT();
+  if (endDate > today || startDate > today) {
+    return {
+      valid: false,
+      days: 0,
+      error: "Không thể chọn ngày trong tương lai.",
+    };
+  }
   const days = diffDaysInclusive(startDate, endDate);
   if (days < 1) {
     return {
@@ -79,8 +87,10 @@ export function validateDateWindow(startDate: string, endDate: string): DateWind
   return { valid: true, days, error: null };
 }
 
+export type AnalyticsPresetDays = 7 | 30 | 90 | 180 | 365 | 366;
+
 export function presetToDateWindow(
-  days: 7 | 30 | 90 | 180 | 365,
+  days: AnalyticsPresetDays,
   anchorDate: string = DEFAULT_DATASET_ANCHOR_DATE,
 ): { start_date: string; end_date: string } {
   const safeAnchor = isValidIsoDate(anchorDate) ? anchorDate : todayICT();

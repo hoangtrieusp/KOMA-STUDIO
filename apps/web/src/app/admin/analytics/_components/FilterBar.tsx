@@ -8,13 +8,15 @@ import {
   type AnalyticsQueryFilters,
   type WarehouseCode,
 } from "@/lib/analytics/contracts";
+import { type AnalyticsPresetDays, todayICT } from "@/lib/analytics/dates";
 
-const PRESETS: ReadonlyArray<{ days: 7 | 30 | 90 | 180 | 365; label: string }> = [
+const PRESETS: ReadonlyArray<{ days: AnalyticsPresetDays; label: string }> = [
   { days: 7, label: "7 ngày" },
   { days: 30, label: "30 ngày" },
   { days: 90, label: "90 ngày" },
   { days: 180, label: "180 ngày" },
   { days: 365, label: "1 năm" },
+  { days: 366, label: "Tất cả" },
 ];
 
 const WAREHOUSE_LABELS: Record<WarehouseCode, string> = {
@@ -37,7 +39,7 @@ interface FilterBarProps {
   validationError: string | null;
   isLoading?: boolean;
   onChange: (patch: Partial<AnalyticsQueryFilters>) => void;
-  onPreset: (days: 7 | 30 | 90 | 180 | 365) => void;
+  onPreset: (days: AnalyticsPresetDays) => void;
   onReset: () => void;
 }
 
@@ -50,6 +52,9 @@ export function FilterBar({
   onPreset,
   onReset,
 }: FilterBarProps) {
+  const maxAllowedDate = todayICT();
+  const maxStartDate = filters.end_date && filters.end_date < maxAllowedDate ? filters.end_date : maxAllowedDate;
+
   return (
     <section
       aria-label="Bộ lọc phân tích"
@@ -100,7 +105,7 @@ export function FilterBar({
               type="date"
               lang="vi"
               value={filters.start_date}
-              max={filters.end_date}
+              max={maxStartDate}
               onChange={(e) => onChange({ start_date: e.target.value })}
               className="min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 text-sm text-stone-900 transition-colors hover:border-stone-300 focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             />
@@ -113,6 +118,7 @@ export function FilterBar({
               lang="vi"
               value={filters.end_date}
               min={filters.start_date}
+              max={maxAllowedDate}
               onChange={(e) => onChange({ end_date: e.target.value })}
               className="min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 text-sm text-stone-900 transition-colors hover:border-stone-300 focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             />
@@ -123,17 +129,25 @@ export function FilterBar({
             <select
               value={filters.channel ?? ""}
               onChange={(e) => {
-                const val = e.target.value;
-                onChange({ channel: val ? (val as AnalyticsChannel) : undefined });
+                const val = e.target.value ? (e.target.value as AnalyticsChannel) : undefined;
+                if (val === "POS" && filters.warehouse_code === "HUB-HCM") {
+                  onChange({ channel: val, warehouse_code: undefined });
+                } else {
+                  onChange({ channel: val });
+                }
               }}
               className="min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 text-sm text-stone-900 transition-colors hover:border-stone-300 focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             >
               <option value="">Tất cả kênh</option>
-              {ANALYTICS_CHANNELS.map((ch) => (
-                <option key={ch} value={ch}>
-                  {CHANNEL_LABELS[ch]}
-                </option>
-              ))}
+              {ANALYTICS_CHANNELS.map((ch) => {
+                const isDisabled = ch === "POS" && filters.warehouse_code === "HUB-HCM";
+                return (
+                  <option key={ch} value={ch} disabled={isDisabled}>
+                    {CHANNEL_LABELS[ch]}
+                    {isDisabled ? " (không áp dụng cho Kho Tổng)" : ""}
+                  </option>
+                );
+              })}
             </select>
           </label>
 
@@ -142,17 +156,25 @@ export function FilterBar({
             <select
               value={filters.warehouse_code ?? ""}
               onChange={(e) => {
-                const val = e.target.value;
-                onChange({ warehouse_code: val ? (val as WarehouseCode) : undefined });
+                const val = e.target.value ? (e.target.value as WarehouseCode) : undefined;
+                if (val === "HUB-HCM" && filters.channel === "POS") {
+                  onChange({ warehouse_code: val, channel: undefined });
+                } else {
+                  onChange({ warehouse_code: val });
+                }
               }}
               className="min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 text-sm text-stone-900 transition-colors hover:border-stone-300 focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             >
               <option value="">Tất cả chi nhánh</option>
-              {WAREHOUSE_CODES.map((code) => (
-                <option key={code} value={code}>
-                  {WAREHOUSE_LABELS[code]} ({code})
-                </option>
-              ))}
+              {WAREHOUSE_CODES.map((code) => {
+                const isDisabled = code === "HUB-HCM" && filters.channel === "POS";
+                return (
+                  <option key={code} value={code} disabled={isDisabled}>
+                    {WAREHOUSE_LABELS[code]}
+                    {isDisabled ? " (chỉ xử lý đơn trực tuyến)" : ""}
+                  </option>
+                );
+              })}
             </select>
           </label>
         </div>

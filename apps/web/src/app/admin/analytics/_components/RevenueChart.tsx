@@ -25,6 +25,7 @@ function formatShortDate(isoDate: string): string {
 }
 
 export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueChartProps) {
+  const [metric, setMetric] = useState<"revenue" | "orders">("revenue");
   // Default comparison off on dense ranges (>31 days) so the main trend stays easy to read.
   const [showPrevious, setShowPrevious] = useState(
     previousDailySeries.length > 0 && dailySeries.length <= 31,
@@ -42,18 +43,21 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
     );
   }
 
+  const isOrders = metric === "orders";
+  const getVal = (d: DailyRevenuePointV2) => (isOrders ? d.order_count : d.gross_revenue_vnd);
+
   const hasPrevious = previousDailySeries.length > 0;
-  const totalRevenue = dailySeries.reduce((acc, d) => acc + d.gross_revenue_vnd, 0);
-  const avgDaily = Math.round(totalRevenue / dailySeries.length);
+  const totalValue = dailySeries.reduce((acc, d) => acc + getVal(d), 0);
+  const avgDaily = Math.round(totalValue / dailySeries.length);
   let peakPoint = dailySeries[0];
   for (const d of dailySeries) {
-    if (d.gross_revenue_vnd > peakPoint.gross_revenue_vnd) peakPoint = d;
+    if (getVal(d) > getVal(peakPoint)) peakPoint = d;
   }
 
-  const maxCurrent = Math.max(...dailySeries.map((d) => d.gross_revenue_vnd), 0);
+  const maxCurrent = Math.max(...dailySeries.map(getVal), 0);
   const maxPrev =
     showPrevious && hasPrevious
-      ? Math.max(...previousDailySeries.map((d) => d.gross_revenue_vnd), 0)
+      ? Math.max(...previousDailySeries.map(getVal), 0)
       : 0;
   const maxVal = Math.max(maxCurrent, maxPrev, 1);
 
@@ -62,7 +66,7 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
     total <= 1 ? PAD_LEFT + PLOT_W / 2 : PAD_LEFT + (i / (total - 1)) * PLOT_W;
   const yFor = (val: number) => PAD_TOP + PLOT_H - (Math.max(0, val) / maxVal) * PLOT_H;
 
-  const currentPoints = dailySeries.map((d, i) => `${xFor(i, count).toFixed(1)},${yFor(d.gross_revenue_vnd).toFixed(1)}`);
+  const currentPoints = dailySeries.map((d, i) => `${xFor(i, count).toFixed(1)},${yFor(getVal(d)).toFixed(1)}`);
   const areaPath =
     count > 1
       ? `M ${xFor(0, count).toFixed(1)},${(PAD_TOP + PLOT_H).toFixed(1)} L ${currentPoints.join(" L ")} L ${xFor(count - 1, count).toFixed(1)},${(PAD_TOP + PLOT_H).toFixed(1)} Z`
@@ -74,7 +78,7 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
       ? `M ${previousDailySeries
           .map(
             (d, i) =>
-              `${xFor(i, previousDailySeries.length).toFixed(1)},${yFor(d.gross_revenue_vnd).toFixed(1)}`,
+              `${xFor(i, previousDailySeries.length).toFixed(1)},${yFor(getVal(d)).toFixed(1)}`,
           )
           .join(" L ")}`
       : "";
@@ -91,13 +95,37 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
     <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-stone-900">Biểu đồ doanh thu theo ngày</h2>
+          <h2 className="text-base font-semibold text-stone-900">
+            {isOrders ? "Biểu đồ số đơn theo ngày" : "Biểu đồ doanh thu theo ngày"}
+          </h2>
           <p className="mt-0.5 text-xs text-stone-500">
-            Diễn biến doanh thu trong {formatInt(count)} ngày · Di chuột hoặc chạm để xem chi tiết từng ngày
+            Diễn biến {isOrders ? "số đơn hàng" : "doanh thu"} trong {formatInt(count)} ngày · Di chuột hoặc chạm để xem chi tiết từng ngày
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full bg-stone-100 p-0.5" role="group" aria-label="Chọn chỉ số biểu đồ">
+            <button
+              type="button"
+              aria-pressed={!isOrders}
+              onClick={() => setMetric("revenue")}
+              className={`min-h-[30px] rounded-full px-3 text-xs font-medium transition-colors ${
+                !isOrders ? "bg-stone-900 text-white shadow-xs" : "text-stone-600 hover:text-stone-900"
+              }`}
+            >
+              Doanh thu
+            </button>
+            <button
+              type="button"
+              aria-pressed={isOrders}
+              onClick={() => setMetric("orders")}
+              className={`min-h-[30px] rounded-full px-3 text-xs font-medium transition-colors ${
+                isOrders ? "bg-stone-900 text-white shadow-xs" : "text-stone-600 hover:text-stone-900"
+              }`}
+            >
+              Số đơn
+            </button>
+          </div>
           <span className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 text-xs font-medium text-stone-800">
             <span className="h-2 w-2 rounded-full bg-stone-900" aria-hidden="true" />
             Kỳ hiện tại
@@ -156,12 +184,14 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl bg-stone-50/70 px-3.5 py-2 text-xs text-stone-600">
           <span>
             Trung bình/ngày:{" "}
-            <strong className="font-mono tabular-nums text-stone-900">{formatVnd(avgDaily)}</strong>
+            <strong className="font-mono tabular-nums text-stone-900">
+              {isOrders ? `${formatInt(avgDaily)} đơn` : formatVnd(avgDaily)}
+            </strong>
           </span>
           <span>
             Cao nhất:{" "}
             <strong className="font-mono tabular-nums text-stone-900">
-              {formatVnd(peakPoint.gross_revenue_vnd)}
+              {isOrders ? `${formatInt(peakPoint.order_count)} đơn` : formatVnd(peakPoint.gross_revenue_vnd)}
             </strong>{" "}
             <span className="text-stone-400">({formatShortDate(peakPoint.revenue_date)})</span>
           </span>
@@ -173,7 +203,7 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
           viewBox={`0 0 ${CHART_W} ${CHART_H}`}
           className="h-auto w-full min-w-[320px] select-none"
           role="img"
-          aria-label="Biểu đồ đường doanh thu gộp theo ngày"
+          aria-label={isOrders ? "Biểu đồ đường số đơn hàng theo ngày" : "Biểu đồ đường doanh thu gộp theo ngày"}
           onMouseLeave={() => setActiveIndex(null)}
         >
           <defs>
@@ -200,7 +230,7 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
                 textAnchor="end"
                 className="fill-stone-400 text-[10px] font-mono"
               >
-                {formatVndCompact(t.value)}
+                {isOrders ? `${formatInt(t.value)} đơn` : formatVndCompact(t.value)}
               </text>
             </g>
           ))}
@@ -229,7 +259,7 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
 
           {dailySeries.map((d, i) => {
             const x = xFor(i, count);
-            const y = yFor(d.gross_revenue_vnd);
+            const y = yFor(getVal(d));
             const isActive = activeIndex === i;
             const showLabel = i === 0 || i === count - 1 || i % labelStep === 0;
             const hitW = count > 1 ? Math.max(10, PLOT_W / (count - 1)) : PLOT_W;
