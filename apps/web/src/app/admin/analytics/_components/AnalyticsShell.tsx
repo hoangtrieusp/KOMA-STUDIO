@@ -7,14 +7,17 @@ import { useOverviewData } from "../_hooks/useOverviewData";
 import { DeadStockPanel } from "./DeadStockPanel";
 import { ExportButtons } from "./ExportButtons";
 import { FilterBar } from "./FilterBar";
+import { ForecastPanel } from "./ForecastPanel";
 import { GrowthTab } from "./GrowthTab";
 import { OverviewTab } from "./OverviewTab";
 import { RiskTab } from "./RiskTab";
+import { VocQcTab } from "./VocQcTab";
 
 const TABS: ReadonlyArray<{ id: AnalyticsTab; label: string }> = [
   { id: "overview", label: "Tổng quan doanh thu" },
   { id: "merchandising", label: "Tồn kho & Hàng tồn chậm" },
   { id: "growth", label: "Tăng trưởng & Kênh" },
+  { id: "voc", label: "Phản hồi & Chất lượng QC" },
   { id: "risk", label: "Rủi ro & Vận hành" },
 ];
 
@@ -25,6 +28,7 @@ export function AnalyticsShell() {
   const overviewEnabled = filters.tab === "overview";
   const merchandisingEnabled = filters.tab === "merchandising";
   const growthEnabled = filters.tab === "growth";
+  const vocEnabled = filters.tab === "voc";
   const riskEnabled = filters.tab === "risk";
 
   const overview = useOverviewData(filters, overviewEnabled, validationError);
@@ -79,17 +83,25 @@ export function AnalyticsShell() {
       </nav>
 
       {merchandisingEnabled ? (
-        <DeadStockPanel
-          state={deadStock.state}
-          onRetryInitial={deadStock.loadInitial}
-          onLoadMore={deadStock.loadMore}
-        />
+        <div className="space-y-6">
+          <ForecastPanel
+            warehouseCode={filters.warehouse_code}
+            enabled={merchandisingEnabled}
+          />
+          <DeadStockPanel
+            state={deadStock.state}
+            onRetryInitial={deadStock.loadInitial}
+            onLoadMore={deadStock.loadMore}
+          />
+        </div>
       ) : growthEnabled ? (
         <GrowthTab
           filters={filters}
           enabled={growthEnabled}
           validationError={validationError}
         />
+      ) : vocEnabled ? (
+        <VocQcTab enabled={vocEnabled} />
       ) : riskEnabled ? (
         <RiskTab enabled={riskEnabled} />
       ) : (

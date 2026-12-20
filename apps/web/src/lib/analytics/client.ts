@@ -1,9 +1,11 @@
 import {
   type AnalyticsChannel,
+  type ForecastResponseV2,
   type FunnelResponseV2,
   type MerchandisingResponseV2,
   type OverviewResponseV2,
   type SecurityHealthResponseV2,
+  type VocQcSummaryResponseV2,
   type WarehouseCode,
 } from "./contracts";
 import { AnalyticsApiError, parseProblemResponse } from "./problem";
@@ -136,6 +138,30 @@ export function fetchSecurityHealthV2(
   const params = new URLSearchParams();
   params.set("limit", String(limit));
   return fetchAnalyticsJson<SecurityHealthResponseV2>("/security-health", params, { signal });
+}
+
+export interface ForecastQueryParams {
+  warehouse_code?: WarehouseCode;
+  limit?: number;
+}
+
+export function fetchForecastV2(
+  query: ForecastQueryParams,
+  signal?: AbortSignal,
+): Promise<ForecastResponseV2> {
+  const params = new URLSearchParams();
+  if (query.warehouse_code) params.set("warehouse_code", query.warehouse_code);
+  if (query.limit) params.set("limit", String(query.limit));
+  return fetchAnalyticsJson<ForecastResponseV2>("/forecast", params, { signal });
+}
+
+export function fetchVocQcV2(
+  limit = 15,
+  signal?: AbortSignal,
+): Promise<VocQcSummaryResponseV2> {
+  const params = new URLSearchParams();
+  params.set("limit", String(limit));
+  return fetchAnalyticsJson<VocQcSummaryResponseV2>("/voc-qc", params, { signal });
 }
 
 export function buildCsvExportHref(

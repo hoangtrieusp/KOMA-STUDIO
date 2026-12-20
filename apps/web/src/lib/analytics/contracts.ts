@@ -6,7 +6,7 @@ export type AnalyticsChannel = (typeof ANALYTICS_CHANNELS)[number];
 export const WAREHOUSE_CODES = ["HUB-HCM", "HCM-Q1", "HCM-TD", "HN-CG"] as const;
 export type WarehouseCode = (typeof WAREHOUSE_CODES)[number];
 
-export const ANALYTICS_TABS = ["overview", "merchandising", "growth", "risk"] as const;
+export const ANALYTICS_TABS = ["overview", "merchandising", "growth", "voc", "risk"] as const;
 export type AnalyticsTab = (typeof ANALYTICS_TABS)[number];
 
 export const AGING_BUCKET_KEYS = ["30_59d", "60_89d", "90_119d", "120d_plus"] as const;
@@ -33,6 +33,7 @@ export type MerchandisingResponseV2 = components["schemas"]["MerchandisingRespon
 export type FunnelResponseV2 = components["schemas"]["FunnelResponse"];
 export type ForecastResponseV2 = components["schemas"]["ForecastResponse"];
 export type SecurityHealthResponseV2 = components["schemas"]["SecurityHealthResponse"];
+export type VocQcSummaryResponseV2 = components["schemas"]["VocQcSummaryResponse"];
 export type AnomalyAlertItemV2 = components["schemas"]["AnomalyAlertItem"];
 export type AffiliatePartnerItemV2 = components["schemas"]["AffiliatePartnerItem"];
 export type UtmBreakdownItemV2 = components["schemas"]["UtmBreakdownItem"];
