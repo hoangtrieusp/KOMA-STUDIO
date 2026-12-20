@@ -20,13 +20,40 @@ const WAREHOUSE_DISPLAY_NAME: Record<string, string> = {
   "HN-CG": "Cửa hàng Cầu Giấy",
 };
 
-const STOCK_STATUS_META: Record<string, { label: string; badgeClass: string }> = {
-  URGENT: { label: "Nhập gấp", badgeClass: "bg-rose-50 text-rose-700 border-rose-200" },
-  OUT_OF_STOCK: { label: "Hết hàng", badgeClass: "bg-rose-100 text-rose-900 border-rose-300" },
-  WATCH: { label: "Theo dõi", badgeClass: "bg-amber-50 text-amber-800 border-amber-200" },
-  HEALTHY: { label: "An toàn", badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  OK: { label: "An toàn", badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+const WAREHOUSE_SHORT_NAME: Record<string, string> = {
+  "HUB-HCM": "Kho Tổng TĐ",
+  "HCM-Q1": "CH Quận 1",
+  "HCM-TD": "CH Thủ Đức",
+  "HN-CG": "CH Cầu Giấy",
 };
+
+const STOCK_STATUS_META: Record<string, { label: string; badgeClass: string; priority: number }> = {
+  OUT_OF_STOCK: { label: "Hết hàng", badgeClass: "bg-rose-100 text-rose-900 border-rose-300", priority: 0 },
+  URGENT: { label: "Nhập gấp", badgeClass: "bg-rose-50 text-rose-700 border-rose-200", priority: 1 },
+  WATCH: { label: "Theo dõi", badgeClass: "bg-amber-50 text-amber-800 border-amber-200", priority: 2 },
+  HEALTHY: { label: "An toàn", badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200", priority: 3 },
+  OK: { label: "An toàn", badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200", priority: 3 },
+};
+
+type ForecastFilterKey = "actionable" | "urgent" | "watch" | "safe" | "all";
+
+function getStatusPriority(status: string): number {
+  return STOCK_STATUS_META[(status || "").toUpperCase()]?.priority ?? 4;
+}
+
+function isUrgentStatus(status: string): boolean {
+  const s = (status || "").toUpperCase();
+  return s === "OUT_OF_STOCK" || s === "URGENT";
+}
+
+function isWatchStatus(status: string): boolean {
+  return (status || "").toUpperCase() === "WATCH";
+}
+
+function isSafeStatus(status: string): boolean {
+  const s = (status || "").toUpperCase();
+  return s === "HEALTHY" || s === "OK";
+}
 
 function toProblemDetails(err: unknown): ProblemDetails {
   if (err instanceof AnalyticsApiError) return err.problem;
@@ -46,6 +73,7 @@ export function ForecastPanel({ warehouseCode, enabled }: ForecastPanelProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<ProblemDetails | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const [statusFilter, setStatusFilter] = useState<ForecastFilterKey>("actionable");
   const seqRef = useRef(0);
 
   const retry = useCallback(() => setReloadToken((n) => n + 1), []);
@@ -62,7 +90,7 @@ export function ForecastPanel({ warehouseCode, enabled }: ForecastPanelProps) {
       }
     }, 0);
 
-    fetchForecastV2({ warehouse_code: warehouseCode, limit: 12 }, controller.signal)
+    fetchForecastV2({ warehouse_code: warehouseCode, limit: 50 }, controller.signal)
       .then((res) => {
         if (seq !== seqRef.current || controller.signal.aborted) return;
         setData(res);
@@ -105,7 +133,38 @@ export function ForecastPanel({ warehouseCode, enabled }: ForecastPanelProps) {
   if (!data) return null;
 
   const warehouses = data.warehouse_health ?? [];
-  const forecasts = data.top_sku_forecasts ?? [];
+  const rawForecasts = data.top_sku_forecasts ?? [];
+
+  const sortedForecasts = [...rawForecasts].sort((a, b) => {
+    const pa = getStatusPriority(a.stock_status);
+    const pb = getStatusPriority(b.stock_status);
+    if (pa !== pb) return pa - pb;
+    const da = a.days_of_cover ?? 9999;
+    const db = b.days_of_cover ?? 9999;
+    if (da !== db) return da - db;
+    return b.suggested_reorder_qty - a.suggested_reorder_qty;
+  });
+
+  const urgentCount = sortedForecasts.filter((item) => isUrgentStatus(item.stock_status)).length;
+  const watchCount = sortedForecasts.filter((item) => isWatchStatus(item.stock_status)).length;
+  const safeCount = sortedForecasts.filter((item) => isSafeStatus(item.stock_status)).length;
+  const actionableCount = urgentCount + watchCount;
+
+  const visibleForecasts = sortedForecasts.filter((item) => {
+    if (statusFilter === "actionable") return isUrgentStatus(item.stock_status) || isWatchStatus(item.stock_status);
+    if (statusFilter === "urgent") return isUrgentStatus(item.stock_status);
+    if (statusFilter === "watch") return isWatchStatus(item.stock_status);
+    if (statusFilter === "safe") return isSafeStatus(item.stock_status);
+    return true;
+  });
+
+  const filterTabs: Array<{ key: ForecastFilterKey; label: string; count: number; tone?: string }> = [
+    { key: "actionable", label: "Cần xử lý", count: actionableCount },
+    { key: "urgent", label: "Nhập gấp", count: urgentCount, tone: "rose" },
+    { key: "watch", label: "Theo dõi", count: watchCount, tone: "amber" },
+    { key: "safe", label: "An toàn", count: safeCount, tone: "emerald" },
+    { key: "all", label: "Tất cả", count: sortedForecasts.length },
+  ];
 
   return (
     <div className={`space-y-6 transition-opacity ${isLoading ? "opacity-60" : "opacity-100"}`}>
@@ -134,14 +193,9 @@ export function ForecastPanel({ warehouseCode, enabled }: ForecastPanelProps) {
                     isSelected ? "border-stone-900 ring-1 ring-stone-900/10" : "border-stone-200/90"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-xs font-semibold text-stone-900">
-                      {WAREHOUSE_DISPLAY_NAME[wh.warehouse_code] ?? wh.warehouse_name}
-                    </p>
-                    <span className="shrink-0 rounded-md bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-stone-600">
-                      {wh.warehouse_code}
-                    </span>
-                  </div>
+                  <p className="truncate text-xs font-semibold text-stone-900">
+                    {WAREHOUSE_DISPLAY_NAME[wh.warehouse_code] ?? wh.warehouse_name}
+                  </p>
                   <p className="mt-2 font-mono text-xl font-semibold tabular-nums text-stone-900">
                     {formatVndCompact(wh.inventory_value_vnd)}
                   </p>
@@ -166,45 +220,94 @@ export function ForecastPanel({ warehouseCode, enabled }: ForecastPanelProps) {
       ) : null}
 
       <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
               <TrendingUp className="h-4 w-4 text-stone-700" aria-hidden="true" />
               Dự báo nhu cầu nhập hàng (28 ngày)
             </h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Ước tính sức bán 4 tuần tới để chủ động đặt hàng trước khi hết mẫu
+              Ưu tiên xếp hàng cần nhập gấp lên đầu · Mặc định ẩn nhóm An toàn để tập trung xử lý
             </p>
           </div>
-          <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
-            {formatInt(forecasts.length)} mã cần chú ý
-          </span>
+
+          <div
+            className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl bg-stone-100 p-1"
+            role="group"
+            aria-label="Lọc theo trạng thái tồn kho"
+          >
+            {filterTabs.map((tab) => {
+              const isActive = statusFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => setStatusFilter(tab.key)}
+                  className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                    isActive
+                      ? "bg-stone-900 text-white shadow-xs"
+                      : "text-stone-600 hover:bg-white/80 hover:text-stone-900"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 font-mono text-[11px] tabular-nums ${
+                      isActive
+                        ? "bg-white/20 text-white"
+                        : tab.tone === "rose" && tab.count > 0
+                          ? "bg-rose-100 text-rose-700"
+                          : tab.tone === "amber" && tab.count > 0
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-stone-200/80 text-stone-700"
+                    }`}
+                  >
+                    {formatInt(tab.count)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {forecasts.length === 0 ? (
-          <p className="mt-4 text-sm text-stone-500">
-            Chưa có mã hàng nào cần nhập bổ sung trong phạm vi kho đang chọn.
-          </p>
+        {visibleForecasts.length === 0 ? (
+          <div className="mt-4 rounded-xl border border-stone-100 bg-stone-50/70 px-4 py-6 text-center text-sm text-stone-600">
+            {statusFilter === "actionable" && safeCount > 0 ? (
+              <>
+                Không có mã hàng nào cần nhập gấp hoặc theo dõi trong kho đang chọn.{" "}
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("safe")}
+                  className="font-medium text-stone-900 underline underline-offset-2"
+                >
+                  Xem {formatInt(safeCount)} mã đang an toàn
+                </button>
+              </>
+            ) : (
+              "Không có mã hàng nào thuộc trạng thái đang chọn."
+            )}
+          </div>
         ) : (
-          <div className="mt-4 overflow-x-auto">
+          <div className="mt-4 max-h-[420px] overflow-auto rounded-xl border border-stone-100">
             <table className="w-full min-w-[780px] border-collapse text-left text-sm">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-stone-50/95 backdrop-blur-xs">
                 <tr className="border-b border-stone-200 text-xs text-stone-500">
-                  <th className="py-2.5 pr-3 font-medium">Sản phẩm / Mã hàng</th>
+                  <th className="py-2.5 pl-3 pr-3 font-medium">Trạng thái</th>
+                  <th className="px-2.5 py-2.5 font-medium">Sản phẩm / Mã hàng</th>
                   <th className="px-2.5 py-2.5 font-medium">Kho</th>
                   <th className="px-2.5 py-2.5 text-right font-medium">Bán 7 ngày</th>
                   <th className="px-2.5 py-2.5 text-right font-medium">Dự báo 28 ngày</th>
                   <th className="px-2.5 py-2.5 text-right font-medium">Tồn hiện tại</th>
                   <th className="px-2.5 py-2.5 text-right font-medium">Đủ bán</th>
-                  <th className="px-2.5 py-2.5 text-center font-medium">Trạng thái</th>
-                  <th className="py-2.5 pl-2.5 text-right font-medium">Đề xuất nhập</th>
+                  <th className="py-2.5 pl-2.5 pr-3 text-right font-medium">Đề xuất nhập</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-100">
-                {forecasts.map((item) => {
+              <tbody className="divide-y divide-stone-100 bg-white">
+                {visibleForecasts.map((item) => {
                   const statusInfo = STOCK_STATUS_META[(item.stock_status || "").toUpperCase()] ?? {
                     label: item.stock_status,
                     badgeClass: "bg-stone-100 text-stone-700 border-stone-200",
+                    priority: 4,
                   };
                   const doc = item.days_of_cover;
                   const docTone =
@@ -219,7 +322,14 @@ export function ForecastPanel({ warehouseCode, enabled }: ForecastPanelProps) {
                       key={`${item.variant_id}-${item.warehouse_id}`}
                       className="transition-colors hover:bg-stone-50/80"
                     >
-                      <td className="py-3 pr-3">
+                      <td className="py-3 pl-3 pr-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusInfo.badgeClass}`}
+                        >
+                          {statusInfo.label}
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-3">
                         <p className="font-medium text-stone-900">{item.product_name}</p>
                         <p className="font-mono text-xs text-stone-500">
                           {item.sku}
@@ -228,8 +338,8 @@ export function ForecastPanel({ warehouseCode, enabled }: ForecastPanelProps) {
                             : ""}
                         </p>
                       </td>
-                      <td className="px-2.5 py-3 font-mono text-xs text-stone-600">
-                        {item.warehouse_code}
+                      <td className="px-2.5 py-3 whitespace-nowrap text-xs text-stone-700">
+                        {WAREHOUSE_SHORT_NAME[item.warehouse_code] ?? item.warehouse_code}
                       </td>
                       <td className="px-2.5 py-3 text-right font-mono tabular-nums text-stone-700">
                         {formatInt(item.units_sold_7d)}
@@ -245,19 +355,12 @@ export function ForecastPanel({ warehouseCode, enabled }: ForecastPanelProps) {
                       <td className="px-2.5 py-3 text-right font-mono tabular-nums text-stone-800">
                         {formatInt(item.available_qty)}
                       </td>
-                      <td className={`px-2.5 py-3 text-right font-mono tabular-nums ${docTone}`}>
+                      <td className={`px-2.5 py-3 text-right font-mono tabular-nums whitespace-nowrap ${docTone}`}>
                         {doc !== null && doc !== undefined
                           ? `${doc.toFixed(1).replace(".", ",")} ngày`
                           : "—"}
                       </td>
-                      <td className="px-2.5 py-3 text-center">
-                        <span
-                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusInfo.badgeClass}`}
-                        >
-                          {statusInfo.label}
-                        </span>
-                      </td>
-                      <td className="py-3 pl-2.5 text-right">
+                      <td className="py-3 pl-2.5 pr-3 text-right">
                         {item.suggested_reorder_qty > 0 ? (
                           <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-emerald-700">
                             +{formatInt(item.suggested_reorder_qty)}

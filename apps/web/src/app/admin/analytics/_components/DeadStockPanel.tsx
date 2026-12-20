@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Layers, Truck } from "lucide-react";
+import { ArrowRight, Layers, Search, Truck } from "lucide-react";
 import { AGING_BUCKET_KEYS, type AgingBucketKey, getDeadStockRowKey } from "@/lib/analytics/contracts";
 import { formatInt, formatPct, formatVnd } from "@/lib/analytics/format";
 import type { DeadStockState } from "../_hooks/useDeadStockCursor";
@@ -20,16 +20,48 @@ const WAREHOUSE_SHORT_NAME: Record<string, string> = {
   "HN-CG": "CH Cầu Giấy",
 };
 
-const BUCKET_META: Record<AgingBucketKey, { label: string; barClass: string; badgeClass: string }> = {
-  "30_59d": { label: "30–59 ngày", barClass: "bg-stone-400", badgeClass: "bg-stone-100 text-stone-800" },
-  "60_89d": { label: "60–89 ngày", barClass: "bg-amber-400", badgeClass: "bg-amber-50 text-amber-900" },
-  "90_119d": { label: "90–119 ngày", barClass: "bg-orange-500", badgeClass: "bg-orange-50 text-orange-900" },
-  "120d_plus": { label: "120+ ngày", barClass: "bg-rose-600", badgeClass: "bg-rose-50 text-rose-900" },
+const BUCKET_META: Record<
+  AgingBucketKey,
+  { label: string; hint: string; barClass: string; dotClass: string; cardClass: string; textClass: string }
+> = {
+  "30_59d": {
+    label: "30–59 ngày",
+    hint: "Mới chậm luân chuyển",
+    barClass: "bg-stone-500",
+    dotClass: "bg-stone-500",
+    cardClass: "border-stone-200 bg-stone-50/60",
+    textClass: "text-stone-800",
+  },
+  "60_89d": {
+    label: "60–89 ngày",
+    hint: "Nên chạy ưu đãi nhẹ",
+    barClass: "bg-amber-400",
+    dotClass: "bg-amber-400",
+    cardClass: "border-amber-200/80 bg-amber-50/50",
+    textClass: "text-amber-900",
+  },
+  "90_119d": {
+    label: "90–119 ngày",
+    hint: "Cần đẩy xả tồn",
+    barClass: "bg-orange-500",
+    dotClass: "bg-orange-500",
+    cardClass: "border-orange-200/80 bg-orange-50/50",
+    textClass: "text-orange-900",
+  },
+  "120d_plus": {
+    label: "120+ ngày",
+    hint: "Tồn rất lâu, ưu tiên xử lý",
+    barClass: "bg-rose-600",
+    dotClass: "bg-rose-600",
+    cardClass: "border-rose-200/80 bg-rose-50/60",
+    textClass: "text-rose-900",
+  },
 };
 
 export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockPanelProps) {
   const [showAllTransfers, setShowAllTransfers] = useState(false);
   const [showAllBrokenSizes, setShowAllBrokenSizes] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   if (state.status === "error" && state.error) {
     return <ProblemBanner problem={state.error} onRetry={onRetryInitial} retryLabel="Tải lại trang 1" />;
   }
@@ -82,10 +114,21 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
         </div>
       </div>
 
-      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-stone-900">Phân bổ thời gian tồn kho</h2>
+      <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-stone-900">Phân bổ thời gian tồn kho</h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Tỷ trọng các mặt hàng tồn chậm theo số ngày nằm kho
+            </p>
+          </div>
+          <span className="text-xs text-stone-500">
+            Tổng <strong className="font-mono tabular-nums text-stone-900">{formatInt(pctDenominator)}</strong> mặt hàng
+          </span>
+        </div>
+
         <div
-          className="mt-3 flex h-4 w-full overflow-hidden rounded-full bg-stone-100"
+          className="mt-4 flex h-6 w-full gap-0.5 overflow-hidden rounded-xl bg-stone-100 p-0.5"
           role="img"
           aria-label="Thanh phân bổ 4 nhóm tuổi tồn kho"
         >
@@ -96,24 +139,41 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
             return (
               <div
                 key={key}
-                className={BUCKET_META[key].barClass}
+                className={`flex items-center justify-center rounded-lg text-[11px] font-semibold text-white transition-all ${BUCKET_META[key].barClass}`}
                 style={{ width: `${pct}%` }}
                 title={`${BUCKET_META[key].label}: ${formatInt(count)} (${formatPct(pct)})`}
-              />
+              >
+                {pct >= 10 ? `${Math.round(pct)}%` : null}
+              </div>
             );
           })}
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
+
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {AGING_BUCKET_KEYS.map((key) => {
+            const meta = BUCKET_META[key];
             const count = state.agingBuckets[key] ?? 0;
             const pct = (count / pctDenominator) * 100;
             return (
-              <span
+              <div
                 key={key}
-                className={`rounded-full px-3 py-1 text-xs font-medium ${BUCKET_META[key].badgeClass}`}
+                className={`rounded-xl border p-3.5 ${meta.cardClass}`}
               >
-                {BUCKET_META[key].label}: <span className="font-mono tabular-nums">{formatInt(count)}</span> ({formatPct(pct)})
-              </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-800">
+                    <span className={`h-2.5 w-2.5 rounded-full ${meta.dotClass}`} aria-hidden="true" />
+                    {meta.label}
+                  </span>
+                  <span className={`font-mono text-xs font-semibold tabular-nums ${meta.textClass}`}>
+                    {formatPct(pct)}
+                  </span>
+                </div>
+                <p className={`mt-2 font-mono text-xl font-semibold tabular-nums ${meta.textClass}`}>
+                  {formatInt(count)}
+                  <span className="ml-1 font-sans text-xs font-normal text-stone-500">mặt hàng</span>
+                </p>
+                <p className="mt-0.5 text-[11px] text-stone-500">{meta.hint}</p>
+              </div>
             );
           })}
         </div>
@@ -298,50 +358,79 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
       </div>
 
       <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-stone-900">Danh sách hàng tồn chậm đọng vốn</h2>
-          <p className="text-xs text-stone-600">
-            Đang hiển thị <span className="font-mono font-semibold tabular-nums">{formatInt(state.items.length)}</span> /{" "}
-            <span className="font-mono font-semibold tabular-nums">{formatInt(state.totalDeadSkus)}</span> mặt hàng theo kho
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-stone-900">Danh sách hàng tồn chậm đọng vốn</h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Sắp xếp theo vốn đọng cao nhất · Cuộn trực tiếp trong bảng hoặc bấm tải thêm khi cần xem tiếp
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="relative flex items-center">
+              <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm mã hoặc tên sản phẩm..."
+                className="min-h-[34px] w-56 rounded-xl border border-stone-200 bg-stone-50/70 pl-8 pr-3 text-xs text-stone-900 placeholder:text-stone-400 focus:border-stone-400 focus:bg-white focus:outline-none"
+              />
+            </label>
+            <p className="text-xs text-stone-600">
+              Đang xem <span className="font-mono font-semibold tabular-nums">{formatInt(state.items.length)}</span> /{" "}
+              <span className="font-mono font-semibold tabular-nums">{formatInt(state.totalDeadSkus)}</span> mặt hàng
+            </p>
+          </div>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
+        <div className="mt-4 max-h-[440px] overflow-auto rounded-xl border border-stone-100">
           <table className="w-full min-w-[680px] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
-                <th className="py-2.5 pr-3 font-medium">Mã hàng</th>
+            <thead className="sticky top-0 z-10 bg-stone-50/95 backdrop-blur-xs">
+              <tr className="border-b border-stone-200 text-xs text-stone-500">
+                <th className="py-2.5 pl-3 pr-3 font-medium">Mã hàng</th>
                 <th className="px-3 py-2.5 font-medium">Sản phẩm</th>
                 <th className="px-3 py-2.5 font-medium">Kho</th>
                 <th className="px-3 py-2.5 text-right font-medium">Tồn kho</th>
                 <th className="px-3 py-2.5 text-right font-medium">Giá vốn</th>
-                <th className="py-2.5 pl-3 text-right font-medium">Vốn đọng</th>
+                <th className="py-2.5 pl-3 pr-3 text-right font-medium">Vốn đọng</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100">
-              {state.items.map((item) => (
-                <tr key={getDeadStockRowKey(item)} className="hover:bg-stone-50">
-                  <td className="py-2.5 pr-3 font-mono text-xs text-stone-700">{item.sku}</td>
-                  <td className="px-3 py-2.5 text-stone-900">
-                    {item.product_name}
-                    {(item.size || item.color) ? (
-                      <span className="ml-1.5 text-xs text-stone-500">
-                        ({[item.color, item.size].filter(Boolean).join(" / ")})
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="px-3 py-2.5 font-mono text-xs text-stone-700">{item.warehouse_code}</td>
-                  <td className="px-3 py-2.5 text-right font-mono tabular-nums text-stone-700">
-                    {formatInt(item.available_qty)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right font-mono tabular-nums text-stone-700">
-                    {formatVnd(item.unit_cost_vnd)}
-                  </td>
-                  <td className="py-2.5 pl-3 text-right font-mono font-medium tabular-nums text-stone-900">
-                    {formatVnd(item.tied_capital_vnd)}
-                  </td>
-                </tr>
-              ))}
+            <tbody className="divide-y divide-stone-100 bg-white">
+              {state.items
+                .filter((item) => {
+                  const q = searchQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    item.sku.toLowerCase().includes(q) ||
+                    item.product_name.toLowerCase().includes(q) ||
+                    (item.color ?? "").toLowerCase().includes(q)
+                  );
+                })
+                .map((item) => (
+                  <tr key={getDeadStockRowKey(item)} className="hover:bg-stone-50">
+                    <td className="py-2.5 pl-3 pr-3 font-mono text-xs text-stone-700">{item.sku}</td>
+                    <td className="px-3 py-2.5 text-stone-900">
+                      {item.product_name}
+                      {(item.size || item.color) ? (
+                        <span className="ml-1.5 text-xs text-stone-500">
+                          ({[item.color, item.size].filter(Boolean).join(" / ")})
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-2.5 whitespace-nowrap text-xs text-stone-700">
+                      {WAREHOUSE_SHORT_NAME[item.warehouse_code] ?? item.warehouse_code}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-stone-700">
+                      {formatInt(item.available_qty)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-stone-700">
+                      {formatVnd(item.unit_cost_vnd)}
+                    </td>
+                    <td className="py-2.5 pl-3 pr-3 text-right font-mono font-medium tabular-nums text-stone-900">
+                      {formatVnd(item.tied_capital_vnd)}
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
@@ -356,19 +445,22 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
           </div>
         ) : null}
 
-        <div className="mt-5 flex items-center justify-center">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
+          <p className="text-xs text-stone-500">
+            {state.hasMore
+              ? `Còn ${formatInt(Math.max(0, state.totalDeadSkus - state.items.length))} mặt hàng chưa tải`
+              : "Đã hiển thị toàn bộ dữ liệu trong phạm vi lọc hiện tại."}
+          </p>
           {state.hasMore ? (
             <button
               type="button"
               onClick={onLoadMore}
               disabled={state.status === "loading_more"}
-              className="min-h-[44px] rounded-xl bg-stone-900 px-6 text-sm font-medium text-stone-50 transition-colors hover:bg-stone-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+              className="min-h-[40px] rounded-xl bg-stone-900 px-5 text-xs font-medium text-stone-50 transition-colors hover:bg-stone-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             >
-              {state.status === "loading_more" ? "Đang tải thêm…" : "Xem thêm hàng tồn chậm"}
+              {state.status === "loading_more" ? "Đang tải thêm…" : "Tải thêm hàng tồn chậm"}
             </button>
-          ) : (
-            <p className="text-xs text-stone-500">Đã hiển thị toàn bộ dữ liệu trong phạm vi lọc hiện tại.</p>
-          )}
+          ) : null}
         </div>
       </section>
     </div>
