@@ -1467,6 +1467,337 @@
         }
       }
     },
+    "/api/v1/analytics/merchandising": {
+      "get": {
+        "tags": [
+          "analytics_bi"
+        ],
+        "summary": "Analytics Merchandising",
+        "operationId": "analytics_merchandising",
+        "parameters": [
+          {
+            "name": "warehouse_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Code"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 15,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchandisingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/export/po.csv": {
+      "get": {
+        "tags": [
+          "analytics_bi"
+        ],
+        "summary": "Export Po Csv",
+        "operationId": "analytics_export_po_csv",
+        "parameters": [
+          {
+            "name": "warehouse_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Code"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "bom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Bom"
+            }
+          },
+          {
+            "name": "X-Admin-Secret",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/export/transfers.csv": {
+      "get": {
+        "tags": [
+          "analytics_bi"
+        ],
+        "summary": "Export Transfers Csv",
+        "operationId": "analytics_export_transfers_csv",
+        "parameters": [
+          {
+            "name": "warehouse_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Code"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "bom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Bom"
+            }
+          },
+          {
+            "name": "X-Admin-Secret",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/ping": {
       "get": {
         "tags": [
@@ -2203,6 +2534,11 @@
             "type": "string",
             "title": "Warehouse Name"
           },
+          "is_hub": {
+            "type": "boolean",
+            "title": "Is Hub",
+            "default": false
+          },
           "net_revenue_vnd": {
             "type": "integer",
             "title": "Net Revenue Vnd"
@@ -2232,6 +2568,85 @@
           "margin_pct"
         ],
         "title": "BranchBreakdownItem"
+      },
+      "BrokenSizeRunItem": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "spu_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spu Code"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "warehouse_code": {
+            "type": "string",
+            "title": "Warehouse Code"
+          },
+          "is_hub": {
+            "type": "boolean",
+            "title": "Is Hub",
+            "default": false
+          },
+          "total_sizes": {
+            "type": "integer",
+            "title": "Total Sizes"
+          },
+          "low_or_oos_sizes": {
+            "type": "integer",
+            "title": "Low Or Oos Sizes"
+          },
+          "total_available": {
+            "type": "integer",
+            "title": "Total Available"
+          },
+          "min_size_available": {
+            "type": "integer",
+            "title": "Min Size Available"
+          },
+          "size_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/SizeStockCell"
+            },
+            "type": "array",
+            "title": "Size Breakdown"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "product_name",
+          "warehouse_code",
+          "total_sizes",
+          "low_or_oos_sizes",
+          "total_available",
+          "min_size_available"
+        ],
+        "title": "BrokenSizeRunItem"
       },
       "ChannelBreakdownItem": {
         "properties": {
@@ -2266,6 +2681,51 @@
           "net_payout_vnd": {
             "type": "integer",
             "title": "Net Payout Vnd"
+          },
+          "cogs_vnd": {
+            "type": "integer",
+            "title": "Cogs Vnd",
+            "default": 0
+          },
+          "cm1_vnd": {
+            "type": "integer",
+            "title": "Cm1 Vnd",
+            "default": 0
+          },
+          "cm1_margin_pct": {
+            "type": "number",
+            "title": "Cm1 Margin Pct",
+            "default": 0.0
+          },
+          "cm2_vnd": {
+            "type": "integer",
+            "title": "Cm2 Vnd",
+            "default": 0
+          },
+          "cm2_margin_pct": {
+            "type": "number",
+            "title": "Cm2 Margin Pct",
+            "default": 0.0
+          },
+          "aov_vnd": {
+            "type": "integer",
+            "title": "Aov Vnd",
+            "default": 0
+          },
+          "cancel_rate_pct": {
+            "type": "number",
+            "title": "Cancel Rate Pct",
+            "default": 0.0
+          },
+          "return_rate_pct": {
+            "type": "number",
+            "title": "Return Rate Pct",
+            "default": 0.0
+          },
+          "refund_vnd": {
+            "type": "integer",
+            "title": "Refund Vnd",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -2281,6 +2741,60 @@
           "net_payout_vnd"
         ],
         "title": "ChannelBreakdownItem"
+      },
+      "ChannelReturnBreakdownItem": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "total_orders": {
+            "type": "integer",
+            "title": "Total Orders"
+          },
+          "cancelled_orders": {
+            "type": "integer",
+            "title": "Cancelled Orders"
+          },
+          "returned_orders": {
+            "type": "integer",
+            "title": "Returned Orders"
+          },
+          "cancel_rate_pct": {
+            "type": "number",
+            "title": "Cancel Rate Pct"
+          },
+          "return_rate_pct": {
+            "type": "number",
+            "title": "Return Rate Pct"
+          },
+          "defective_returns": {
+            "type": "integer",
+            "title": "Defective Returns"
+          },
+          "non_defective_returns": {
+            "type": "integer",
+            "title": "Non Defective Returns"
+          },
+          "refund_vnd": {
+            "type": "integer",
+            "title": "Refund Vnd"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "channel",
+          "total_orders",
+          "cancelled_orders",
+          "returned_orders",
+          "cancel_rate_pct",
+          "return_rate_pct",
+          "defective_returns",
+          "non_defective_returns",
+          "refund_vnd"
+        ],
+        "title": "ChannelReturnBreakdownItem"
       },
       "CohortSeriesPoint": {
         "properties": {
@@ -2306,6 +2820,65 @@
           "cohort_ltv_vnd"
         ],
         "title": "CohortSeriesPoint"
+      },
+      "CustomerMixSummary": {
+        "properties": {
+          "new_orders": {
+            "type": "integer",
+            "title": "New Orders"
+          },
+          "returning_orders": {
+            "type": "integer",
+            "title": "Returning Orders"
+          },
+          "guest_orders": {
+            "type": "integer",
+            "title": "Guest Orders",
+            "default": 0
+          },
+          "new_customers": {
+            "type": "integer",
+            "title": "New Customers"
+          },
+          "returning_customers": {
+            "type": "integer",
+            "title": "Returning Customers"
+          },
+          "new_revenue_vnd": {
+            "type": "integer",
+            "title": "New Revenue Vnd"
+          },
+          "returning_revenue_vnd": {
+            "type": "integer",
+            "title": "Returning Revenue Vnd"
+          },
+          "guest_revenue_vnd": {
+            "type": "integer",
+            "title": "Guest Revenue Vnd",
+            "default": 0
+          },
+          "returning_revenue_share_pct": {
+            "type": "number",
+            "title": "Returning Revenue Share Pct"
+          },
+          "repeat_customer_rate_pct": {
+            "type": "number",
+            "title": "Repeat Customer Rate Pct"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "new_orders",
+          "returning_orders",
+          "new_customers",
+          "returning_customers",
+          "new_revenue_vnd",
+          "returning_revenue_vnd",
+          "returning_revenue_share_pct",
+          "repeat_customer_rate_pct"
+        ],
+        "title": "CustomerMixSummary"
       },
       "DailyFunnelPoint": {
         "properties": {
@@ -2381,6 +2954,132 @@
           "gross_revenue_vnd"
         ],
         "title": "DailyRevenuePoint"
+      },
+      "DeadStockItem": {
+        "properties": {
+          "variant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Variant Id"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "warehouse_code": {
+            "type": "string",
+            "title": "Warehouse Code"
+          },
+          "available_qty": {
+            "type": "integer",
+            "title": "Available Qty"
+          },
+          "unit_cost_vnd": {
+            "type": "integer",
+            "title": "Unit Cost Vnd"
+          },
+          "tied_capital_vnd": {
+            "type": "integer",
+            "title": "Tied Capital Vnd"
+          },
+          "units_sold_30d": {
+            "type": "integer",
+            "title": "Units Sold 30D",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "variant_id",
+          "sku",
+          "product_name",
+          "warehouse_code",
+          "available_qty",
+          "unit_cost_vnd",
+          "tied_capital_vnd"
+        ],
+        "title": "DeadStockItem"
+      },
+      "DeadStockSummary": {
+        "properties": {
+          "total_dead_skus": {
+            "type": "integer",
+            "title": "Total Dead Skus"
+          },
+          "total_dead_units": {
+            "type": "integer",
+            "title": "Total Dead Units"
+          },
+          "tied_capital_vnd": {
+            "type": "integer",
+            "title": "Tied Capital Vnd"
+          },
+          "aging_buckets": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Aging Buckets"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "default": false
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeadStockItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total_dead_skus",
+          "total_dead_units",
+          "tied_capital_vnd"
+        ],
+        "title": "DeadStockSummary"
       },
       "ErrorCode": {
         "type": "string",
@@ -3070,6 +3769,44 @@
         "type": "object",
         "title": "HealthResponse"
       },
+      "MerchandisingResponse": {
+        "properties": {
+          "warehouse_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Code"
+          },
+          "broken_size_runs": {
+            "items": {
+              "$ref": "#/components/schemas/BrokenSizeRunItem"
+            },
+            "type": "array",
+            "title": "Broken Size Runs"
+          },
+          "dead_stock": {
+            "$ref": "#/components/schemas/DeadStockSummary"
+          },
+          "transfer_opportunities": {
+            "items": {
+              "$ref": "#/components/schemas/TransferOpportunityItem"
+            },
+            "type": "array",
+            "title": "Transfer Opportunities"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dead_stock"
+        ],
+        "title": "MerchandisingResponse"
+      },
       "ModulePingResponse": {
         "properties": {
           "module": {
@@ -3096,6 +3833,114 @@
           "module"
         ],
         "title": "ModulePingResponse"
+      },
+      "OverviewDeltas": {
+        "properties": {
+          "prev_start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev Start Date"
+          },
+          "prev_end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev End Date"
+          },
+          "net_revenue_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Revenue Pct"
+          },
+          "net_payout_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Payout Pct"
+          },
+          "order_count_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Count Pct"
+          },
+          "aov_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aov Pct"
+          },
+          "gross_margin_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Margin Pp"
+          },
+          "cm2_margin_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cm2 Margin Pp"
+          },
+          "cancel_return_rate_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Return Rate Pp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OverviewDeltas"
       },
       "OverviewKPIs": {
         "properties": {
@@ -3134,6 +3979,71 @@
           "aov_vnd": {
             "type": "integer",
             "title": "Aov Vnd"
+          },
+          "gross_subtotal_vnd": {
+            "type": "integer",
+            "title": "Gross Subtotal Vnd",
+            "default": 0
+          },
+          "discount_total_vnd": {
+            "type": "integer",
+            "title": "Discount Total Vnd",
+            "default": 0
+          },
+          "refund_total_vnd": {
+            "type": "integer",
+            "title": "Refund Total Vnd",
+            "default": 0
+          },
+          "net_payout_vnd": {
+            "type": "integer",
+            "title": "Net Payout Vnd",
+            "default": 0
+          },
+          "cm1_vnd": {
+            "type": "integer",
+            "title": "Cm1 Vnd",
+            "default": 0
+          },
+          "cm1_margin_pct": {
+            "type": "number",
+            "title": "Cm1 Margin Pct",
+            "default": 0.0
+          },
+          "cm2_vnd": {
+            "type": "integer",
+            "title": "Cm2 Vnd",
+            "default": 0
+          },
+          "cm2_margin_pct": {
+            "type": "number",
+            "title": "Cm2 Margin Pct",
+            "default": 0.0
+          },
+          "opex_basis": {
+            "type": "string",
+            "title": "Opex Basis",
+            "default": "MISSING"
+          },
+          "reported_cm2_is_cm1": {
+            "type": "boolean",
+            "title": "Reported Cm2 Is Cm1",
+            "default": true
+          },
+          "shipping_and_other_delta_vnd": {
+            "type": "integer",
+            "title": "Shipping And Other Delta Vnd",
+            "default": 0
+          },
+          "cancel_rate_pct": {
+            "type": "number",
+            "title": "Cancel Rate Pct",
+            "default": 0.0
+          },
+          "return_rate_pct": {
+            "type": "number",
+            "title": "Return Rate Pct",
+            "default": 0.0
           }
         },
         "additionalProperties": false,
@@ -3202,12 +4112,39 @@
           "kpis": {
             "$ref": "#/components/schemas/OverviewKPIs"
           },
+          "previous_kpis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewKPIs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deltas": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewDeltas"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "daily_series": {
             "items": {
               "$ref": "#/components/schemas/DailyRevenuePoint"
             },
             "type": "array",
             "title": "Daily Series"
+          },
+          "previous_daily_series": {
+            "items": {
+              "$ref": "#/components/schemas/DailyRevenuePoint"
+            },
+            "type": "array",
+            "title": "Previous Daily Series"
           },
           "channel_breakdown": {
             "items": {
@@ -3229,6 +4166,33 @@
             },
             "type": "array",
             "title": "Cohort Series"
+          },
+          "top_products": {
+            "items": {
+              "$ref": "#/components/schemas/TopProductItem"
+            },
+            "type": "array",
+            "title": "Top Products"
+          },
+          "customer_mix": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerMixSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "return_reasons_by_channel": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelReturnBreakdownItem"
+            },
+            "type": "array",
+            "title": "Return Reasons By Channel"
+          },
+          "rounding_meta": {
+            "$ref": "#/components/schemas/RoundingMeta"
           }
         },
         "additionalProperties": false,
@@ -3624,6 +4588,33 @@
         ],
         "title": "RecResponse"
       },
+      "RoundingMeta": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "VND"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "integer_vnd"
+          },
+          "policy": {
+            "type": "string",
+            "title": "Policy",
+            "default": "HALF_EVEN_INTEGER_VND"
+          },
+          "max_reconciliation_delta_vnd": {
+            "type": "integer",
+            "title": "Max Reconciliation Delta Vnd",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RoundingMeta"
+      },
       "SearchProductHit": {
         "properties": {
           "product_id": {
@@ -3851,6 +4842,30 @@
           "query"
         ],
         "title": "SemanticSearchRequest"
+      },
+      "SizeStockCell": {
+        "properties": {
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "size",
+          "available",
+          "status"
+        ],
+        "title": "SizeStockCell"
       },
       "SkuForecastItem": {
         "properties": {
@@ -4087,6 +5102,160 @@
         ],
         "title": "StoreLocationItem"
       },
+      "TopProductItem": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "spu_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spu Code"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "units_sold": {
+            "type": "integer",
+            "title": "Units Sold"
+          },
+          "net_revenue_vnd": {
+            "type": "integer",
+            "title": "Net Revenue Vnd"
+          },
+          "cogs_vnd": {
+            "type": "integer",
+            "title": "Cogs Vnd"
+          },
+          "gross_margin_vnd": {
+            "type": "integer",
+            "title": "Gross Margin Vnd"
+          },
+          "gross_margin_pct": {
+            "type": "number",
+            "title": "Gross Margin Pct"
+          },
+          "total_sizes": {
+            "type": "integer",
+            "title": "Total Sizes",
+            "default": 0
+          },
+          "low_or_oos_sizes": {
+            "type": "integer",
+            "title": "Low Or Oos Sizes",
+            "default": 0
+          },
+          "available_total": {
+            "type": "integer",
+            "title": "Available Total",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "product_name",
+          "units_sold",
+          "net_revenue_vnd",
+          "cogs_vnd",
+          "gross_margin_vnd",
+          "gross_margin_pct"
+        ],
+        "title": "TopProductItem"
+      },
+      "TransferOpportunityItem": {
+        "properties": {
+          "variant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Variant Id"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "donor_warehouse_code": {
+            "type": "string",
+            "title": "Donor Warehouse Code"
+          },
+          "donor_available": {
+            "type": "integer",
+            "title": "Donor Available"
+          },
+          "receiver_warehouse_code": {
+            "type": "string",
+            "title": "Receiver Warehouse Code"
+          },
+          "receiver_available": {
+            "type": "integer",
+            "title": "Receiver Available"
+          },
+          "suggested_transfer_qty": {
+            "type": "integer",
+            "title": "Suggested Transfer Qty"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "variant_id",
+          "sku",
+          "product_name",
+          "donor_warehouse_code",
+          "donor_available",
+          "receiver_warehouse_code",
+          "receiver_available",
+          "suggested_transfer_qty"
+        ],
+        "title": "TransferOpportunityItem"
+      },
       "UtmBreakdownItem": {
         "properties": {
           "utm_source": {
@@ -4230,6 +5399,11 @@
           "warehouse_name": {
             "type": "string",
             "title": "Warehouse Name"
+          },
+          "is_hub": {
+            "type": "boolean",
+            "title": "Is Hub",
+            "default": false
           },
           "total_skus": {
             "type": "integer",
