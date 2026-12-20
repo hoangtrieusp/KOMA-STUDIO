@@ -52,7 +52,7 @@ async function run() {
 
     // 2. OverviewTab: RevenueChart SVG + previous period toggle
     await page.goto(`${BASE_URL}/admin/analytics?tab=overview&start_date=2026-09-14&end_date=2026-12-12`, {
-      waitUntil: "networkidle",
+      waitUntil: "domcontentloaded",
       timeout: 30_000,
     });
     await page.getByText("Biểu đồ doanh thu theo ngày").waitFor({ timeout: 25_000 });

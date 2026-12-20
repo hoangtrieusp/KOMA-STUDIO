@@ -23,6 +23,13 @@ const CHANNEL_NAME_MAP: Record<string, string> = {
   TIKTOK: "TikTok Shop",
 };
 
+const CHANNEL_BAR_TONE: Record<string, { bar: string; dot: string }> = {
+  POS: { bar: "bg-stone-800", dot: "bg-stone-800" },
+  SHOPEE: { bar: "bg-orange-500", dot: "bg-orange-500" },
+  TIKTOK: { bar: "bg-teal-600", dot: "bg-teal-600" },
+  WEB: { bar: "bg-amber-500", dot: "bg-amber-500" },
+};
+
 const WAREHOUSE_NAME_MAP: Record<string, string> = {
   "HUB-HCM": "Kho Tổng Thủ Đức",
   "HCM-Q1": "Cửa hàng Quận 1",
@@ -209,6 +216,49 @@ export function OverviewTab({
         </div>
       </div>
 
+      <div className="grid grid-cols-2 gap-3 rounded-2xl border border-stone-200/80 bg-white px-5 py-3.5 shadow-xs lg:grid-cols-4">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] font-medium text-stone-500">Tỷ lệ hủy đơn</span>
+          <span
+            className={`font-mono text-sm font-semibold tabular-nums ${
+              kpis.cancel_rate_pct > 5
+                ? "text-rose-700"
+                : kpis.cancel_rate_pct > 3
+                  ? "text-amber-700"
+                  : "text-emerald-700"
+            }`}
+          >
+            {formatPct(kpis.cancel_rate_pct, 2)}
+          </span>
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] font-medium text-stone-500">Tỷ lệ hoàn / trả hàng</span>
+          <span
+            className={`font-mono text-sm font-semibold tabular-nums ${
+              kpis.return_rate_pct > 6
+                ? "text-rose-700"
+                : kpis.return_rate_pct > 3
+                  ? "text-amber-700"
+                  : "text-emerald-700"
+            }`}
+          >
+            {formatPct(kpis.return_rate_pct, 2)}
+          </span>
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] font-medium text-stone-500">Tổng giảm giá &amp; khuyến mãi</span>
+          <span className="font-mono text-sm font-semibold tabular-nums text-stone-900">
+            {formatVnd(kpis.discount_total_vnd)}
+          </span>
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] font-medium text-stone-500">Tổng hoàn tiền khách</span>
+          <span className="font-mono text-sm font-semibold tabular-nums text-stone-900">
+            {formatVnd(kpis.refund_total_vnd)}
+          </span>
+        </div>
+      </div>
+
       <RevenueChart
         dailySeries={data.daily_series}
         previousDailySeries={data.previous_daily_series}
@@ -277,6 +327,52 @@ export function OverviewTab({
               </span>
             ) : null}
           </div>
+
+          {(() => {
+            const totalChannelRev = channel_breakdown.reduce(
+              (acc, r) => acc + Math.max(0, r.gross_revenue_vnd),
+              0,
+            );
+            const activeChannels = channel_breakdown.filter((r) => r.gross_revenue_vnd > 0);
+            if (totalChannelRev <= 0 || activeChannels.length === 0) return null;
+            return (
+              <div className="mt-3.5 space-y-2">
+                <div
+                  className="flex h-2.5 w-full overflow-hidden rounded-full bg-stone-100"
+                  role="img"
+                  aria-label="Thanh tỷ trọng doanh thu theo kênh bán"
+                >
+                  {activeChannels.map((row) => {
+                    const sharePct = (row.gross_revenue_vnd / totalChannelRev) * 100;
+                    const tone = CHANNEL_BAR_TONE[row.channel]?.bar ?? "bg-stone-500";
+                    return (
+                      <div
+                        key={row.channel}
+                        className={tone}
+                        style={{ width: `${sharePct}%` }}
+                        title={`${CHANNEL_NAME_MAP[row.channel] ?? row.channel}: ${formatPct(sharePct)}`}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-600">
+                  {activeChannels.map((row) => {
+                    const sharePct = (row.gross_revenue_vnd / totalChannelRev) * 100;
+                    const dot = CHANNEL_BAR_TONE[row.channel]?.dot ?? "bg-stone-500";
+                    return (
+                      <span key={row.channel} className="inline-flex items-center gap-1.5">
+                        <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
+                        <span>{CHANNEL_NAME_MAP[row.channel] ?? row.channel}</span>
+                        <span className="font-mono font-semibold tabular-nums text-stone-900">
+                          {formatPct(sharePct)}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[540px] border-collapse text-left text-sm">

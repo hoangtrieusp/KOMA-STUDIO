@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { ArrowRight, Layers, Truck } from "lucide-react";
 import { AGING_BUCKET_KEYS, type AgingBucketKey, getDeadStockRowKey } from "@/lib/analytics/contracts";
 import { formatInt, formatPct, formatVnd } from "@/lib/analytics/format";
 import type { DeadStockState } from "../_hooks/useDeadStockCursor";
@@ -11,6 +13,13 @@ interface DeadStockPanelProps {
   onLoadMore: () => void;
 }
 
+const WAREHOUSE_SHORT_NAME: Record<string, string> = {
+  "HUB-HCM": "Kho Tổng TĐ",
+  "HCM-Q1": "CH Quận 1",
+  "HCM-TD": "CH Thủ Đức",
+  "HN-CG": "CH Cầu Giấy",
+};
+
 const BUCKET_META: Record<AgingBucketKey, { label: string; barClass: string; badgeClass: string }> = {
   "30_59d": { label: "30–59 ngày", barClass: "bg-stone-400", badgeClass: "bg-stone-100 text-stone-800" },
   "60_89d": { label: "60–89 ngày", barClass: "bg-amber-400", badgeClass: "bg-amber-50 text-amber-900" },
@@ -19,6 +28,8 @@ const BUCKET_META: Record<AgingBucketKey, { label: string; barClass: string; bad
 };
 
 export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockPanelProps) {
+  const [showAllTransfers, setShowAllTransfers] = useState(false);
+  const [showAllBrokenSizes, setShowAllBrokenSizes] = useState(false);
   if (state.status === "error" && state.error) {
     return <ProblemBanner problem={state.error} onRetry={onRetryInitial} retryLabel="Tải lại trang 1" />;
   }
@@ -108,7 +119,185 @@ export function DeadStockPanel({ state, onRetryInitial, onLoadMore }: DeadStockP
         </div>
       </section>
 
-      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
+                <Truck className="h-4 w-4 text-stone-700" aria-hidden="true" />
+                Đề xuất điều chuyển giữa các kho
+              </h2>
+              <p className="mt-0.5 text-xs text-stone-500">
+                Chuyển hàng từ kho đang dư sang điểm bán sắp hết hàng
+              </p>
+            </div>
+            <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+              {formatInt(state.transferOpportunities.length)} đề xuất
+            </span>
+          </div>
+
+          {state.transferOpportunities.length === 0 ? (
+            <p className="mt-4 text-sm text-stone-500">
+              Chưa có đề xuất điều chuyển nội bộ nào trong phạm vi kho hiện tại.
+            </p>
+          ) : (
+            <>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[440px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-stone-200 text-stone-500">
+                      <th className="py-2 pr-2 font-medium">Sản phẩm</th>
+                      <th className="px-2 py-2 font-medium">Luồng chuyển</th>
+                      <th className="py-2 pl-2 text-right font-medium">Đề xuất</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {(showAllTransfers
+                      ? state.transferOpportunities
+                      : state.transferOpportunities.slice(0, 6)
+                    ).map((opp) => (
+                      <tr
+                        key={`${opp.variant_id}-${opp.donor_warehouse_code}-${opp.receiver_warehouse_code}`}
+                        className="hover:bg-stone-50/80"
+                      >
+                        <td className="py-2.5 pr-2">
+                          <p className="font-medium text-stone-900">{opp.product_name}</p>
+                          <p className="font-mono text-[11px] text-stone-500">
+                            {opp.sku}
+                            {opp.color || opp.size
+                              ? ` · ${[opp.color, opp.size].filter(Boolean).join(" / ")}`
+                              : ""}
+                          </p>
+                        </td>
+                        <td className="px-2 py-2.5 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5 text-stone-700">
+                            <span className="rounded bg-stone-100 px-1.5 py-0.5 font-medium">
+                              {WAREHOUSE_SHORT_NAME[opp.donor_warehouse_code] ?? opp.donor_warehouse_code} ({opp.donor_available})
+                            </span>
+                            <ArrowRight className="h-3 w-3 text-stone-400" aria-hidden="true" />
+                            <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-900">
+                              {WAREHOUSE_SHORT_NAME[opp.receiver_warehouse_code] ?? opp.receiver_warehouse_code} ({opp.receiver_available})
+                            </span>
+                          </span>
+                        </td>
+                        <td className="py-2.5 pl-2 text-right">
+                          <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono font-semibold tabular-nums text-emerald-700">
+                            +{formatInt(opp.suggested_transfer_qty)}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {state.transferOpportunities.length > 6 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAllTransfers((v) => !v)}
+                  className="mt-3 text-xs font-medium text-stone-700 underline underline-offset-2 hover:text-stone-900"
+                >
+                  {showAllTransfers
+                    ? "Thu gọn danh sách"
+                    : `Xem tất cả ${formatInt(state.transferOpportunities.length)} đề xuất`}
+                </button>
+              ) : null}
+            </>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
+                <Layers className="h-4 w-4 text-stone-700" aria-hidden="true" />
+                Sản phẩm thiếu / gãy size
+              </h2>
+              <p className="mt-0.5 text-xs text-stone-500">
+                Dòng hàng còn tồn nhưng bị khuyết kích cỡ phổ biến
+              </p>
+            </div>
+            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-900">
+              {formatInt(state.brokenSizeRuns.length)} dòng hàng
+            </span>
+          </div>
+
+          {state.brokenSizeRuns.length === 0 ? (
+            <p className="mt-4 text-sm text-stone-500">
+              Các dòng sản phẩm hiện đủ kích cỡ trong phạm vi kho đang chọn.
+            </p>
+          ) : (
+            <>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[420px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-stone-200 text-stone-500">
+                      <th className="py-2 pr-2 font-medium">Sản phẩm &amp; Kho</th>
+                      <th className="py-2 pl-2 text-right font-medium">Tồn theo kích cỡ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {(showAllBrokenSizes
+                      ? state.brokenSizeRuns
+                      : state.brokenSizeRuns.slice(0, 6)
+                    ).map((run) => (
+                      <tr
+                        key={`${run.product_id}-${run.color ?? ""}-${run.warehouse_code}`}
+                        className="hover:bg-stone-50/80"
+                      >
+                        <td className="py-2.5 pr-2">
+                          <p className="font-medium text-stone-900">{run.product_name}</p>
+                          <p className="text-[11px] text-stone-500">
+                            {WAREHOUSE_SHORT_NAME[run.warehouse_code] ?? run.warehouse_code}
+                            {run.color ? ` · Màu ${run.color}` : ""} · Thiếu{" "}
+                            <strong className="text-amber-800">
+                              {run.low_or_oos_sizes}/{run.total_sizes}
+                            </strong>{" "}
+                            size
+                          </p>
+                        </td>
+                        <td className="py-2.5 pl-2 text-right">
+                          <div className="flex flex-wrap justify-end gap-1">
+                            {(run.size_breakdown ?? []).map((sb) => {
+                              const statusUpper = (sb.status || "").toUpperCase();
+                              const pillTone =
+                                statusUpper === "OOS" || sb.available === 0
+                                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                                  : statusUpper === "LOW"
+                                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                                    : "bg-stone-50 text-stone-700 border-stone-200";
+                              return (
+                                <span
+                                  key={sb.size}
+                                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${pillTone}`}
+                                >
+                                  <span className="font-semibold">{sb.size}</span>:{sb.available}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {state.brokenSizeRuns.length > 6 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAllBrokenSizes((v) => !v)}
+                  className="mt-3 text-xs font-medium text-stone-700 underline underline-offset-2 hover:text-stone-900"
+                >
+                  {showAllBrokenSizes
+                    ? "Thu gọn danh sách"
+                    : `Xem tất cả ${formatInt(state.brokenSizeRuns.length)} dòng hàng`}
+                </button>
+              ) : null}
+            </>
+          )}
+        </section>
+      </div>
+
+      <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-stone-900">Danh sách hàng tồn chậm đọng vốn</h2>
           <p className="text-xs text-stone-600">

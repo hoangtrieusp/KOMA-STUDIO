@@ -1,0 +1,146 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { LogIn, LogOut, ShieldCheck, UserCircle2 } from "lucide-react";
+
+interface AuthUser {
+  id?: string;
+  email?: string;
+  full_name?: string;
+  role?: string;
+}
+
+const ROLE_LABEL: Record<string, string> = {
+  ADMIN: "Quản trị viên",
+  STORE_MANAGER: "Quản lý cửa hàng",
+  STAFF: "Nhân viên",
+};
+
+export function AdminTopBar() {
+  const pathname = usePathname();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    if (pathname?.startsWith("/admin/login")) return;
+    const controller = new AbortController();
+
+    fetch("/api/auth/me", {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = (await res.json().catch(() => null)) as
+          | (AuthUser & { user?: AuthUser })
+          | null;
+        const resolved = data?.user ?? data;
+        return resolved && (resolved.email || resolved.full_name) ? resolved : null;
+      })
+      .then((resolvedUser) => {
+        if (!controller.signal.aborted) {
+          setUser(resolvedUser);
+          setChecked(true);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setUser(null);
+          setChecked(true);
+        }
+      });
+
+    return () => controller.abort();
+  }, [pathname]);
+
+  if (pathname?.startsWith("/admin/login")) {
+    return null;
+  }
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+      });
+      setUser(null);
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  const displayName = user?.full_name || user?.email || "Quản trị viên";
+  const roleLabel = user?.role ? ROLE_LABEL[user.role.toUpperCase()] ?? user.role : null;
+
+  return (
+    <div className="sticky top-0 z-30 border-b border-stone-200/90 bg-white/90 backdrop-blur-md">
+      <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            href="/admin/analytics"
+            className="flex items-center gap-2.5 text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-stone-900 text-xs font-bold tracking-wider text-stone-50">
+              KM
+            </span>
+            <span className="truncate text-sm font-semibold tracking-tight">KOMA STUDIO</span>
+          </Link>
+          <span className="hidden h-4 w-px bg-stone-200 sm:inline-block" aria-hidden="true" />
+          <span className="hidden truncate text-xs font-medium text-stone-500 sm:inline">
+            Cổng quản trị bán hàng &amp; tồn kho
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2.5">
+          {!checked ? (
+            <div className="h-8 w-28 animate-pulse rounded-lg bg-stone-100" />
+          ) : user ? (
+            <>
+              <div className="hidden items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 sm:flex">
+                <UserCircle2 className="h-4 w-4 text-stone-500" aria-hidden="true" />
+                <span className="max-w-[160px] truncate text-xs font-medium text-stone-800">
+                  {displayName}
+                </span>
+                {roleLabel ? (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                    {roleLabel}
+                  </span>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                disabled={loggingOut}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                {loggingOut ? "Đang thoát..." : "Đăng xuất"}
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="hidden rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-medium text-stone-600 sm:inline-block">
+                Chế độ xem nhanh
+              </span>
+              <Link
+                href={`/admin/login?next=${encodeURIComponent(pathname || "/admin/analytics")}`}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 text-xs font-medium text-stone-50 transition-colors hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+              >
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                Đăng nhập
+              </Link>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
