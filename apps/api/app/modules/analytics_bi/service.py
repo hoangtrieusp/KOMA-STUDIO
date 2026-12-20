@@ -490,8 +490,8 @@ async def _fetch_window_kpis(
 
     gross_margin_vnd = int(net_revenue_vnd - cogs_vnd)
     net_payout_vnd = int(max(0, gross_revenue_vnd - marketplace_fee_vnd - tax_withheld_vnd))
-    cm1_vnd = int(net_revenue_vnd - cogs_vnd - marketplace_fee_vnd - tax_withheld_vnd)
-    cm1_margin_pct = _safe_margin_pct(cm1_vnd, net_revenue_vnd)
+    cm1_vnd = int(net_payout_vnd - cogs_vnd)
+    cm1_margin_pct = _safe_margin_pct(cm1_vnd, gross_revenue_vnd)
     shipping_delta_vnd = int(max(0, gross_revenue_vnd - net_revenue_vnd))
     aov_vnd = int(gross_revenue_vnd // order_count) if order_count > 0 else 0
 
@@ -551,8 +551,8 @@ def _build_kpis_from_pop_slice(
 
     gross_margin_vnd = int(net_revenue_vnd - cogs_vnd)
     net_payout_vnd = int(max(0, gross_revenue_vnd - marketplace_fee_vnd - tax_withheld_vnd))
-    cm1_vnd = int(net_revenue_vnd - cogs_vnd - marketplace_fee_vnd - tax_withheld_vnd)
-    cm1_margin_pct = _safe_margin_pct(cm1_vnd, net_revenue_vnd)
+    cm1_vnd = int(net_payout_vnd - cogs_vnd)
+    cm1_margin_pct = _safe_margin_pct(cm1_vnd, gross_revenue_vnd)
     shipping_delta_vnd = int(max(0, gross_revenue_vnd - net_revenue_vnd))
     aov_vnd = int(gross_revenue_vnd // order_count) if order_count > 0 else 0
 
@@ -851,7 +851,7 @@ async def _load_overview_analytics(
         ch_total_ord = int(er["total_orders"]) if er and "total_orders" in er else ch_orders
         ch_cancelled = int(er["cancelled_orders"]) if er and "cancelled_orders" in er else 0
         ch_returned = int(er["returned_orders"]) if er and "returned_orders" in er else 0
-        ch_cm1 = int(ch_gross - ch_cogs - ch_fee - ch_tax)
+        ch_cm1 = int(ch_payout - ch_cogs)
         ch_cm1_pct = _safe_margin_pct(ch_cm1, ch_gross)
         channel_breakdown.append(
             ChannelBreakdownItem(

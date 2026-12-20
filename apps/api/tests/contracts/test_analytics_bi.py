@@ -601,6 +601,30 @@ class _SinglePassPoPConnection(FakeConnection):
     async def fetch(self, query: str, *args: Any) -> list[FakeRecord]:
         sql = self._record(query, args)
 
+        if "cancelled_orders" in sql and "group by" in sql:
+            return [
+                FakeRecord(
+                    channel="WEB",
+                    total_orders=120,
+                    cancelled_orders=0,
+                    returned_orders=0,
+                    defective_returns=0,
+                    non_defective_returns=0,
+                    cogs_vnd=36_000_000,
+                    refund_vnd=0,
+                ),
+                FakeRecord(
+                    channel="SHOPEE",
+                    total_orders=80,
+                    cancelled_orders=0,
+                    returned_orders=0,
+                    defective_returns=0,
+                    non_defective_returns=0,
+                    cogs_vnd=24_000_000,
+                    refund_vnd=0,
+                ),
+            ]
+
         if "tied_capital_vnd" in sql and "not exists" in sql:
             all_rows = [
                 FakeRecord(
@@ -692,12 +716,9 @@ def test_invariant_1_channel_reconciliation_and_cm1_labeling() -> None:
     kpis = data["kpis"]
     ch_sum = sum(c["gross_revenue_vnd"] for c in data["channel_breakdown"])
     assert abs(ch_sum - kpis["gross_revenue_vnd"]) <= 1
-    assert kpis["cm1_vnd"] == (
-        kpis["net_revenue_vnd"]
-        - kpis["cogs_vnd"]
-        - kpis["marketplace_fee_vnd"]
-        - kpis["tax_withheld_vnd"]
-    )
+    assert kpis["cm1_vnd"] == kpis["net_payout_vnd"] - kpis["cogs_vnd"]
+    ch_cm1_sum = sum(c["cm1_vnd"] for c in data["channel_breakdown"])
+    assert abs(ch_cm1_sum - kpis["cm1_vnd"]) <= 1
     assert kpis["opex_basis"] == "MISSING"
     assert kpis["reported_cm2_is_cm1"] is True
     assert data["rounding_meta"]["max_reconciliation_delta_vnd"] == 1
