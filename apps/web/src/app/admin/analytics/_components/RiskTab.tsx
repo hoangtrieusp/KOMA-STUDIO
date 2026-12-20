@@ -36,13 +36,69 @@ const SEVERITY_LABEL: Record<string, string> = {
 };
 
 const STATUS_LABEL: Record<string, string> = {
-  OPEN: "Mở",
+  OPEN: "Chờ xử lý",
   REVIEWING: "Đang xem xét",
-  CONFIRMED: "Gian lận",
-  CONFIRMED_FRAUD: "Gian lận",
-  FALSE_POSITIVE: "Báo động giả",
+  CONFIRMED: "Đã xác nhận",
+  CONFIRMED_FRAUD: "Đã xác nhận",
+  FALSE_POSITIVE: "Không bất thường",
   DISMISSED: "Đã bỏ qua",
 };
+
+const ANOMALY_TYPE_LABEL: Record<string, string> = {
+  cod_refusal_ring: "Nghi ngờ bom hàng COD theo nhóm",
+  pos_discount_anomaly: "Giảm giá bất thường tại quầy",
+  voucher_abuse: "Lạm dụng mã giảm giá",
+  slow_drift_shrinkage: "Hao hụt tồn kho kéo dài",
+  return_abuse: "Lạm dụng trả hàng hoàn tiền",
+  payment_failure_spike: "Thanh toán lỗi tăng đột biến",
+  high_value_order_anomaly: "Đơn giá trị cao bất thường",
+};
+
+const ENTITY_TYPE_LABEL: Record<string, string> = {
+  warehouse: "Kiểm kho",
+  order: "Đơn hàng",
+  customer: "Khách hàng",
+  product: "Sản phẩm",
+};
+
+const CHANNEL_LABEL: Record<string, string> = {
+  WEB: "Website",
+  POS: "Cửa hàng",
+  SHOPEE: "Shopee",
+  TIKTOK: "TikTok Shop",
+};
+
+const WAREHOUSE_LABEL: Record<string, string> = {
+  "HUB-HCM": "Kho Tổng Thủ Đức",
+  "HCM-Q1": "Cửa hàng Quận 1",
+  "HCM-TD": "Cửa hàng Thủ Đức",
+  "HN-CG": "Cửa hàng Cầu Giấy",
+};
+
+function formatAnomalyType(raw: string): string {
+  const key = raw.trim().toLowerCase();
+  if (ANOMALY_TYPE_LABEL[key]) return ANOMALY_TYPE_LABEL[key];
+  const cleaned = raw.replace(/_/g, " ").trim();
+  return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : "Cảnh báo bất thường";
+}
+
+function formatAlertContext(alert: AnomalyAlertItemV2): string {
+  const target =
+    alert.order_code ??
+    (alert.entity_type ? ENTITY_TYPE_LABEL[alert.entity_type.toLowerCase()] ?? alert.entity_type : null);
+  const channel = alert.order_channel
+    ? CHANNEL_LABEL[alert.order_channel.toUpperCase()] ?? alert.order_channel
+    : null;
+  const warehouse = alert.warehouse_code
+    ? WAREHOUSE_LABEL[alert.warehouse_code.toUpperCase()] ?? alert.warehouse_code
+    : null;
+  return [target, channel, warehouse].filter(Boolean).join(" · ");
+}
+
+function formatRiskScore(score: number): string {
+  const normalized = score <= 1 ? Math.round(score * 100) : Math.round(score);
+  return `${normalized} / 100`;
+}
 
 function toProblemDetails(err: unknown): ProblemDetails {
   if (err instanceof AnalyticsApiError) return err.problem;
@@ -158,7 +214,7 @@ export function RiskTab({ enabled }: RiskTabProps) {
         if (response.status === 403) {
           setFeedback({
             tone: "auth",
-            message: body?.detail || "Tài khoản không có quyền Admin/Store Manager để duyệt cảnh báo.",
+            message: body?.detail || "Tài khoản không có quyền Quản trị hoặc Quản lý cửa hàng để duyệt cảnh báo.",
           });
           return;
         }
@@ -176,7 +232,7 @@ export function RiskTab({ enabled }: RiskTabProps) {
             body?.message ||
             body?.detail ||
             (response.status >= 500
-              ? "Máy chủ AI đang khởi động lại, vui lòng thử lại sau ít giây."
+              ? "Hệ thống đang khởi động lại, vui lòng thử lại sau ít giây."
               : "Không thể cập nhật trạng thái cảnh báo."),
         });
         return;
@@ -238,50 +294,50 @@ export function RiskTab({ enabled }: RiskTabProps) {
       {error ? <ProblemBanner problem={error} onRetry={retry} /> : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Cảnh báo mở</p>
+            <p className="text-xs font-medium text-stone-500">Cảnh báo chờ xử lý</p>
             <ShieldAlert className="h-4 w-4 text-rose-700" aria-hidden="true" />
           </div>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-stone-900">
             {formatInt(data.open_alerts_count)}
           </p>
-          <p className="mt-1 text-xs text-stone-500">Toàn hệ thống đang chờ xử lý</p>
+          <p className="mt-1 text-xs text-stone-500">Đang chờ quản trị kiểm tra</p>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Hủy / Hoàn / Lỗi TT</p>
-          <p className="mt-2 font-mono text-xl font-semibold tabular-nums text-stone-900">
-            {formatPct(data.order_cancel_rate_pct)} / {formatPct(data.order_return_rate_pct)}
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Tỷ lệ đơn sự cố</p>
+          <p className="mt-2 font-mono text-lg font-semibold tabular-nums text-stone-900">
+            Hủy {formatPct(data.order_cancel_rate_pct)} · Hoàn {formatPct(data.order_return_rate_pct)}
           </p>
           <p className="mt-1 text-xs text-stone-500">
-            Lỗi thanh toán: {formatPct(data.payment_failure_rate_pct)}
+            Thanh toán lỗi: {formatPct(data.payment_failure_rate_pct)}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Nhật ký hệ thống</p>
+            <p className="text-xs font-medium text-stone-500">An toàn dữ liệu</p>
             <ShieldCheck
               className={`h-4 w-4 ${data.audit_chain_intact ? "text-emerald-700" : "text-rose-700"}`}
               aria-hidden="true"
             />
           </div>
           <p className="mt-2 text-lg font-semibold text-stone-900">
-            {data.audit_chain_intact ? "Toàn vẹn" : "Cần kiểm tra"}
+            {data.audit_chain_intact ? "Ổn định" : "Cần kiểm tra"}
           </p>
           <p className="mt-1 text-xs text-stone-500">
-            {formatInt(data.audit_events_count)} bản ghi nhật ký
+            {formatInt(data.audit_events_count)} lượt ghi nhận hệ thống
           </p>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Bộ nhớ máy chủ</p>
+            <p className="text-xs font-medium text-stone-500">Bộ nhớ máy chủ</p>
             <Cpu className={`h-4 w-4 ${isRssHealthy ? "text-emerald-700" : "text-rose-700"}`} aria-hidden="true" />
           </div>
           <p className="mt-2 font-mono text-xl font-semibold tabular-nums text-stone-900">
-            {data.runtime_rss_mb.toFixed(1)} / {rssLimit} MB
+            {data.runtime_rss_mb.toFixed(1).replace(".", ",")} / {rssLimit} MB
           </p>
           <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-stone-100">
             <div
@@ -292,11 +348,16 @@ export function RiskTab({ enabled }: RiskTabProps) {
         </div>
       </div>
 
-      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-stone-900">Cảnh báo đơn hàng bất thường</h2>
+          <div>
+            <h2 className="text-base font-semibold text-stone-900">Cảnh báo đơn hàng bất thường</h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Hệ thống tự động ghi nhận khi phát hiện dấu hiệu bất thường về đơn hàng, mã giảm giá hoặc tồn kho
+            </p>
+          </div>
           <span className="text-xs text-stone-500">
-            Hiển thị {formatInt(data.alerts.length)} bản ghi gần nhất
+            Hiển thị {formatInt(data.alerts.length)} cảnh báo gần nhất
           </span>
         </div>
 
@@ -326,11 +387,11 @@ export function RiskTab({ enabled }: RiskTabProps) {
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[740px] border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
+              <tr className="border-b border-stone-200 text-xs text-stone-500">
                 <th className="py-2.5 pr-3 font-medium">Mức độ</th>
-                <th className="px-3 py-2.5 font-medium">Loại cảnh báo</th>
+                <th className="px-3 py-2.5 font-medium">Nội dung cảnh báo</th>
                 <th className="px-3 py-2.5 font-medium">Trạng thái</th>
-                <th className="px-3 py-2.5 text-right font-medium">Điểm rủi ro</th>
+                <th className="px-3 py-2.5 text-right font-medium">Mức độ rủi ro</th>
                 <th className="py-2.5 pl-3 text-right font-medium">Thao tác</th>
               </tr>
             </thead>
@@ -349,18 +410,14 @@ export function RiskTab({ enabled }: RiskTabProps) {
                       </span>
                     </td>
                     <td className="px-3 py-3 text-stone-900">
-                      <p className="font-medium">{alert.anomaly_type}</p>
-                      <p className="text-xs text-stone-500">
-                        {[alert.order_code ?? alert.entity_type, alert.order_channel, alert.warehouse_code]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
+                      <p className="font-medium">{formatAnomalyType(alert.anomaly_type)}</p>
+                      <p className="mt-0.5 text-xs text-stone-500">{formatAlertContext(alert)}</p>
                     </td>
-                    <td className="px-3 py-3 font-mono text-xs text-stone-700">
+                    <td className="px-3 py-3 text-xs text-stone-700">
                       {STATUS_LABEL[alert.status.toUpperCase()] ?? alert.status}
                     </td>
                     <td className="px-3 py-3 text-right font-mono font-medium tabular-nums text-stone-900">
-                      {alert.score.toFixed(1)}
+                      {formatRiskScore(alert.score)}
                     </td>
                     <td className="py-3 pl-3 text-right">
                       {actions.length > 0 ? (
