@@ -2,7 +2,7 @@ import "server-only";
 
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import type { NextRequest } from "next/server";
+import { connection, type NextRequest } from "next/server";
 import { type WarehouseCode, isWarehouseCode } from "@/lib/analytics/contracts";
 
 const ALLOWED_ADMIN_ROLES = new Set(["SUPER_ADMIN", "STORE_MANAGER"]);
@@ -151,6 +151,8 @@ export interface ServerAdminSession {
  * Returns null if unauthenticated, expired, or not SUPER_ADMIN / STORE_MANAGER.
  */
 export async function getServerAdminSession(): Promise<ServerAdminSession | null> {
+  await connection();
+
   const secret = getEffectiveJwtSecret();
   if (!secret) return null;
 

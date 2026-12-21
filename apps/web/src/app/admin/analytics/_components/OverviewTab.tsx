@@ -100,12 +100,19 @@ export function OverviewTab({
   const { kpis, channel_breakdown, rounding_meta, deltas } = data;
   const isEmptySelection = kpis.order_count === 0;
   const isHubPosCombo = filters.warehouse_code === "HUB-HCM" && filters.channel === "POS";
+  const isRetailOnlineCombo =
+    Boolean(filters.warehouse_code && filters.warehouse_code !== "HUB-HCM") &&
+    Boolean(filters.channel && filters.channel !== "POS");
 
   const showCm1Note = kpis.opex_basis === "MISSING" || kpis.reported_cm2_is_cm1;
-  const sumChannelCm1 = channel_breakdown.reduce((acc, row) => acc + Math.trunc(row.cm1_vnd), 0);
+  const matchingChannelRows = filters.channel
+    ? channel_breakdown.filter((row) => row.channel === filters.channel)
+    : channel_breakdown;
+  const sumChannelCm1 = matchingChannelRows.reduce((acc, row) => acc + Math.trunc(row.cm1_vnd), 0);
   const maxTolerance = rounding_meta?.max_reconciliation_delta_vnd ?? 1;
   const cm1Delta = Math.abs(sumChannelCm1 - Math.trunc(kpis.cm1_vnd));
-  const isReconciled = channel_breakdown.length === 0 || cm1Delta <= maxTolerance;
+  const isReconciled =
+    isEmptySelection || matchingChannelRows.length === 0 || cm1Delta <= maxTolerance;
 
   const totalPlatformFees = kpis.marketplace_fee_vnd + kpis.tax_withheld_vnd;
   const grossBeforeDiscount =
@@ -148,12 +155,16 @@ export function OverviewTab({
             <p className="font-semibold">
               {isHubPosCombo
                 ? "Kho Tổng Thủ Đức không bán trực tiếp tại cửa hàng"
-                : "Không có đơn hàng trong bộ lọc hiện tại"}
+                : isRetailOnlineCombo
+                  ? `${WAREHOUSE_NAME_MAP[filters.warehouse_code!] ?? filters.warehouse_code} không xử lý đơn ${CHANNEL_NAME_MAP[filters.channel!] ?? filters.channel}`
+                  : "Không có đơn hàng trong bộ lọc hiện tại"}
             </p>
             <p className="mt-0.5 text-sky-800">
               {isHubPosCombo
                 ? "Kho Tổng Thủ Đức chỉ xử lý đơn trực tuyến (Website, Shopee, TikTok Shop). Hãy chọn cửa hàng Quận 1, Thủ Đức hoặc Cầu Giấy để xem doanh số bán tại quầy."
-                : "Thử nới rộng khoảng thời gian hoặc đặt lại bộ lọc kênh/kho."}
+                : isRetailOnlineCombo
+                  ? "Cửa hàng bán lẻ chỉ ghi nhận đơn mua trực tiếp tại quầy. Các đơn trực tuyến (Website, Shopee, TikTok Shop) được xử lý và giao từ Kho Tổng Thủ Đức."
+                  : "Thử nới rộng khoảng thời gian hoặc đặt lại bộ lọc kênh/kho."}
             </p>
           </div>
         </div>
@@ -268,54 +279,62 @@ export function OverviewTab({
         <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm xl:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-stone-900">Chi tiết doanh thu, lợi nhuận</h2>
-            <span
-              title={
-                isReconciled
-                  ? "Tổng theo từng kênh khớp hoàn toàn với số tổng toàn kỳ (sai số làm tròn ≤ 1 ₫)."
-                  : `Chênh lệch đối soát giữa tổng kỳ và tổng kênh: ${formatVnd(cm1Delta)}`
-              }
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                isReconciled ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-800"
-              }`}
-            >
-              {isReconciled ? (
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {isReconciled ? "Đã đối soát" : `Lệch ${formatVnd(cm1Delta)}`}
-            </span>
+            {!isEmptySelection ? (
+              <span
+                title={
+                  isReconciled
+                    ? "Tổng theo từng kênh khớp hoàn toàn với số tổng toàn kỳ (sai số làm tròn ≤ 1 ₫)."
+                    : `Chênh lệch đối soát giữa tổng kỳ và tổng kênh: ${formatVnd(cm1Delta)}`
+                }
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                  isReconciled ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-800"
+                }`}
+              >
+                {isReconciled ? (
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {isReconciled ? "Đã đối soát" : `Lệch ${formatVnd(cm1Delta)}`}
+              </span>
+            ) : null}
           </div>
 
-          <ul className="mt-4 space-y-3">
-            {waterfallSteps.map((step) => {
-              const widthPct = Math.min(100, Math.max(3, Math.round((Math.abs(step.value) / waterfallBase) * 100)));
-              return (
-                <li key={step.label} className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className={step.isSubtotal ? "font-medium text-stone-900" : "text-stone-600"}>
-                      {step.label}
-                    </span>
-                    <span
-                      className={`font-mono tabular-nums ${
-                        step.value < 0
-                          ? "text-rose-700"
-                          : step.isSubtotal
-                            ? "font-semibold text-stone-900"
-                            : "font-medium text-stone-800"
-                      }`}
-                    >
-                      {step.value < 0 ? "-" : ""}
-                      {formatVnd(Math.abs(step.value))}
-                    </span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-stone-100">
-                    <div className={`h-full rounded-full ${step.tone}`} style={{ width: `${widthPct}%` }} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          {isEmptySelection ? (
+            <p className="mt-4 text-sm text-stone-500">
+              Chưa có phát sinh doanh thu hay chi phí trong bộ lọc hiện tại.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {waterfallSteps.map((step) => {
+                const widthPct = Math.min(100, Math.max(3, Math.round((Math.abs(step.value) / waterfallBase) * 100)));
+                return (
+                  <li key={step.label} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className={step.isSubtotal ? "font-medium text-stone-900" : "text-stone-600"}>
+                        {step.label}
+                      </span>
+                      <span
+                        className={`font-mono tabular-nums ${
+                          step.value < 0
+                            ? "text-rose-700"
+                            : step.isSubtotal
+                              ? "font-semibold text-stone-900"
+                              : "font-medium text-stone-800"
+                        }`}
+                      >
+                        {step.value < 0 ? "-" : ""}
+                        {formatVnd(Math.abs(step.value))}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-stone-100">
+                      <div className={`h-full rounded-full ${step.tone}`} style={{ width: `${widthPct}%` }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
 
         <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm xl:col-span-7">
