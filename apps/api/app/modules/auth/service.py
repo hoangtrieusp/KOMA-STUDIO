@@ -58,6 +58,6 @@ async def authenticate_user(
         email=row["email"],
         role=role,
         branch_id=row["branch_id"],
-        warehouse_code=row["warehouse_code"],
+        warehouse_code=row.get("warehouse_code"),
     )
     return token, expires_in, user

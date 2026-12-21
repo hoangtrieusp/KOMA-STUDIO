@@ -1,4 +1,4 @@
-﻿"""Lightweight stdlib-only OOXML (.xlsx) workbook builder for KOMA STUDIO exports.
+"""Lightweight stdlib-only OOXML (.xlsx) workbook builder for KOMA STUDIO exports.
 
 Produces a styled, UTF-8 native Microsoft Excel workbook (.xlsx) with:
 - Title banner + export metadata row
@@ -7,6 +7,7 @@ Produces a styled, UTF-8 native Microsoft Excel workbook (.xlsx) with:
 - Thin cell borders and auto-fitted column widths
 - CWE-1236 formula-injection neutralization for string cells
 """
+# ruff: noqa: E501
 
 from __future__ import annotations
 

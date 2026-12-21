@@ -174,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/export/po.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Po Xlsx */
+        get: operations["analytics_export_po_xlsx"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/export/transfers.csv": {
         parameters: {
             query?: never;
@@ -183,6 +200,23 @@ export interface paths {
         };
         /** Export Transfers Csv */
         get: operations["analytics_export_transfers_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/export/transfers.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Transfers Xlsx */
+        get: operations["analytics_export_transfers_xlsx"];
         put?: never;
         post?: never;
         delete?: never;
@@ -828,6 +862,8 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+            /** Warehouse Code */
+            warehouse_code?: string | null;
         };
         /** Body_ai_inference_visual_search */
         Body_ai_inference_visual_search: {
@@ -1661,6 +1697,8 @@ export interface components {
             qc_alert_level: string;
             /** Sample Comments */
             sample_comments?: string[];
+            /** Sample Reviews */
+            sample_reviews?: components["schemas"]["SampleReviewItem"][];
             /** Spu Code */
             spu_code?: string | null;
         };
@@ -1775,6 +1813,32 @@ export interface components {
              * @default integer_vnd
              */
             unit: string;
+        };
+        /** SampleReviewItem */
+        SampleReviewItem: {
+            /** Comment */
+            comment: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Order Code */
+            order_code?: string | null;
+            /** Rating */
+            rating: number;
+            /**
+             * Review Id
+             * Format: uuid
+             */
+            review_id: string;
+            /** Reviewer Name */
+            reviewer_name: string;
+            /**
+             * Verified Purchase
+             * @default false
+             */
+            verified_purchase: boolean;
         };
         /** SearchProductHit */
         SearchProductHit: {
@@ -2661,10 +2725,132 @@ export interface operations {
             };
         };
     };
+    analytics_export_po_xlsx: {
+        parameters: {
+            query?: {
+                limit?: number;
+                warehouse_code?: string | null;
+            };
+            header?: {
+                "X-Admin-Secret"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     analytics_export_transfers_csv: {
         parameters: {
             query?: {
                 bom?: boolean;
+                limit?: number;
+                warehouse_code?: string | null;
+            };
+            header?: {
+                "X-Admin-Secret"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_export_transfers_xlsx: {
+        parameters: {
+            query?: {
                 limit?: number;
                 warehouse_code?: string | null;
             };

@@ -1131,7 +1131,11 @@ class AnalyticsBIRepo:
                         FROM (
                             SELECT
                                 pr.id,
-                                COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(u.email), ''), 'Khách mua hàng') AS reviewer_name,
+                                COALESCE(
+                            NULLIF(TRIM(u.full_name), ''),
+                            NULLIF(TRIM(u.email), ''),
+                            'Khách mua hàng'
+                        ) AS reviewer_name,
                                 pr.rating::int AS rating,
                                 pr.created_at,
                                 o.order_code,

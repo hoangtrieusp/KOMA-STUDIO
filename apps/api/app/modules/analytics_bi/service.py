@@ -1635,6 +1635,7 @@ async def build_po_xlsx(
 ) -> bytes:
     """Build a styled Vietnamese Excel (.xlsx) workbook for PO recommendations."""
     from datetime import datetime, timezone
+
     from app.modules.analytics_bi.xlsx_builder import build_xlsx_bytes
 
     forecast = await get_forecast_analytics(
@@ -1701,6 +1702,7 @@ async def build_transfers_xlsx(
 ) -> bytes:
     """Build a styled Vietnamese Excel (.xlsx) workbook for cross-branch transfers."""
     from datetime import datetime, timezone
+
     from app.modules.analytics_bi.xlsx_builder import build_xlsx_bytes
 
     merch = await get_merchandising_analytics(
@@ -1733,7 +1735,9 @@ async def build_transfers_xlsx(
     return build_xlsx_bytes(
         sheet_name="PhieuDieuChuyen",
         title="KOMA STUDIO — ĐỀ XUẤT ĐIỀU CHUYỂN NỘI BỘ",
-        subtitle=f"Phạm vi: {scope_label} · Ngày xuất: {now_str} · Tổng dòng điều chuyển: {len(rows)}",
+        subtitle=(
+            f"Phạm vi: {scope_label} · Ngày xuất: {now_str} · Tổng dòng điều chuyển: {len(rows)}"
+        ),
         headers=[
             "Mã SKU",
             "Tên sản phẩm",

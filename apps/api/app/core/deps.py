@@ -123,7 +123,7 @@ async def get_current_user(
         email=row["email"],
         role=UserRole(row["role"]),
         branch_id=row["branch_id"],
-        warehouse_code=row["warehouse_code"],
+        warehouse_code=row.get("warehouse_code"),
         token_version=int(row["token_version"]),
     )
 
