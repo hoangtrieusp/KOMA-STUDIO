@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LogIn, LogOut, ShieldCheck, UserCircle2 } from "lucide-react";
+import { LogIn, LogOut, ShieldCheck } from "lucide-react";
 
 interface AuthUser {
   id?: string;
@@ -121,17 +121,12 @@ export function AdminTopBar() {
             <div className="h-8 w-28 animate-pulse rounded-lg bg-stone-100" />
           ) : user ? (
             <>
-              <div className="hidden items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 sm:flex">
-                <UserCircle2 className="h-4 w-4 text-stone-500" aria-hidden="true" />
-                <span className="max-w-[160px] truncate text-xs font-medium text-stone-800">
-                  {displayName}
-                </span>
-                {roleLabel ? (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
-                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                    {roleLabel}
-                  </span>
-                ) : null}
+              <div
+                title={displayName}
+                className="hidden items-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/80 px-3 py-1.5 text-xs font-medium text-emerald-800 sm:flex"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+                <span>{roleLabel || "Quản trị viên"}</span>
               </div>
               <button
                 type="button"

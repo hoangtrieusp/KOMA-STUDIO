@@ -431,6 +431,18 @@ class AspectScorecardItem(BaseModel):
     flagged_products_count: int = 0
 
 
+class SampleReviewItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    review_id: UUID
+    reviewer_name: str
+    rating: int
+    created_at: datetime
+    order_code: str | None = None
+    verified_purchase: bool = False
+    comment: str
+
+
 class QcProductAlertItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -443,6 +455,7 @@ class QcProductAlertItem(BaseModel):
     eb_neg_rate: float
     qc_alert_level: str
     sample_comments: list[str] = Field(default_factory=list)
+    sample_reviews: list[SampleReviewItem] = Field(default_factory=list)
 
 
 class VocQcSummaryResponse(BaseModel):

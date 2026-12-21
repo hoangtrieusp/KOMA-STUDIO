@@ -47,6 +47,7 @@ from app.modules.analytics_bi.schemas import (
     OverviewResponse,
     QcProductAlertItem,
     RoundingMeta,
+    SampleReviewItem,
     SecurityHealthResponse,
     SizeStockCell,
     SkuForecastItem,
@@ -1437,20 +1438,55 @@ async def get_voc_qc_summary(
         for r in scorecard_rows
     ]
 
-    qc_alerts = [
-        QcProductAlertItem(
-            product_id=r["product_id"],
-            spu_code=str(r["spu_code"]) if r["spu_code"] is not None else None,
-            product_name=str(r["product_name"]),
-            aspect_key=str(r["aspect_key"]),
-            n_active=int(r["n_active"]),
-            n_neg=int(r["n_neg"]),
-            eb_neg_rate=round(float(r["eb_neg_rate"]), 4),
-            qc_alert_level=str(r["qc_alert_level"]),
-            sample_comments=[str(c) for c in (r["sample_comments"] or []) if str(c).strip()],
+    qc_alerts: list[QcProductAlertItem] = []
+    for r in alert_rows:
+        raw_reviews = r["sample_reviews_json"]
+        if isinstance(raw_reviews, str):
+            try:
+                parsed_reviews = json.loads(raw_reviews)
+            except Exception:
+                parsed_reviews = []
+        elif isinstance(raw_reviews, list):
+            parsed_reviews = raw_reviews
+        else:
+            parsed_reviews = []
+
+        sample_reviews: list[SampleReviewItem] = []
+        for rv in parsed_reviews:
+            if not isinstance(rv, dict):
+                continue
+            comment_text = str(rv.get("comment") or "").strip()
+            if not comment_text:
+                continue
+            try:
+                sample_reviews.append(
+                    SampleReviewItem(
+                        review_id=UUID(str(rv["review_id"])),
+                        reviewer_name=str(rv.get("reviewer_name") or "Khách mua hàng"),
+                        rating=int(rv.get("rating") or 0),
+                        created_at=rv["created_at"],
+                        order_code=str(rv["order_code"]) if rv.get("order_code") else None,
+                        verified_purchase=bool(rv.get("verified_purchase", False)),
+                        comment=comment_text,
+                    )
+                )
+            except Exception:
+                continue
+
+        qc_alerts.append(
+            QcProductAlertItem(
+                product_id=r["product_id"],
+                spu_code=str(r["spu_code"]) if r["spu_code"] is not None else None,
+                product_name=str(r["product_name"]),
+                aspect_key=str(r["aspect_key"]),
+                n_active=int(r["n_active"]),
+                n_neg=int(r["n_neg"]),
+                eb_neg_rate=round(float(r["eb_neg_rate"]), 4),
+                qc_alert_level=str(r["qc_alert_level"]),
+                sample_comments=[rv.comment for rv in sample_reviews[:2]],
+                sample_reviews=sample_reviews,
+            )
         )
-        for r in alert_rows
-    ]
 
     return VocQcSummaryResponse(
         analyzed_reviews=int(cov_row["analyzed_reviews"]) if cov_row else 0,
@@ -1557,3 +1593,158 @@ async def stream_transfers_csv(
                 item.suggested_transfer_qty,
             ]
         )
+
+
+_WAREHOUSE_VI_LABELS: dict[str, str] = {
+    "HUB-HCM": "Kho Tổng Thủ Đức",
+    "HCM-Q1": "Cửa hàng Quận 1",
+    "HCM-TD": "Cửa hàng Thủ Đức",
+    "HN-CG": "Cửa hàng Cầu Giấy",
+}
+
+_STOCK_STATUS_VI_LABELS: dict[str, str] = {
+    "STOCKOUT": "Hết hàng",
+    "OUT_OF_STOCK": "Hết hàng",
+    "URGENT": "Nhập gấp",
+    "CRITICAL": "Nhập gấp",
+    "WATCH": "Theo dõi",
+    "LOW": "Theo dõi",
+    "HEALTHY": "An toàn",
+    "OK": "An toàn",
+    "OVERSTOCK": "Tồn cao",
+}
+
+_STOCK_STATUS_PRIORITY: dict[str, int] = {
+    "STOCKOUT": 0,
+    "OUT_OF_STOCK": 0,
+    "URGENT": 1,
+    "CRITICAL": 1,
+    "WATCH": 2,
+    "LOW": 2,
+    "HEALTHY": 3,
+    "OK": 3,
+    "OVERSTOCK": 4,
+}
+
+
+async def build_po_xlsx(
+    pool: asyncpg.Pool,
+    *,
+    warehouse_code: str | None,
+    limit: int = 50,
+) -> bytes:
+    """Build a styled Vietnamese Excel (.xlsx) workbook for PO recommendations."""
+    from datetime import datetime, timezone
+    from app.modules.analytics_bi.xlsx_builder import build_xlsx_bytes
+
+    forecast = await get_forecast_analytics(
+        pool,
+        warehouse_code=warehouse_code,
+        limit=limit,
+    )
+    sorted_items = sorted(
+        forecast.top_sku_forecasts,
+        key=lambda x: (
+            _STOCK_STATUS_PRIORITY.get((x.stock_status or "").upper(), 5),
+            -x.suggested_reorder_qty,
+        ),
+    )
+    scope_label = (
+        _WAREHOUSE_VI_LABELS.get(warehouse_code, warehouse_code)
+        if warehouse_code
+        else "Tất cả chi nhánh"
+    )
+    now_str = datetime.now(timezone(timedelta(hours=7))).strftime("%d/%m/%Y %H:%M")
+
+    rows: list[list[object]] = [
+        [
+            item.sku,
+            item.product_name,
+            item.size or "—",
+            item.color or "—",
+            _WAREHOUSE_VI_LABELS.get(item.warehouse_code, item.warehouse_code),
+            int(item.available_qty),
+            int(item.forecast_28d_q50),
+            int(item.forecast_28d_q90),
+            int(item.suggested_reorder_qty),
+            _STOCK_STATUS_VI_LABELS.get((item.stock_status or "").upper(), item.stock_status),
+        ]
+        for item in sorted_items
+    ]
+
+    return build_xlsx_bytes(
+        sheet_name="DeXuatNhapHang",
+        title="KOMA STUDIO — ĐỀ XUẤT NHẬP HÀNG (28 NGÀY)",
+        subtitle=f"Phạm vi: {scope_label} · Ngày xuất: {now_str} · Tổng số mã: {len(rows)}",
+        headers=[
+            "Mã SKU",
+            "Tên sản phẩm",
+            "Kích cỡ",
+            "Màu sắc",
+            "Chi nhánh / Kho",
+            "Tồn hiện tại",
+            "Dự báo 28 ngày",
+            "Mức tối đa 28 ngày",
+            "Đề xuất nhập thêm",
+            "Trạng thái",
+        ],
+        rows=rows,
+        numeric_cols={5, 6, 7, 8},
+    )
+
+
+async def build_transfers_xlsx(
+    pool: asyncpg.Pool,
+    *,
+    warehouse_code: str | None,
+    limit: int = 50,
+) -> bytes:
+    """Build a styled Vietnamese Excel (.xlsx) workbook for cross-branch transfers."""
+    from datetime import datetime, timezone
+    from app.modules.analytics_bi.xlsx_builder import build_xlsx_bytes
+
+    merch = await get_merchandising_analytics(
+        pool,
+        warehouse_code=warehouse_code,
+        limit=limit,
+    )
+    scope_label = (
+        _WAREHOUSE_VI_LABELS.get(warehouse_code, warehouse_code)
+        if warehouse_code
+        else "Tất cả chi nhánh"
+    )
+    now_str = datetime.now(timezone(timedelta(hours=7))).strftime("%d/%m/%Y %H:%M")
+
+    rows: list[list[object]] = [
+        [
+            item.sku,
+            item.product_name,
+            item.size or "—",
+            item.color or "—",
+            _WAREHOUSE_VI_LABELS.get(item.donor_warehouse_code, item.donor_warehouse_code),
+            int(item.donor_available),
+            _WAREHOUSE_VI_LABELS.get(item.receiver_warehouse_code, item.receiver_warehouse_code),
+            int(item.receiver_available),
+            int(item.suggested_transfer_qty),
+        ]
+        for item in merch.transfer_opportunities
+    ]
+
+    return build_xlsx_bytes(
+        sheet_name="PhieuDieuChuyen",
+        title="KOMA STUDIO — ĐỀ XUẤT ĐIỀU CHUYỂN NỘI BỘ",
+        subtitle=f"Phạm vi: {scope_label} · Ngày xuất: {now_str} · Tổng dòng điều chuyển: {len(rows)}",
+        headers=[
+            "Mã SKU",
+            "Tên sản phẩm",
+            "Kích cỡ",
+            "Màu sắc",
+            "Kho xuất hàng",
+            "Tồn kho xuất",
+            "Kho nhận hàng",
+            "Tồn kho nhận",
+            "Số lượng đề xuất chuyển",
+        ],
+        rows=rows,
+        numeric_cols={5, 7, 8},
+    )

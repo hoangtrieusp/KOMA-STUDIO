@@ -28,7 +28,11 @@ function getAdminSecret(): string {
 
 export async function proxyAnalyticsCsvExport(
   req: NextRequest,
-  upstreamPath: "/export/po.csv" | "/export/transfers.csv",
+  upstreamPath:
+    | "/export/po.csv"
+    | "/export/transfers.csv"
+    | "/export/po.xlsx"
+    | "/export/transfers.xlsx",
 ): Promise<Response> {
   const auth = verifyAdminSession(req);
   if (!auth.ok) {
@@ -102,7 +106,8 @@ export async function proxyAnalyticsCsvExport(
     upstream = await fetch(upstreamUrl.toString(), {
       method: "GET",
       headers: {
-        Accept: "text/csv, application/problem+json",
+        Accept:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, text/csv, application/problem+json",
         "X-Admin-Secret": adminSecret,
         "X-Request-ID": requestId,
       },

@@ -1117,10 +1117,29 @@ class AnalyticsBIRepo:
                 q.qc_alert_level,
                 COALESCE(
                     (
-                        SELECT ARRAY_AGG(sub.comment)
+                        SELECT jsonb_agg(
+                            jsonb_build_object(
+                                'review_id', sub.id::text,
+                                'reviewer_name', sub.reviewer_name,
+                                'rating', sub.rating,
+                                'created_at', sub.created_at,
+                                'order_code', sub.order_code,
+                                'verified_purchase', sub.verified_purchase,
+                                'comment', sub.comment
+                            )
+                        )
                         FROM (
-                            SELECT pr.comment
+                            SELECT
+                                pr.id,
+                                COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(u.email), ''), 'Khách mua hàng') AS reviewer_name,
+                                pr.rating::int AS rating,
+                                pr.created_at,
+                                o.order_code,
+                                COALESCE(pr.verified_purchase, FALSE) AS verified_purchase,
+                                pr.comment
                             FROM public.product_reviews pr
+                            LEFT JOIN public.users u ON u.id = pr.user_id
+                            LEFT JOIN public.orders o ON o.id = pr.order_id
                             LEFT JOIN public.review_absa_predictions rap
                                 ON rap.review_id = pr.id
                             WHERE pr.product_id = q.product_id
@@ -1153,11 +1172,11 @@ class AnalyticsBIRepo:
                                 END ASC,
                                 pr.rating ASC,
                                 pr.created_at DESC
-                            LIMIT 2
+                            LIMIT 5
                         ) sub
                     ),
-                    ARRAY[]::text[]
-                ) AS sample_comments
+                    '[]'::jsonb
+                ) AS sample_reviews_json
             FROM public.product_aspect_qc_summary q
             INNER JOIN public.products p ON p.id = q.product_id
             WHERE q.n_neg > 0 OR UPPER(q.qc_alert_level) != 'OK'

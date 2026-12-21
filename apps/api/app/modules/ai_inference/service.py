@@ -423,6 +423,9 @@ async def triage_fraud_alert(
             )
 
     assert updated is not None
+    from app.modules.analytics_bi.service import clear_analytics_cache
+
+    clear_analytics_cache()
     return AlertTriageResponse(
         id=updated["id"],
         entity_type=str(updated["entity_type"]),

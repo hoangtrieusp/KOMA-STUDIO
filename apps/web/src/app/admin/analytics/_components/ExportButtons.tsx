@@ -83,7 +83,7 @@ export function ExportButtons({ filters }: ExportButtonsProps) {
       const blob = await response.blob();
       const filename = parseFilename(
         response.headers.get("content-disposition"),
-        kind === "po" ? "koma-po-export.csv" : "koma-transfers-export.csv",
+        kind === "po" ? "koma-de-xuat-nhap-hang.xlsx" : "koma-phieu-dieu-chuyen.xlsx",
       );
       const blobUrl = URL.createObjectURL(blob);
       const anchor = document.createElement("a");

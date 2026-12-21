@@ -1,12 +1,47 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, MessageSquareQuote, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  BadgeCheck,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  MessageSquareQuote,
+  ReceiptText,
+  Sparkles,
+  Star,
+  UserRound,
+} from "lucide-react";
 import { fetchVocQcV2 } from "@/lib/analytics/client";
 import type { VocQcSummaryResponseV2 } from "@/lib/analytics/contracts";
 import { formatInt, formatPct } from "@/lib/analytics/format";
 import { AnalyticsApiError, isAbortError, type ProblemDetails } from "@/lib/analytics/problem";
 import { ProblemBanner } from "./ProblemBanner";
+
+interface SampleReviewItem {
+  review_id: string;
+  reviewer_name: string;
+  rating: number;
+  created_at: string;
+  order_code?: string | null;
+  verified_purchase?: boolean;
+  comment: string;
+}
+
+type QcAlertWithReviews = NonNullable<VocQcSummaryResponseV2["qc_alerts"]>[number] & {
+  sample_reviews?: SampleReviewItem[];
+};
+
+function formatReviewDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
 
 interface VocQcTabProps {
   enabled: boolean;
@@ -45,6 +80,7 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<ProblemDetails | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const seqRef = useRef(0);
 
   const retry = useCallback(() => setReloadToken((n) => n + 1), []);
@@ -247,15 +283,20 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            {alerts.map((alert) => {
+            {(alerts as QcAlertWithReviews[]).map((alert) => {
+              const cardKey = `${alert.product_id}-${alert.aspect_key}`;
               const levelMeta = QC_LEVEL_META[(alert.qc_alert_level || "").toUpperCase()] ?? {
                 label: alert.qc_alert_level,
                 badgeClass: "bg-stone-100 text-stone-700 border-stone-200",
               };
               const aspectName = ASPECT_LABELS[alert.aspect_key]?.name ?? alert.aspect_key;
+              const reviews = alert.sample_reviews ?? [];
+              const isExpanded = Boolean(expandedKeys[cardKey]);
+              const visibleReviews = isExpanded ? reviews : reviews.slice(0, 2);
+
               return (
                 <article
-                  key={`${alert.product_id}-${alert.aspect_key}`}
+                  key={cardKey}
                   className="rounded-xl border border-stone-200 bg-stone-50/50 p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -284,7 +325,79 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
                     </span>
                   </div>
 
-                  {alert.sample_comments && alert.sample_comments.length > 0 ? (
+                  {visibleReviews.length > 0 ? (
+                    <div className="mt-3 space-y-2.5">
+                      {visibleReviews.map((rv) => (
+                        <div
+                          key={rv.review_id}
+                          className="rounded-lg border border-stone-200/80 bg-white px-3.5 py-2.5"
+                        >
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone-500">
+                            <span className="inline-flex items-center gap-1 font-medium text-stone-800">
+                              <UserRound className="h-3 w-3 text-stone-400" aria-hidden="true" />
+                              {rv.reviewer_name}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-0.5 font-mono font-semibold tabular-nums ${
+                                rv.rating <= 2
+                                  ? "text-rose-700"
+                                  : rv.rating === 3
+                                    ? "text-amber-700"
+                                    : "text-emerald-700"
+                              }`}
+                            >
+                              <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                              {rv.rating}/5
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                              <Calendar className="h-3 w-3 text-stone-400" aria-hidden="true" />
+                              {formatReviewDate(rv.created_at)}
+                            </span>
+                            {rv.order_code ? (
+                              <span className="inline-flex items-center gap-1 rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-stone-700">
+                                <ReceiptText className="h-3 w-3 text-stone-400" aria-hidden="true" />
+                                Đơn {rv.order_code}
+                              </span>
+                            ) : null}
+                            {rv.verified_purchase ? (
+                              <span className="inline-flex items-center gap-0.5 text-emerald-700">
+                                <BadgeCheck className="h-3 w-3" aria-hidden="true" />
+                                Đã mua hàng
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-1.5 text-xs leading-relaxed text-stone-700">
+                            “{rv.comment}”
+                          </p>
+                        </div>
+                      ))}
+
+                      {reviews.length > 2 ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedKeys((prev) => ({
+                              ...prev,
+                              [cardKey]: !prev[cardKey],
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 text-xs font-medium text-stone-600 transition-colors hover:text-stone-900"
+                        >
+                          {isExpanded ? (
+                            <>
+                              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                              Thu gọn
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                              Xem thêm {reviews.length - 2} góp ý khác
+                            </>
+                          )}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : alert.sample_comments && alert.sample_comments.length > 0 ? (
                     <div className="mt-3 space-y-2">
                       {alert.sample_comments.map((comment, idx) => (
                         <p

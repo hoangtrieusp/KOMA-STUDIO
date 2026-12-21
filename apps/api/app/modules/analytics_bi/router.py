@@ -8,7 +8,7 @@ from typing import Annotated
 
 import asyncpg
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from koma_contracts import ErrorEnvelope
 
 from app.core.deps import get_db_pool, require_admin_secret
@@ -22,6 +22,8 @@ from app.modules.analytics_bi.schemas import (
     VocQcSummaryResponse,
 )
 from app.modules.analytics_bi.service import (
+    build_po_xlsx,
+    build_transfers_xlsx,
     get_forecast_analytics,
     get_funnel_analytics,
     get_merchandising_analytics,
@@ -217,6 +219,60 @@ async def export_transfers_csv(
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": 'attachment; filename="koma-branch-transfers.csv"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get(
+    "/export/po.xlsx",
+    operation_id="analytics_export_po_xlsx",
+    dependencies=[Depends(require_admin_secret)],
+    responses={
+        400: {"model": ErrorEnvelope},
+        401: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def export_po_xlsx(
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    warehouse_code: Annotated[str | None, Query(max_length=32)] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 50,
+) -> Response:
+    payload = await build_po_xlsx(pool, warehouse_code=warehouse_code, limit=limit)
+    return Response(
+        content=payload,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": 'attachment; filename="koma-de-xuat-nhap-hang.xlsx"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get(
+    "/export/transfers.xlsx",
+    operation_id="analytics_export_transfers_xlsx",
+    dependencies=[Depends(require_admin_secret)],
+    responses={
+        400: {"model": ErrorEnvelope},
+        401: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def export_transfers_xlsx(
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    warehouse_code: Annotated[str | None, Query(max_length=32)] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 50,
+) -> Response:
+    payload = await build_transfers_xlsx(pool, warehouse_code=warehouse_code, limit=limit)
+    return Response(
+        content=payload,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": 'attachment; filename="koma-phieu-dieu-chuyen.xlsx"',
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",
         },
