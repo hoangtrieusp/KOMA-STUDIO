@@ -1,9 +1,11 @@
 import "server-only";
 
-import { NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
+import { type AdminSessionClaims, verifyAdminSession } from "@/lib/server/admin-session";
 
 const UPSTREAM_TIMEOUT_MS = 15_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 function getInternalApiBase(): string {
   return (
@@ -21,12 +23,46 @@ export function isValidUuid(value: string): boolean {
   return UUID_RE.test(value);
 }
 
+export function requireAdminAiSession(
+  request: NextRequest,
+): { ok: true; claims: AdminSessionClaims | null } | { ok: false; response: NextResponse } {
+  const auth = verifyAdminSession(request, { allowDevBypass: false });
+  if (!auth.ok) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          type: "about:blank",
+          title: auth.status === 403 ? "Forbidden" : "Unauthorized",
+          status: auth.status,
+          code: auth.code,
+          detail: auth.detail,
+        },
+        {
+          status: auth.status,
+          headers: {
+            "Content-Type": "application/problem+json",
+            ...NO_STORE_HEADERS,
+          },
+        },
+      ),
+    };
+  }
+  return { ok: true, claims: auth.claims };
+}
+
 export async function proxyAdminAiJson(
+  request: NextRequest,
   upstreamPath: string,
   method: "POST" | "PATCH",
   body: unknown,
   extraHeaders?: Record<string, string>,
 ): Promise<NextResponse> {
+  const auth = requireAdminAiSession(request);
+  if (!auth.ok) {
+    return auth.response;
+  }
+
   const adminSecret = getAdminSecret();
   if (!adminSecret) {
     return NextResponse.json(
@@ -34,7 +70,7 @@ export async function proxyAdminAiJson(
         code: "SERVICE_UNAVAILABLE",
         message: "Server ADMIN_SECRET is not configured",
       },
-      { status: 503 },
+      { status: 503, headers: NO_STORE_HEADERS },
     );
   }
 
@@ -60,7 +96,7 @@ export async function proxyAdminAiJson(
       ? await upstream.json()
       : { code: "UPSTREAM_ERROR", message: await upstream.text() };
 
-    const resHeaders = new Headers();
+    const resHeaders = new Headers(NO_STORE_HEADERS);
     const retryAfter = upstream.headers.get("retry-after");
     if (retryAfter) {
       resHeaders.set("Retry-After", retryAfter);
@@ -80,7 +116,7 @@ export async function proxyAdminAiJson(
           : "AI inference upstream unavailable",
         retry_after_sec: 15,
       },
-      { status: 503, headers: { "Retry-After": "15" } },
+      { status: 503, headers: { ...NO_STORE_HEADERS, "Retry-After": "15" } },
     );
   }
 }

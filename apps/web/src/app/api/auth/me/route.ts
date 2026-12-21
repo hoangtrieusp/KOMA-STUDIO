@@ -1,0 +1,59 @@
+import { type NextRequest, NextResponse } from "next/server";
+
+const UPSTREAM_TIMEOUT_MS = 10_000;
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+
+function getInternalApiBase(): string {
+  return (
+    process.env.INTERNAL_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://127.0.0.1:8000"
+  ).replace(/\/+$/, "");
+}
+
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const incomingAuth = request.headers.get("authorization");
+  const cookieToken = request.cookies.get("koma_access_token")?.value?.trim();
+  const bearer = incomingAuth?.trim() || (cookieToken ? `Bearer ${cookieToken}` : "");
+
+  if (!bearer) {
+    return NextResponse.json(
+      { code: "UNAUTHORIZED", message: "Chưa đăng nhập." },
+      { status: 401, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  try {
+    const upstream = await fetch(`${getInternalApiBase()}/api/v1/auth/me`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: bearer,
+        "X-Request-ID": crypto.randomUUID(),
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+
+    const data: unknown = await upstream.json().catch(() => ({
+      code: upstream.status === 401 ? "UNAUTHORIZED" : "UPSTREAM_ERROR",
+      message: "Không thể xác minh phiên đăng nhập.",
+    }));
+
+    return NextResponse.json(data, {
+      status: upstream.status,
+      headers: NO_STORE_HEADERS,
+    });
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === "TimeoutError";
+    return NextResponse.json(
+      {
+        code: "SERVICE_UNAVAILABLE",
+        message: isTimeout
+          ? "Máy chủ xác thực phản hồi chậm, vui lòng thử lại."
+          : "Không thể kết nối máy chủ xác thực.",
+      },
+      { status: 503, headers: { ...NO_STORE_HEADERS, "Retry-After": "15" } },
+    );
+  }
+}

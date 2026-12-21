@@ -18,7 +18,9 @@ FraudHead = Literal[
     "voucher_splitting_race",
 ]
 AlertSeverity = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
-AlertStatus = Literal["OPEN", "REVIEWING", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"]
+AlertStatus = Literal[
+    "OPEN", "REVIEWING", "CONFIRMED", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"
+]
 AspectKey = Literal["chat_lieu", "kieu_dang", "kich_co", "gia_ca", "dich_vu"]
 AspectSentiment = Literal["NONE", "NEG", "NEU", "POS"]
 
@@ -192,7 +194,7 @@ class FraudScoreResponse(BaseModel):
 class AlertTriageRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    status: Literal["REVIEWING", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"]
+    status: Literal["REVIEWING", "CONFIRMED", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"]
     expected_status: AlertStatus | None = None
     resolution_note: str | None = Field(default=None, max_length=500)
 

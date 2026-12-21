@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr | None = None
     jwt_access_ttl_minutes: int = 15
     jwt_refresh_ttl_days: int = 7
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     allow_boot_without_models: bool = True
     model_artifacts_dir: Path = Path("../../local_artifacts")
     integrations_enabled: bool = False

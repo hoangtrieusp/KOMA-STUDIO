@@ -39,8 +39,8 @@ from app.modules.ai_inference.schemas import (
 )
 
 _ALLOWED_TRIAGE_TRANSITIONS: dict[str, set[str]] = {
-    "OPEN": {"REVIEWING", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"},
-    "REVIEWING": {"CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"},
+    "OPEN": {"REVIEWING", "CONFIRMED", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"},
+    "REVIEWING": {"CONFIRMED", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"},
 }
 
 
@@ -398,13 +398,34 @@ async def triage_fraud_alert(
                 f"Invalid alert transition from {current_status} to {payload.status}",
             )
 
-        updated = await repo.update_alert_status(
-            alert_id=alert_id,
-            new_status=payload.status,
-            reviewed_by=reviewer_id,
-        )
+        try:
+            updated = await repo.update_alert_status(
+                alert_id=alert_id,
+                new_status=payload.status,
+                reviewed_by=reviewer_id,
+            )
+        except asyncpg.CheckViolationError:
+            db_fallback_map = {
+                "CONFIRMED_FRAUD": "CONFIRMED",
+                "DISMISSED": "FALSE_POSITIVE",
+            }
+            fallback_status = db_fallback_map.get(payload.status)
+            if fallback_status is None:
+                raise_api_error(
+                    400,
+                    ErrorCode.VALIDATION_ERROR,
+                    f"Database schema does not permit alert status {payload.status}",
+                )
+            updated = await repo.update_alert_status(
+                alert_id=alert_id,
+                new_status=fallback_status,
+                reviewed_by=reviewer_id,
+            )
 
     assert updated is not None
+    from app.modules.analytics_bi.service import clear_analytics_cache
+
+    clear_analytics_cache()
     return AlertTriageResponse(
         id=updated["id"],
         entity_type=str(updated["entity_type"]),
