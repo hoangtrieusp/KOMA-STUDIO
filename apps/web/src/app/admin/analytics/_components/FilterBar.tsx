@@ -1,6 +1,6 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
+import { Lock, RotateCcw } from "lucide-react";
 import {
   ANALYTICS_CHANNELS,
   WAREHOUSE_CODES,
@@ -38,6 +38,7 @@ interface FilterBarProps {
   activeDays: number;
   validationError: string | null;
   isLoading?: boolean;
+  lockedWarehouseCode?: WarehouseCode;
   onChange: (patch: Partial<AnalyticsQueryFilters>) => void;
   onPreset: (days: AnalyticsPresetDays) => void;
   onReset: () => void;
@@ -48,6 +49,7 @@ export function FilterBar({
   activeDays,
   validationError,
   isLoading = false,
+  lockedWarehouseCode,
   onChange,
   onPreset,
   onReset,
@@ -152,30 +154,47 @@ export function FilterBar({
           </label>
 
           <label className="flex flex-col gap-1 text-xs font-medium text-stone-600">
-            <span>Chi nhánh</span>
-            <select
-              value={filters.warehouse_code ?? ""}
-              onChange={(e) => {
-                const val = e.target.value ? (e.target.value as WarehouseCode) : undefined;
-                if (val === "HUB-HCM" && filters.channel === "POS") {
-                  onChange({ warehouse_code: val, channel: undefined });
-                } else {
-                  onChange({ warehouse_code: val });
-                }
-              }}
-              className="min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 text-sm text-stone-900 transition-colors hover:border-stone-300 focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
-            >
-              <option value="">Tất cả chi nhánh</option>
-              {WAREHOUSE_CODES.map((code) => {
-                const isDisabled = code === "HUB-HCM" && filters.channel === "POS";
-                return (
-                  <option key={code} value={code} disabled={isDisabled}>
-                    {WAREHOUSE_LABELS[code]}
-                    {isDisabled ? " (chỉ xử lý đơn trực tuyến)" : ""}
-                  </option>
-                );
-              })}
-            </select>
+            <span className="inline-flex items-center gap-1">
+              Chi nhánh
+              {lockedWarehouseCode ? (
+                <Lock className="h-3 w-3 text-stone-400" aria-hidden="true" />
+              ) : null}
+            </span>
+            {lockedWarehouseCode ? (
+              <div
+                aria-label={`Phạm vi chi nhánh: ${WAREHOUSE_LABELS[lockedWarehouseCode]}`}
+                className="flex min-h-[42px] w-full items-center justify-between rounded-xl border border-stone-200 bg-stone-100/80 px-3 text-sm font-medium text-stone-700"
+              >
+                <span className="truncate">{WAREHOUSE_LABELS[lockedWarehouseCode]}</span>
+                <span className="ml-2 shrink-0 rounded-md bg-stone-200/80 px-1.5 py-0.5 text-[10px] font-medium text-stone-600">
+                  Chi nhánh của bạn
+                </span>
+              </div>
+            ) : (
+              <select
+                value={filters.warehouse_code ?? ""}
+                onChange={(e) => {
+                  const val = e.target.value ? (e.target.value as WarehouseCode) : undefined;
+                  if (val === "HUB-HCM" && filters.channel === "POS") {
+                    onChange({ warehouse_code: val, channel: undefined });
+                  } else {
+                    onChange({ warehouse_code: val });
+                  }
+                }}
+                className="min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 text-sm text-stone-900 transition-colors hover:border-stone-300 focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+              >
+                <option value="">Tất cả chi nhánh</option>
+                {WAREHOUSE_CODES.map((code) => {
+                  const isDisabled = code === "HUB-HCM" && filters.channel === "POS";
+                  return (
+                    <option key={code} value={code} disabled={isDisabled}>
+                      {WAREHOUSE_LABELS[code]}
+                      {isDisabled ? " (chỉ xử lý đơn trực tuyến)" : ""}
+                    </option>
+                  );
+                })}
+              </select>
+            )}
           </label>
         </div>
       </div>

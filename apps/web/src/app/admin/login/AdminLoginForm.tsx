@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 
@@ -10,7 +9,6 @@ interface AdminLoginFormProps {
 }
 
 export function AdminLoginForm({ nextPath }: AdminLoginFormProps) {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -55,8 +53,7 @@ export function AdminLoginForm({ nextPath }: AdminLoginFormProps) {
         return;
       }
 
-      router.replace(nextPath);
-      router.refresh();
+      window.location.href = nextPath;
     } catch {
       setErrorTone("network");
       setErrorMessage("Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.");
@@ -139,11 +136,11 @@ export function AdminLoginForm({ nextPath }: AdminLoginFormProps) {
 
       <div className="pt-1 text-center">
         <Link
-          href={nextPath}
+          href="/"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 transition-colors hover:text-neutral-900"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Quay lại báo cáo
+          Về trang cửa hàng
         </Link>
       </div>
     </form>

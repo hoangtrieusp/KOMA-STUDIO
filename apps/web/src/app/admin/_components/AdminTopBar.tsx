@@ -10,6 +10,7 @@ interface AuthUser {
   email?: string;
   full_name?: string;
   role?: string;
+  warehouse_code?: string | null;
 }
 
 const ROLE_LABEL: Record<string, string> = {
@@ -18,6 +19,13 @@ const ROLE_LABEL: Record<string, string> = {
   STORE_MANAGER: "Quản lý cửa hàng",
   POS_STAFF: "Nhân viên bán hàng",
   STAFF: "Nhân viên",
+};
+
+const WAREHOUSE_SHORT_LABEL: Record<string, string> = {
+  "HUB-HCM": "Kho Tổng Thủ Đức",
+  "HCM-Q1": "Quận 1",
+  "HCM-TD": "Thủ Đức",
+  "HN-CG": "Cầu Giấy",
 };
 
 export function AdminTopBar() {
@@ -73,13 +81,21 @@ export function AdminTopBar() {
         cache: "no-store",
       });
       setUser(null);
+      window.location.href = "/admin/login";
     } finally {
       setLoggingOut(false);
     }
   }
 
   const displayName = user?.full_name || user?.email || "Quản trị viên";
-  const roleLabel = user?.role ? ROLE_LABEL[user.role.toUpperCase()] ?? user.role : null;
+  const roleUpper = user?.role?.toUpperCase() ?? "";
+  const baseRoleLabel = roleUpper ? ROLE_LABEL[roleUpper] ?? user?.role : null;
+  const branchShort =
+    roleUpper === "STORE_MANAGER" && user?.warehouse_code
+      ? WAREHOUSE_SHORT_LABEL[user.warehouse_code] ?? user.warehouse_code
+      : null;
+  const roleLabel =
+    baseRoleLabel && branchShort ? `${baseRoleLabel} · ${branchShort}` : baseRoleLabel;
 
   return (
     <div className="sticky top-0 z-30 border-b border-stone-200/90 bg-white/90 backdrop-blur-md">

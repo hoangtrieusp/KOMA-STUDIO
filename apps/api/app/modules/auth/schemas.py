@@ -20,6 +20,7 @@ class AuthUserResponse(BaseModel):
     email: str
     role: UserRole
     branch_id: UUID | None = None
+    warehouse_code: str | None = None
 
 
 class LoginResponse(BaseModel):

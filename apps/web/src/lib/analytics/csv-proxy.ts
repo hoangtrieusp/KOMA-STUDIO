@@ -1,7 +1,10 @@
 import "server-only";
 
 import type { NextRequest } from "next/server";
-import { verifyAdminSession } from "@/lib/server/admin-session";
+import {
+  resolveWarehouseScopeForToken,
+  verifyAdminSession,
+} from "@/lib/server/admin-session";
 
 const ALLOWED_PARAMS = new Set([
   "start_date",
@@ -78,6 +81,20 @@ export async function proxyAnalyticsCsvExport(
       upstreamUrl.searchParams.set(key, value);
     }
   });
+
+  if (auth.claims?.role === "STORE_MANAGER") {
+    const authHeader = req.headers.get("authorization");
+    const token =
+      authHeader && authHeader.toLowerCase().startsWith("bearer ")
+        ? authHeader.slice(7).trim()
+        : req.cookies.get("koma_access_token")?.value?.trim() || "";
+    if (token) {
+      const lockedWarehouse = await resolveWarehouseScopeForToken(token, auth.claims.role);
+      if (lockedWarehouse) {
+        upstreamUrl.searchParams.set("warehouse_code", lockedWarehouse);
+      }
+    }
+  }
 
   const requestId = crypto.randomUUID();
   let upstream: Response;

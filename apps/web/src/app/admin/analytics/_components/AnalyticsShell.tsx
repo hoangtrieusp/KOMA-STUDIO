@@ -1,6 +1,6 @@
 "use client";
 
-import type { AnalyticsTab } from "@/lib/analytics/contracts";
+import type { AnalyticsTab, WarehouseCode } from "@/lib/analytics/contracts";
 import { useAnalyticsFilters } from "../_hooks/useAnalyticsFilters";
 import { useDeadStockCursor } from "../_hooks/useDeadStockCursor";
 import { useOverviewData } from "../_hooks/useOverviewData";
@@ -21,9 +21,13 @@ const TABS: ReadonlyArray<{ id: AnalyticsTab; label: string }> = [
   { id: "risk", label: "Cảnh báo" },
 ];
 
-export function AnalyticsShell() {
+interface AnalyticsShellProps {
+  lockedWarehouseCode?: WarehouseCode;
+}
+
+export function AnalyticsShell({ lockedWarehouseCode }: AnalyticsShellProps) {
   const { filters, validationError, activeDays, setFilters, applyPreset, resetFilters } =
-    useAnalyticsFilters();
+    useAnalyticsFilters(lockedWarehouseCode);
 
   const overviewEnabled = filters.tab === "overview";
   const merchandisingEnabled = filters.tab === "merchandising";
@@ -53,6 +57,7 @@ export function AnalyticsShell() {
         activeDays={activeDays}
         validationError={validationError}
         isLoading={overviewEnabled ? overview.isLoading : deadStock.state.status === "loading_initial"}
+        lockedWarehouseCode={lockedWarehouseCode}
         onChange={setFilters}
         onPreset={applyPreset}
         onReset={resetFilters}

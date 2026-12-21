@@ -102,4 +102,5 @@ async def me(
         email=user.email,
         role=user.role,
         branch_id=user.branch_id,
+        warehouse_code=user.warehouse_code,
     )

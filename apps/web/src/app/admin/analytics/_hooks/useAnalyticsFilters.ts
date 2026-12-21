@@ -28,7 +28,9 @@ export interface UseAnalyticsFiltersResult {
   resetFilters: () => void;
 }
 
-export function useAnalyticsFilters(): UseAnalyticsFiltersResult {
+export function useAnalyticsFilters(
+  lockedWarehouseCode?: WarehouseCode,
+): UseAnalyticsFiltersResult {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -43,16 +45,18 @@ export function useAnalyticsFilters(): UseAnalyticsFiltersResult {
 
     const start_date = isValidIsoDate(rawStart) ? rawStart : defaults.start_date;
     const end_date = isValidIsoDate(rawEnd) ? rawEnd : defaults.end_date;
-    const channel: AnalyticsChannel | undefined = isAnalyticsChannel(rawChannel)
+    const warehouse_code: WarehouseCode | undefined =
+      lockedWarehouseCode ?? (isWarehouseCode(rawWarehouse) ? rawWarehouse : undefined);
+    let channel: AnalyticsChannel | undefined = isAnalyticsChannel(rawChannel)
       ? rawChannel
       : undefined;
-    const warehouse_code: WarehouseCode | undefined = isWarehouseCode(rawWarehouse)
-      ? rawWarehouse
-      : undefined;
+    if (warehouse_code === "HUB-HCM" && channel === "POS") {
+      channel = undefined;
+    }
     const tab: AnalyticsTab = isAnalyticsTab(rawTab) ? rawTab : "overview";
 
     return { start_date, end_date, channel, warehouse_code, tab };
-  }, [searchParams]);
+  }, [searchParams, lockedWarehouseCode]);
 
   const validation = useMemo(
     () => validateDateWindow(filters.start_date, filters.end_date),
@@ -61,23 +65,30 @@ export function useAnalyticsFilters(): UseAnalyticsFiltersResult {
 
   const pushFilters = useCallback(
     (next: AnalyticsQueryFilters) => {
+      const effectiveWarehouse = lockedWarehouseCode ?? next.warehouse_code;
+      const effectiveChannel =
+        effectiveWarehouse === "HUB-HCM" && next.channel === "POS" ? undefined : next.channel;
       const params = new URLSearchParams();
       params.set("start_date", next.start_date);
       params.set("end_date", next.end_date);
-      if (next.channel) params.set("channel", next.channel);
-      if (next.warehouse_code) params.set("warehouse_code", next.warehouse_code);
+      if (effectiveChannel) params.set("channel", effectiveChannel);
+      if (effectiveWarehouse) params.set("warehouse_code", effectiveWarehouse);
       if (next.tab !== "overview") params.set("tab", next.tab);
       const qs = params.toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [pathname, router],
+    [pathname, router, lockedWarehouseCode],
   );
 
   const setFilters = useCallback(
     (patch: Partial<AnalyticsQueryFilters>) => {
-      pushFilters({ ...filters, ...patch });
+      pushFilters({
+        ...filters,
+        ...patch,
+        warehouse_code: lockedWarehouseCode ?? ("warehouse_code" in patch ? patch.warehouse_code : filters.warehouse_code),
+      });
     },
-    [filters, pushFilters],
+    [filters, pushFilters, lockedWarehouseCode],
   );
 
   const applyPreset = useCallback(
@@ -94,10 +105,10 @@ export function useAnalyticsFilters(): UseAnalyticsFiltersResult {
       start_date: window.start_date,
       end_date: window.end_date,
       channel: undefined,
-      warehouse_code: undefined,
+      warehouse_code: lockedWarehouseCode,
       tab: filters.tab,
     });
-  }, [filters.tab, pushFilters]);
+  }, [filters.tab, pushFilters, lockedWarehouseCode]);
 
   return {
     filters,

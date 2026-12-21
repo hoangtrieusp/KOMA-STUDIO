@@ -1,7 +1,9 @@
 import "server-only";
 
 import crypto from "node:crypto";
+import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
+import { type WarehouseCode, isWarehouseCode } from "@/lib/analytics/contracts";
 
 const ALLOWED_ADMIN_ROLES = new Set(["SUPER_ADMIN", "STORE_MANAGER"]);
 
@@ -137,4 +139,78 @@ export function verifyAdminSession(
     },
     bypassedDev: false,
   };
+}
+
+export interface ServerAdminSession {
+  claims: AdminSessionClaims;
+  token: string;
+}
+
+/**
+ * Verifies the `koma_access_token` cookie inside a Next.js Server Component.
+ * Returns null if unauthenticated, expired, or not SUPER_ADMIN / STORE_MANAGER.
+ */
+export async function getServerAdminSession(): Promise<ServerAdminSession | null> {
+  const secret = getEffectiveJwtSecret();
+  if (!secret) return null;
+
+  const cookieStore = await cookies();
+  const token = cookieStore.get("koma_access_token")?.value?.trim();
+  if (!token) return null;
+
+  const payload = verifyHs256Jwt(token, secret);
+  if (!payload || payload.type !== "access" || typeof payload.sub !== "string" || !payload.sub) {
+    return null;
+  }
+
+  const role = typeof payload.role === "string" ? payload.role : "";
+  if (!ALLOWED_ADMIN_ROLES.has(role)) {
+    return null;
+  }
+
+  return {
+    claims: {
+      sub: payload.sub,
+      role: role as "SUPER_ADMIN" | "STORE_MANAGER",
+      branch_id: typeof payload.branch_id === "string" ? payload.branch_id : null,
+    },
+    token,
+  };
+}
+
+function getInternalApiBase(): string {
+  return (
+    process.env.INTERNAL_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://127.0.0.1:8000"
+  ).replace(/\/+$/, "");
+}
+
+/**
+ * Resolves the locked warehouse_code for a STORE_MANAGER session via `/api/v1/auth/me`.
+ * SUPER_ADMIN always receives `undefined` (full chain-wide visibility).
+ */
+export async function resolveWarehouseScopeForToken(
+  token: string,
+  role: "SUPER_ADMIN" | "STORE_MANAGER",
+): Promise<WarehouseCode | undefined> {
+  if (role === "SUPER_ADMIN") return undefined;
+
+  try {
+    const res = await fetch(`${getInternalApiBase()}/api/v1/auth/me`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) return undefined;
+    const data = (await res.json().catch(() => null)) as { warehouse_code?: unknown } | null;
+    const code = typeof data?.warehouse_code === "string" ? data.warehouse_code : null;
+    return isWarehouseCode(code) ? code : undefined;
+  } catch {
+    return undefined;
+  }
 }

@@ -1,11 +1,16 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import {
+  getServerAdminSession,
+  resolveWarehouseScopeForToken,
+} from "@/lib/server/admin-session";
 import { AnalyticsShell } from "./_components/AnalyticsShell";
 
 export const metadata: Metadata = {
-  title: "Analytics & Vận hành | KOMA STUDIO Admin",
+  title: "Báo cáo quản trị | KOMA STUDIO",
   description:
-    "Bảng điều khiển phân tích doanh thu, thác lợi nhuận CM1, tồn kho chậm luân chuyển và xuất CSV an toàn.",
+    "Bảng điều khiển phân tích doanh thu đa kênh, tồn kho chậm luân chuyển, đánh giá khách hàng và cảnh báo vận hành.",
 };
 
 function AnalyticsPageSkeleton() {
@@ -27,11 +32,21 @@ function AnalyticsPageSkeleton() {
   );
 }
 
-export default function AdminAnalyticsPage() {
+export default async function AdminAnalyticsPage() {
+  const session = await getServerAdminSession();
+  if (!session) {
+    redirect("/admin/login?next=/admin/analytics");
+  }
+
+  const lockedWarehouseCode = await resolveWarehouseScopeForToken(
+    session.token,
+    session.claims.role,
+  );
+
   return (
     <main className="min-h-screen bg-stone-50 text-stone-900">
       <Suspense fallback={<AnalyticsPageSkeleton />}>
-        <AnalyticsShell />
+        <AnalyticsShell lockedWarehouseCode={lockedWarehouseCode} />
       </Suspense>
     </main>
   );

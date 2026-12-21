@@ -25,9 +25,11 @@ async def authenticate_user(
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT id, email, password_hash, role, branch_id, token_version, is_anonymized
-            FROM public.users
-            WHERE lower(email) = $1
+            SELECT u.id, u.email, u.password_hash, u.role, u.branch_id, u.token_version,
+                   u.is_anonymized, w.code AS warehouse_code
+            FROM public.users u
+            LEFT JOIN public.warehouses w ON w.id = u.branch_id
+            WHERE lower(u.email) = $1
             """,
             normalized_email,
         )
@@ -56,5 +58,6 @@ async def authenticate_user(
         email=row["email"],
         role=role,
         branch_id=row["branch_id"],
+        warehouse_code=row["warehouse_code"],
     )
     return token, expires_in, user
