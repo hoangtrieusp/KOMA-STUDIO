@@ -1,7 +1,7 @@
 """Database repository for the orders module (asyncpg :6543, statement_cache_size=0).
 
 SQL only; business rules live in service.py. Inventory is mutated exclusively through
-the atomic RPCs (see SPEC_SV2 rule 2) -- never UPDATE inventory_balances here.
+the atomic RPCs (see SPEC_SV2 rule 2) -- never write to inventory_balances directly.
 """
 
 from uuid import UUID
@@ -102,7 +102,9 @@ async def get_warehouse_by_code(conn: asyncpg.Connection, code: str) -> asyncpg.
     )
 
 
-async def get_warehouse_by_id(conn: asyncpg.Connection, warehouse_id: UUID) -> asyncpg.Record | None:
+async def get_warehouse_by_id(
+    conn: asyncpg.Connection, warehouse_id: UUID
+) -> asyncpg.Record | None:
     return await conn.fetchrow(
         "SELECT id, code, is_virtual FROM public.warehouses WHERE id = $1", warehouse_id
     )
@@ -303,9 +305,7 @@ async def mark_cancelled(
     )
 
 
-async def store_receipt_signature(
-    conn: asyncpg.Connection, order_id: UUID, signature: str
-) -> None:
+async def store_receipt_signature(conn: asyncpg.Connection, order_id: UUID, signature: str) -> None:
     await conn.execute(
         "UPDATE public.orders SET receipt_signature = $2, updated_at = NOW() WHERE id = $1",
         order_id,

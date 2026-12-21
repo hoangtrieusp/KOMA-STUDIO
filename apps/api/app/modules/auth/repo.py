@@ -1,24 +1,26 @@
-"""SQL access for the auth module. No business rules here."""
+"""Database repository for auth module (asyncpg :6543, statement_cache_size=0).
+
+No business rules here.
+"""
 
 from datetime import datetime
 from uuid import UUID
 
 import asyncpg
 
-_USER_COLS = "id, email, full_name, role, branch_id, token_version, is_anonymized"
+_USER_RETURNING = "id, email, full_name, role, branch_id, token_version, is_anonymized"
 
 
 async def create_user(
     conn: asyncpg.Connection, email: str, password_hash: str, full_name: str
 ) -> asyncpg.Record | None:
-    """Insert a CUSTOMER (DB default role). Returns None when the email already exists
-    (covers both UNIQUE(email) and the uq_users_lower_email index from migration 008)."""
+    """Insert CUSTOMER user. Returns None when email already exists."""
     return await conn.fetchrow(
         f"""
         INSERT INTO public.users (email, password_hash, full_name)
         VALUES ($1, $2, $3)
         ON CONFLICT DO NOTHING
-        RETURNING {_USER_COLS}
+        RETURNING {_USER_RETURNING}
         """,
         email,
         password_hash,
@@ -43,14 +45,26 @@ async def insert_consent(
 
 async def get_user_by_email(conn: asyncpg.Connection, email: str) -> asyncpg.Record | None:
     return await conn.fetchrow(
-        f"SELECT {_USER_COLS}, password_hash FROM public.users WHERE lower(email) = $1",
+        """
+        SELECT u.id, u.email, u.full_name, u.password_hash, u.role, u.branch_id,
+               u.token_version, u.is_anonymized, w.code AS warehouse_code
+        FROM public.users u
+        LEFT JOIN public.warehouses w ON w.id = u.branch_id
+        WHERE lower(u.email) = $1
+        """,
         email,
     )
 
 
 async def get_user_by_id(conn: asyncpg.Connection, user_id: UUID) -> asyncpg.Record | None:
     return await conn.fetchrow(
-        f"SELECT {_USER_COLS}, password_hash FROM public.users WHERE id = $1",
+        """
+        SELECT u.id, u.email, u.full_name, u.password_hash, u.role, u.branch_id,
+               u.token_version, u.is_anonymized, w.code AS warehouse_code
+        FROM public.users u
+        LEFT JOIN public.warehouses w ON w.id = u.branch_id
+        WHERE u.id = $1
+        """,
         user_id,
     )
 
@@ -58,10 +72,12 @@ async def get_user_by_id(conn: asyncpg.Connection, user_id: UUID) -> asyncpg.Rec
 async def insert_refresh_token(
     conn: asyncpg.Connection, user_id: UUID, token_hash: str, expires_at: datetime
 ) -> None:
-    await conn.execute(
+    # fetchrow + RETURNING để tương thích fake conn (chỉ có fetchrow) trong unit test.
+    await conn.fetchrow(
         """
         INSERT INTO public.refresh_tokens (user_id, token_hash, expires_at)
         VALUES ($1, $2, $3)
+        RETURNING id
         """,
         user_id,
         token_hash,

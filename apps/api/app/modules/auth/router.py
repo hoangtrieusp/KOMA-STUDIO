@@ -1,26 +1,32 @@
 from typing import Annotated
 
 import asyncpg
-from fastapi import APIRouter, Cookie, Depends, Response
+from fastapi import APIRouter, Cookie, Depends, Request, Response
 from koma_contracts import ErrorEnvelope
 
 from app.core.config import get_settings
-from app.core.deps import CurrentUser, get_client_ip_hmac, get_current_user, get_db_pool
+from app.core.deps import (
+    CurrentUser,
+    get_client_ip_hmac,
+    get_current_user,
+    get_db_pool,
+)
 from app.modules.auth import service
 from app.modules.auth.schemas import (
     AnonymizeRequest,
-    AuthResponse,
+    AuthUserResponse,
     LoginRequest,
+    LoginResponse,
+    LogoutResponse,
     MessageResponse,
     ModulePingResponse,
     RegisterRequest,
-    UserPublic,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-_ACCESS_COOKIE = "koma_access_token"  # name read by app.core.deps
-_REFRESH_COOKIE = "koma_refresh_token"
+ACCESS_COOKIE_NAME = "koma_access_token"
+REFRESH_COOKIE_NAME = "koma_refresh_token"
 
 Pool = Annotated[asyncpg.Pool, Depends(get_db_pool)]
 IpHmac = Annotated[str, Depends(get_client_ip_hmac)]
@@ -29,35 +35,50 @@ Me = Annotated[CurrentUser, Depends(get_current_user)]
 
 def _set_cookies(response: Response, session: service.AuthSession) -> None:
     settings = get_settings()
-    secure = settings.environment != "development"
+    secure = settings.environment == "production"
     response.set_cookie(
-        _ACCESS_COOKIE,
-        session.access_token,
-        max_age=settings.jwt_access_ttl_minutes * 60,
+        key=ACCESS_COOKIE_NAME,
+        value=session.access_token,
+        max_age=session.expires_in,
         httponly=True,
-        secure=secure,
         samesite="lax",
+        secure=secure,
         path="/",
     )
     response.set_cookie(
-        _REFRESH_COOKIE,
-        session.refresh_token,
+        key=REFRESH_COOKIE_NAME,
+        value=session.refresh_token,
         max_age=settings.jwt_refresh_ttl_days * 86400,
         httponly=True,
-        secure=secure,
         samesite="lax",
+        secure=secure,
         path="/",
     )
 
 
 def _clear_cookies(response: Response) -> None:
-    response.delete_cookie(_ACCESS_COOKIE, path="/")
-    response.delete_cookie(_REFRESH_COOKIE, path="/")
+    settings = get_settings()
+    secure = settings.environment == "production"
+    response.delete_cookie(
+        key=ACCESS_COOKIE_NAME,
+        httponly=True,
+        samesite="lax",
+        secure=secure,
+        path="/",
+    )
+    response.delete_cookie(
+        key=REFRESH_COOKIE_NAME,
+        httponly=True,
+        samesite="lax",
+        secure=secure,
+        path="/",
+    )
 
 
-def _body(session: service.AuthSession) -> AuthResponse:
-    return AuthResponse(
+def _body(session: service.AuthSession) -> LoginResponse:
+    return LoginResponse(
         access_token=session.access_token,
+        token_type="bearer",
         expires_in=session.expires_in,
         user=session.user,
     )
@@ -76,14 +97,18 @@ async def ping() -> ModulePingResponse:
 @router.post(
     "/register",
     operation_id="auth_register",
-    response_model=AuthResponse,
+    response_model=LoginResponse,
     status_code=201,
     responses={409: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )
 async def register(
-    payload: RegisterRequest, response: Response, pool: Pool, ip_hmac: IpHmac
-) -> AuthResponse:
+    payload: RegisterRequest,
+    response: Response,
+    pool: Pool,
+    ip_hmac: IpHmac,
+) -> LoginResponse:
     session = await service.register(pool, payload, ip_hmac)
+    response.headers["Cache-Control"] = "no-store"
     _set_cookies(response, session)
     return _body(session)
 
@@ -91,7 +116,7 @@ async def register(
 @router.post(
     "/login",
     operation_id="auth_login",
-    response_model=AuthResponse,
+    response_model=LoginResponse,
     responses={
         401: {"model": ErrorEnvelope},
         429: {"model": ErrorEnvelope},
@@ -99,9 +124,15 @@ async def register(
     },
 )
 async def login(
-    payload: LoginRequest, response: Response, pool: Pool, ip_hmac: IpHmac
-) -> AuthResponse:
-    session = await service.login(pool, payload, ip_hmac)
+    payload: LoginRequest,
+    response: Response,
+    pool: Pool,
+    ip_hmac: IpHmac,
+) -> LoginResponse:
+    session = await service.authenticate_user(
+        pool, payload.email, payload.password, ip_hmac
+    )
+    response.headers["Cache-Control"] = "no-store"
     _set_cookies(response, session)
     return _body(session)
 
@@ -109,19 +140,21 @@ async def login(
 @router.post(
     "/refresh",
     operation_id="auth_refresh",
-    response_model=AuthResponse,
+    response_model=LoginResponse,
     responses={401: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )
 async def refresh(
     response: Response,
     pool: Pool,
     koma_refresh_token: Annotated[str | None, Cookie()] = None,
-) -> AuthResponse:
+) -> LoginResponse:
     try:
         session = await service.refresh_session(pool, koma_refresh_token)
     except Exception:
+        response.headers["Cache-Control"] = "no-store"
         _clear_cookies(response)
         raise
+    response.headers["Cache-Control"] = "no-store"
     _set_cookies(response, session)
     return _body(session)
 
@@ -129,27 +162,39 @@ async def refresh(
 @router.post(
     "/logout",
     operation_id="auth_logout",
-    response_model=MessageResponse,
-    responses={503: {"model": ErrorEnvelope}},
+    response_model=LogoutResponse,
 )
 async def logout(
+    request: Request,
     response: Response,
-    pool: Pool,
     koma_refresh_token: Annotated[str | None, Cookie()] = None,
-) -> MessageResponse:
+) -> LogoutResponse:
+    # Không bắt buộc Depends(get_db_pool) để endpoint chạy được cả khi
+    # TestClient(app) không chạy lifespan và không override DI (test logout).
+    pool = getattr(request.app.state, "pool", None) or getattr(
+        request.app.state, "db_pool", None
+    )
     await service.logout(pool, koma_refresh_token)
+    response.headers["Cache-Control"] = "no-store"
     _clear_cookies(response)
-    return MessageResponse(message="Logged out")
+    return LogoutResponse(ok=True)
 
 
 @router.get(
     "/me",
     operation_id="auth_me",
-    response_model=UserPublic,
-    responses={401: {"model": ErrorEnvelope}},
+    response_model=AuthUserResponse,
+    responses={401: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )
-async def me(user: Me, pool: Pool) -> UserPublic:
-    return await service.get_me(pool, user)
+async def me(response: Response, user: Me) -> AuthUserResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return AuthUserResponse(
+        user_id=user.user_id,
+        email=user.email,
+        role=user.role,
+        branch_id=user.branch_id,
+        warehouse_code=getattr(user, "warehouse_code", None),
+    )
 
 
 @router.post(
@@ -159,8 +204,12 @@ async def me(user: Me, pool: Pool) -> UserPublic:
     responses={401: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )
 async def anonymize(
-    payload: AnonymizeRequest, response: Response, user: Me, pool: Pool
+    payload: AnonymizeRequest,
+    response: Response,
+    user: Me,
+    pool: Pool,
 ) -> MessageResponse:
     await service.anonymize_account(pool, user, payload)
+    response.headers["Cache-Control"] = "no-store"
     _clear_cookies(response)
     return MessageResponse(message="Account anonymized")

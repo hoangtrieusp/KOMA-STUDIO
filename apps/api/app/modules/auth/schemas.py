@@ -18,7 +18,7 @@ class RegisterRequest(BaseModel):
     email: str = Field(max_length=254, pattern=_EMAIL_PATTERN)
     password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=1, max_length=120)
-    # PDPL (Luật 91/2025): consent must be an explicit action, never pre-ticked.
+    # Luật 91/2025: consent là hành động chủ động, không được pre-tick.
     consent_privacy: bool
     consent_marketing: bool = False
 
@@ -44,32 +44,31 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str = Field(max_length=254, pattern=_EMAIL_PATTERN)
-    password: str = Field(min_length=1, max_length=128)
-
-    @field_validator("email", mode="before")
-    @classmethod
-    def _normalize_email(cls, v: object) -> object:
-        return v.strip().lower() if isinstance(v, str) else v
+    email: str = Field(..., min_length=3, max_length=320)
+    password: str = Field(..., min_length=1, max_length=256)
 
 
 class AnonymizeRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
-class UserPublic(BaseModel):
-    id: UUID
+class AuthUserResponse(BaseModel):
+    user_id: UUID
     email: str
-    full_name: str
     role: UserRole
     branch_id: UUID | None = None
+    warehouse_code: str | None = None
 
 
-class AuthResponse(BaseModel):
+class LoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int
-    user: UserPublic
+    user: AuthUserResponse
+
+
+class LogoutResponse(BaseModel):
+    ok: bool = True
 
 
 class MessageResponse(BaseModel):

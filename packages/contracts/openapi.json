@@ -130,6 +130,129 @@
         "title": "AbsaPredictResponse",
         "type": "object"
       },
+      "AdjustmentRequest": {
+        "properties": {
+          "delta_qty": {
+            "description": "Non-zero; negative = remove",
+            "maximum": 100000.0,
+            "minimum": -100000.0,
+            "title": "Delta Qty",
+            "type": "integer"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "reason_code": {
+            "enum": [
+              "CYCLE_COUNT",
+              "DAMAGE_QUARANTINE",
+              "QUARANTINE_RELEASE",
+              "QUARANTINE_WRITE_OFF",
+              "SHRINKAGE",
+              "FOUND_STOCK",
+              "CORRECTION"
+            ],
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "variant_id": {
+            "format": "uuid",
+            "title": "Variant Id",
+            "type": "string"
+          },
+          "warehouse_id": {
+            "format": "uuid",
+            "title": "Warehouse Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouse_id",
+          "variant_id",
+          "delta_qty",
+          "reason_code"
+        ],
+        "title": "AdjustmentRequest",
+        "type": "object"
+      },
+      "AdjustmentResponse": {
+        "properties": {
+          "adjustment_id": {
+            "format": "uuid",
+            "title": "Adjustment Id",
+            "type": "string"
+          },
+          "available": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "delta_qty": {
+            "title": "Delta Qty",
+            "type": "integer"
+          },
+          "idempotent_replay": {
+            "title": "Idempotent Replay",
+            "type": "boolean"
+          },
+          "on_hand": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Hand"
+          },
+          "quarantine_warehouse_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quarantine Warehouse Id"
+          },
+          "reason_code": {
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "variant_id": {
+            "format": "uuid",
+            "title": "Variant Id",
+            "type": "string"
+          },
+          "warehouse_id": {
+            "format": "uuid",
+            "title": "Warehouse Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "adjustment_id",
+          "idempotent_replay",
+          "warehouse_id",
+          "variant_id",
+          "delta_qty",
+          "reason_code"
+        ],
+        "title": "AdjustmentResponse",
+        "type": "object"
+      },
       "AffiliatePartnerItem": {
         "additionalProperties": false,
         "properties": {
@@ -141,6 +264,11 @@
             "title": "Commission Rate Bps",
             "type": "integer"
           },
+          "commission_vnd": {
+            "default": 0,
+            "title": "Commission Vnd",
+            "type": "integer"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -149,6 +277,16 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "orders_count": {
+            "default": 0,
+            "title": "Orders Count",
+            "type": "integer"
+          },
+          "revenue_vnd": {
+            "default": 0,
+            "title": "Revenue Vnd",
+            "type": "integer"
           },
           "status": {
             "title": "Status",
@@ -218,6 +356,7 @@
                 "enum": [
                   "OPEN",
                   "REVIEWING",
+                  "CONFIRMED",
                   "CONFIRMED_FRAUD",
                   "FALSE_POSITIVE",
                   "DISMISSED"
@@ -245,6 +384,7 @@
           "status": {
             "enum": [
               "REVIEWING",
+              "CONFIRMED",
               "CONFIRMED_FRAUD",
               "FALSE_POSITIVE",
               "DISMISSED"
@@ -391,6 +531,39 @@
             ],
             "title": "Model Version"
           },
+          "order_channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Channel"
+          },
+          "order_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Code"
+          },
+          "order_total_vnd": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Total Vnd"
+          },
           "score": {
             "title": "Score",
             "type": "number"
@@ -403,6 +576,17 @@
           "severity": {
             "title": "Severity",
             "type": "string"
+          },
+          "short_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Id"
           },
           "status": {
             "title": "Status",
@@ -659,31 +843,104 @@
         "title": "AspectPrediction",
         "type": "object"
       },
-      "AuthResponse": {
+      "AspectScorecardItem": {
+        "additionalProperties": false,
         "properties": {
-          "access_token": {
-            "title": "Access Token",
+          "aspect_key": {
+            "title": "Aspect Key",
             "type": "string"
           },
-          "expires_in": {
-            "title": "Expires In",
+          "flagged_products_count": {
+            "default": 0,
+            "title": "Flagged Products Count",
             "type": "integer"
           },
-          "token_type": {
-            "default": "bearer",
-            "title": "Token Type",
-            "type": "string"
+          "n_active": {
+            "title": "N Active",
+            "type": "integer"
           },
-          "user": {
-            "$ref": "#/components/schemas/UserPublic"
+          "n_neg": {
+            "title": "N Neg",
+            "type": "integer"
+          },
+          "n_neu": {
+            "title": "N Neu",
+            "type": "integer"
+          },
+          "n_pos": {
+            "title": "N Pos",
+            "type": "integer"
+          },
+          "neg_pct": {
+            "title": "Neg Pct",
+            "type": "number"
+          },
+          "neu_pct": {
+            "title": "Neu Pct",
+            "type": "number"
+          },
+          "pos_pct": {
+            "title": "Pos Pct",
+            "type": "number"
           }
         },
         "required": [
-          "access_token",
-          "expires_in",
-          "user"
+          "aspect_key",
+          "n_active",
+          "n_pos",
+          "n_neu",
+          "n_neg",
+          "pos_pct",
+          "neu_pct",
+          "neg_pct"
         ],
-        "title": "AuthResponse",
+        "title": "AspectScorecardItem",
+        "type": "object"
+      },
+      "AuthUserResponse": {
+        "properties": {
+          "branch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Id"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          },
+          "warehouse_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Code"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "role"
+        ],
+        "title": "AuthUserResponse",
         "type": "object"
       },
       "BalanceListResponse": {
@@ -788,6 +1045,11 @@
             "title": "Gross Margin Vnd",
             "type": "integer"
           },
+          "is_hub": {
+            "default": false,
+            "title": "Is Hub",
+            "type": "boolean"
+          },
           "margin_pct": {
             "title": "Margin Pct",
             "type": "number"
@@ -820,6 +1082,85 @@
           "margin_pct"
         ],
         "title": "BranchBreakdownItem",
+        "type": "object"
+      },
+      "BrokenSizeRunItem": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "is_hub": {
+            "default": false,
+            "title": "Is Hub",
+            "type": "boolean"
+          },
+          "low_or_oos_sizes": {
+            "title": "Low Or Oos Sizes",
+            "type": "integer"
+          },
+          "min_size_available": {
+            "title": "Min Size Available",
+            "type": "integer"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "size_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/SizeStockCell"
+            },
+            "title": "Size Breakdown",
+            "type": "array"
+          },
+          "spu_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spu Code"
+          },
+          "total_available": {
+            "title": "Total Available",
+            "type": "integer"
+          },
+          "total_sizes": {
+            "title": "Total Sizes",
+            "type": "integer"
+          },
+          "warehouse_code": {
+            "title": "Warehouse Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_name",
+          "warehouse_code",
+          "total_sizes",
+          "low_or_oos_sizes",
+          "total_available",
+          "min_size_available"
+        ],
+        "title": "BrokenSizeRunItem",
         "type": "object"
       },
       "CancelOrderRequest": {
@@ -1054,9 +1395,44 @@
       "ChannelBreakdownItem": {
         "additionalProperties": false,
         "properties": {
+          "aov_vnd": {
+            "default": 0,
+            "title": "Aov Vnd",
+            "type": "integer"
+          },
+          "cancel_rate_pct": {
+            "default": 0.0,
+            "title": "Cancel Rate Pct",
+            "type": "number"
+          },
           "channel": {
             "title": "Channel",
             "type": "string"
+          },
+          "cm1_margin_pct": {
+            "default": 0.0,
+            "title": "Cm1 Margin Pct",
+            "type": "number"
+          },
+          "cm1_vnd": {
+            "default": 0,
+            "title": "Cm1 Vnd",
+            "type": "integer"
+          },
+          "cm2_margin_pct": {
+            "default": 0.0,
+            "title": "Cm2 Margin Pct",
+            "type": "number"
+          },
+          "cm2_vnd": {
+            "default": 0,
+            "title": "Cm2 Vnd",
+            "type": "integer"
+          },
+          "cogs_vnd": {
+            "default": 0,
+            "title": "Cogs Vnd",
+            "type": "integer"
           },
           "discount_total_vnd": {
             "title": "Discount Total Vnd",
@@ -1082,6 +1458,16 @@
             "title": "Order Count",
             "type": "integer"
           },
+          "refund_vnd": {
+            "default": 0,
+            "title": "Refund Vnd",
+            "type": "integer"
+          },
+          "return_rate_pct": {
+            "default": 0.0,
+            "title": "Return Rate Pct",
+            "type": "number"
+          },
           "tax_withheld_vnd": {
             "title": "Tax Withheld Vnd",
             "type": "integer"
@@ -1098,6 +1484,60 @@
           "net_payout_vnd"
         ],
         "title": "ChannelBreakdownItem",
+        "type": "object"
+      },
+      "ChannelReturnBreakdownItem": {
+        "additionalProperties": false,
+        "properties": {
+          "cancel_rate_pct": {
+            "title": "Cancel Rate Pct",
+            "type": "number"
+          },
+          "cancelled_orders": {
+            "title": "Cancelled Orders",
+            "type": "integer"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "defective_returns": {
+            "title": "Defective Returns",
+            "type": "integer"
+          },
+          "non_defective_returns": {
+            "title": "Non Defective Returns",
+            "type": "integer"
+          },
+          "refund_vnd": {
+            "title": "Refund Vnd",
+            "type": "integer"
+          },
+          "return_rate_pct": {
+            "title": "Return Rate Pct",
+            "type": "number"
+          },
+          "returned_orders": {
+            "title": "Returned Orders",
+            "type": "integer"
+          },
+          "total_orders": {
+            "title": "Total Orders",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel",
+          "total_orders",
+          "cancelled_orders",
+          "returned_orders",
+          "cancel_rate_pct",
+          "return_rate_pct",
+          "defective_returns",
+          "non_defective_returns",
+          "refund_vnd"
+        ],
+        "title": "ChannelReturnBreakdownItem",
         "type": "object"
       },
       "CheckoutRequest": {
@@ -1329,6 +1769,65 @@
         "title": "CohortSeriesPoint",
         "type": "object"
       },
+      "CustomerMixSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "guest_orders": {
+            "default": 0,
+            "title": "Guest Orders",
+            "type": "integer"
+          },
+          "guest_revenue_vnd": {
+            "default": 0,
+            "title": "Guest Revenue Vnd",
+            "type": "integer"
+          },
+          "new_customers": {
+            "title": "New Customers",
+            "type": "integer"
+          },
+          "new_orders": {
+            "title": "New Orders",
+            "type": "integer"
+          },
+          "new_revenue_vnd": {
+            "title": "New Revenue Vnd",
+            "type": "integer"
+          },
+          "repeat_customer_rate_pct": {
+            "title": "Repeat Customer Rate Pct",
+            "type": "number"
+          },
+          "returning_customers": {
+            "title": "Returning Customers",
+            "type": "integer"
+          },
+          "returning_orders": {
+            "title": "Returning Orders",
+            "type": "integer"
+          },
+          "returning_revenue_share_pct": {
+            "title": "Returning Revenue Share Pct",
+            "type": "number"
+          },
+          "returning_revenue_vnd": {
+            "title": "Returning Revenue Vnd",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "new_orders",
+          "returning_orders",
+          "new_customers",
+          "returning_customers",
+          "new_revenue_vnd",
+          "returning_revenue_vnd",
+          "returning_revenue_share_pct",
+          "repeat_customer_rate_pct"
+        ],
+        "title": "CustomerMixSummary",
+        "type": "object"
+      },
       "DailyFunnelPoint": {
         "additionalProperties": false,
         "properties": {
@@ -1402,6 +1901,153 @@
           "gross_revenue_vnd"
         ],
         "title": "DailyRevenuePoint",
+        "type": "object"
+      },
+      "DeadStockItem": {
+        "additionalProperties": false,
+        "properties": {
+          "available_qty": {
+            "title": "Available Qty",
+            "type": "integer"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "tied_capital_vnd": {
+            "title": "Tied Capital Vnd",
+            "type": "integer"
+          },
+          "unit_cost_vnd": {
+            "title": "Unit Cost Vnd",
+            "type": "integer"
+          },
+          "units_sold_30d": {
+            "default": 0,
+            "title": "Units Sold 30D",
+            "type": "integer"
+          },
+          "variant_id": {
+            "format": "uuid",
+            "title": "Variant Id",
+            "type": "string"
+          },
+          "warehouse_code": {
+            "title": "Warehouse Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "sku",
+          "product_name",
+          "warehouse_code",
+          "available_qty",
+          "unit_cost_vnd",
+          "tied_capital_vnd"
+        ],
+        "title": "DeadStockItem",
+        "type": "object"
+      },
+      "DeadStockSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "aging_buckets": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Aging Buckets",
+            "type": "object"
+          },
+          "has_more": {
+            "default": false,
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeadStockItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "tied_capital_vnd": {
+            "title": "Tied Capital Vnd",
+            "type": "integer"
+          },
+          "total_dead_skus": {
+            "title": "Total Dead Skus",
+            "type": "integer"
+          },
+          "total_dead_units": {
+            "title": "Total Dead Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_dead_skus",
+          "total_dead_units",
+          "tied_capital_vnd"
+        ],
+        "title": "DeadStockSummary",
+        "type": "object"
+      },
+      "DispatchItemIn": {
+        "properties": {
+          "qty_shipped": {
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Qty Shipped",
+            "type": "integer"
+          },
+          "variant_id": {
+            "format": "uuid",
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "qty_shipped"
+        ],
+        "title": "DispatchItemIn",
         "type": "object"
       },
       "ErrorCode": {
@@ -2180,13 +2826,13 @@
       "LoginRequest": {
         "properties": {
           "email": {
-            "maxLength": 254,
-            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "maxLength": 320,
+            "minLength": 3,
             "title": "Email",
             "type": "string"
           },
           "password": {
-            "maxLength": 128,
+            "maxLength": 256,
             "minLength": 1,
             "title": "Password",
             "type": "string"
@@ -2197,6 +2843,82 @@
           "password"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "LoginResponse": {
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUserResponse"
+          }
+        },
+        "required": [
+          "access_token",
+          "expires_in",
+          "user"
+        ],
+        "title": "LoginResponse",
+        "type": "object"
+      },
+      "LogoutResponse": {
+        "properties": {
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "title": "LogoutResponse",
+        "type": "object"
+      },
+      "MerchandisingResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "broken_size_runs": {
+            "items": {
+              "$ref": "#/components/schemas/BrokenSizeRunItem"
+            },
+            "title": "Broken Size Runs",
+            "type": "array"
+          },
+          "dead_stock": {
+            "$ref": "#/components/schemas/DeadStockSummary"
+          },
+          "transfer_opportunities": {
+            "items": {
+              "$ref": "#/components/schemas/TransferOpportunityItem"
+            },
+            "title": "Transfer Opportunities",
+            "type": "array"
+          },
+          "warehouse_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Code"
+          }
+        },
+        "required": [
+          "dead_stock"
+        ],
+        "title": "MerchandisingResponse",
         "type": "object"
       },
       "MessageResponse": {
@@ -2557,6 +3279,114 @@
         "title": "OrderSummary",
         "type": "object"
       },
+      "OverviewDeltas": {
+        "additionalProperties": false,
+        "properties": {
+          "aov_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aov Pct"
+          },
+          "cancel_return_rate_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Return Rate Pp"
+          },
+          "cm2_margin_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cm2 Margin Pp"
+          },
+          "gross_margin_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Margin Pp"
+          },
+          "net_payout_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Payout Pct"
+          },
+          "net_revenue_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Revenue Pct"
+          },
+          "order_count_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Count Pct"
+          },
+          "prev_end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev End Date"
+          },
+          "prev_start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev Start Date"
+          }
+        },
+        "title": "OverviewDeltas",
+        "type": "object"
+      },
       "OverviewKPIs": {
         "additionalProperties": false,
         "properties": {
@@ -2564,8 +3394,38 @@
             "title": "Aov Vnd",
             "type": "integer"
           },
+          "cancel_rate_pct": {
+            "default": 0.0,
+            "title": "Cancel Rate Pct",
+            "type": "number"
+          },
+          "cm1_margin_pct": {
+            "default": 0.0,
+            "title": "Cm1 Margin Pct",
+            "type": "number"
+          },
+          "cm1_vnd": {
+            "default": 0,
+            "title": "Cm1 Vnd",
+            "type": "integer"
+          },
+          "cm2_margin_pct": {
+            "default": 0.0,
+            "title": "Cm2 Margin Pct",
+            "type": "number"
+          },
+          "cm2_vnd": {
+            "default": 0,
+            "title": "Cm2 Vnd",
+            "type": "integer"
+          },
           "cogs_vnd": {
             "title": "Cogs Vnd",
+            "type": "integer"
+          },
+          "discount_total_vnd": {
+            "default": 0,
+            "title": "Discount Total Vnd",
             "type": "integer"
           },
           "gross_margin_pct": {
@@ -2580,16 +3440,51 @@
             "title": "Gross Revenue Vnd",
             "type": "integer"
           },
+          "gross_subtotal_vnd": {
+            "default": 0,
+            "title": "Gross Subtotal Vnd",
+            "type": "integer"
+          },
           "marketplace_fee_vnd": {
             "title": "Marketplace Fee Vnd",
+            "type": "integer"
+          },
+          "net_payout_vnd": {
+            "default": 0,
+            "title": "Net Payout Vnd",
             "type": "integer"
           },
           "net_revenue_vnd": {
             "title": "Net Revenue Vnd",
             "type": "integer"
           },
+          "opex_basis": {
+            "default": "MISSING",
+            "title": "Opex Basis",
+            "type": "string"
+          },
           "order_count": {
             "title": "Order Count",
+            "type": "integer"
+          },
+          "refund_total_vnd": {
+            "default": 0,
+            "title": "Refund Total Vnd",
+            "type": "integer"
+          },
+          "reported_cm2_is_cm1": {
+            "default": true,
+            "title": "Reported Cm2 Is Cm1",
+            "type": "boolean"
+          },
+          "return_rate_pct": {
+            "default": 0.0,
+            "title": "Return Rate Pct",
+            "type": "number"
+          },
+          "shipping_and_other_delta_vnd": {
+            "default": 0,
+            "title": "Shipping And Other Delta Vnd",
             "type": "integer"
           },
           "tax_withheld_vnd": {
@@ -2646,12 +3541,32 @@
             "title": "Cohort Series",
             "type": "array"
           },
+          "customer_mix": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerMixSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "daily_series": {
             "items": {
               "$ref": "#/components/schemas/DailyRevenuePoint"
             },
             "title": "Daily Series",
             "type": "array"
+          },
+          "deltas": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewDeltas"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "end_date": {
             "anyOf": [
@@ -2668,6 +3583,33 @@
           "kpis": {
             "$ref": "#/components/schemas/OverviewKPIs"
           },
+          "previous_daily_series": {
+            "items": {
+              "$ref": "#/components/schemas/DailyRevenuePoint"
+            },
+            "title": "Previous Daily Series",
+            "type": "array"
+          },
+          "previous_kpis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewKPIs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "return_reasons_by_channel": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelReturnBreakdownItem"
+            },
+            "title": "Return Reasons By Channel",
+            "type": "array"
+          },
+          "rounding_meta": {
+            "$ref": "#/components/schemas/RoundingMeta"
+          },
           "start_date": {
             "anyOf": [
               {
@@ -2679,6 +3621,13 @@
               }
             ],
             "title": "Start Date"
+          },
+          "top_products": {
+            "items": {
+              "$ref": "#/components/schemas/TopProductItem"
+            },
+            "title": "Top Products",
+            "type": "array"
           },
           "warehouse_code": {
             "anyOf": [
@@ -2981,6 +3930,76 @@
         "title": "ProductSummary",
         "type": "object"
       },
+      "QcProductAlertItem": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_key": {
+            "title": "Aspect Key",
+            "type": "string"
+          },
+          "eb_neg_rate": {
+            "title": "Eb Neg Rate",
+            "type": "number"
+          },
+          "n_active": {
+            "title": "N Active",
+            "type": "integer"
+          },
+          "n_neg": {
+            "title": "N Neg",
+            "type": "integer"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "qc_alert_level": {
+            "title": "Qc Alert Level",
+            "type": "string"
+          },
+          "sample_comments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sample Comments",
+            "type": "array"
+          },
+          "sample_reviews": {
+            "items": {
+              "$ref": "#/components/schemas/SampleReviewItem"
+            },
+            "title": "Sample Reviews",
+            "type": "array"
+          },
+          "spu_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spu Code"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_name",
+          "aspect_key",
+          "n_active",
+          "n_neg",
+          "eb_neg_rate",
+          "qc_alert_level"
+        ],
+        "title": "QcProductAlertItem",
+        "type": "object"
+      },
       "RationaleSpan": {
         "additionalProperties": false,
         "properties": {
@@ -3243,6 +4262,40 @@
         "title": "ReceiptVerifyResponse",
         "type": "object"
       },
+      "ReceiveItemIn": {
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Note",
+            "type": "string"
+          },
+          "qty_damaged": {
+            "default": 0,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Qty Damaged",
+            "type": "integer"
+          },
+          "qty_received": {
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Qty Received",
+            "type": "integer"
+          },
+          "variant_id": {
+            "format": "uuid",
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "qty_received"
+        ],
+        "title": "ReceiveItemIn",
+        "type": "object"
+      },
       "RegisterRequest": {
         "properties": {
           "consent_marketing": {
@@ -3280,6 +4333,85 @@
           "consent_privacy"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "RoundingMeta": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "default": "VND",
+            "title": "Currency",
+            "type": "string"
+          },
+          "max_reconciliation_delta_vnd": {
+            "default": 1,
+            "title": "Max Reconciliation Delta Vnd",
+            "type": "integer"
+          },
+          "policy": {
+            "default": "HALF_EVEN_INTEGER_VND",
+            "title": "Policy",
+            "type": "string"
+          },
+          "unit": {
+            "default": "integer_vnd",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "title": "RoundingMeta",
+        "type": "object"
+      },
+      "SampleReviewItem": {
+        "additionalProperties": false,
+        "properties": {
+          "comment": {
+            "title": "Comment",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "order_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Code"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "integer"
+          },
+          "review_id": {
+            "format": "uuid",
+            "title": "Review Id",
+            "type": "string"
+          },
+          "reviewer_name": {
+            "title": "Reviewer Name",
+            "type": "string"
+          },
+          "verified_purchase": {
+            "default": false,
+            "title": "Verified Purchase",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "review_id",
+          "reviewer_name",
+          "rating",
+          "created_at",
+          "comment"
+        ],
+        "title": "SampleReviewItem",
         "type": "object"
       },
       "SearchProductHit": {
@@ -3510,9 +4642,38 @@
         "title": "SemanticSearchRequest",
         "type": "object"
       },
+      "SizeStockCell": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "size",
+          "available",
+          "status"
+        ],
+        "title": "SizeStockCell",
+        "type": "object"
+      },
       "SkuForecastItem": {
         "additionalProperties": false,
         "properties": {
+          "available_qty": {
+            "default": 0,
+            "title": "Available Qty",
+            "type": "integer"
+          },
           "color": {
             "anyOf": [
               {
@@ -3523,6 +4684,17 @@
               }
             ],
             "title": "Color"
+          },
+          "days_of_cover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Of Cover"
           },
           "forecast_28d_q10": {
             "title": "Forecast 28D Q10",
@@ -3539,6 +4711,18 @@
           "net_sales_7d_vnd": {
             "title": "Net Sales 7D Vnd",
             "type": "integer"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
           },
           "product_name": {
             "title": "Product Name",
@@ -3562,6 +4746,16 @@
           "sku": {
             "title": "Sku",
             "type": "string"
+          },
+          "stock_status": {
+            "default": "HEALTHY",
+            "title": "Stock Status",
+            "type": "string"
+          },
+          "suggested_reorder_qty": {
+            "default": 0,
+            "title": "Suggested Reorder Qty",
+            "type": "integer"
           },
           "units_sold_7d": {
             "title": "Units Sold 7D",
@@ -3773,26 +4967,292 @@
         "title": "SystemAlertPayload",
         "type": "object"
       },
-      "UserPublic": {
+      "TopProductItem": {
+        "additionalProperties": false,
         "properties": {
-          "branch_id": {
+          "available_total": {
+            "default": 0,
+            "title": "Available Total",
+            "type": "integer"
+          },
+          "category_name": {
             "anyOf": [
               {
-                "format": "uuid",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Branch Id"
+            "title": "Category Name"
           },
-          "email": {
-            "title": "Email",
+          "cogs_vnd": {
+            "title": "Cogs Vnd",
+            "type": "integer"
+          },
+          "gross_margin_pct": {
+            "title": "Gross Margin Pct",
+            "type": "number"
+          },
+          "gross_margin_vnd": {
+            "title": "Gross Margin Vnd",
+            "type": "integer"
+          },
+          "low_or_oos_sizes": {
+            "default": 0,
+            "title": "Low Or Oos Sizes",
+            "type": "integer"
+          },
+          "net_revenue_vnd": {
+            "title": "Net Revenue Vnd",
+            "type": "integer"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
             "type": "string"
           },
-          "full_name": {
-            "title": "Full Name",
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "spu_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spu Code"
+          },
+          "total_sizes": {
+            "default": 0,
+            "title": "Total Sizes",
+            "type": "integer"
+          },
+          "units_sold": {
+            "title": "Units Sold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_name",
+          "units_sold",
+          "net_revenue_vnd",
+          "cogs_vnd",
+          "gross_margin_vnd",
+          "gross_margin_pct"
+        ],
+        "title": "TopProductItem",
+        "type": "object"
+      },
+      "TransferCreateRequest": {
+        "properties": {
+          "from_warehouse_id": {
+            "format": "uuid",
+            "title": "From Warehouse Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TransferItemIn"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "to_warehouse_id": {
+            "format": "uuid",
+            "title": "To Warehouse Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_warehouse_id",
+          "to_warehouse_id",
+          "items"
+        ],
+        "title": "TransferCreateRequest",
+        "type": "object"
+      },
+      "TransferDispatchRequest": {
+        "description": "Optional per-item override; omitted variants ship their full requested qty.",
+        "properties": {
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DispatchItemIn"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          }
+        },
+        "title": "TransferDispatchRequest",
+        "type": "object"
+      },
+      "TransferItemIn": {
+        "properties": {
+          "qty": {
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Qty",
+            "type": "integer"
+          },
+          "variant_id": {
+            "format": "uuid",
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "qty"
+        ],
+        "title": "TransferItemIn",
+        "type": "object"
+      },
+      "TransferItemOut": {
+        "properties": {
+          "qty_damaged": {
+            "title": "Qty Damaged",
+            "type": "integer"
+          },
+          "qty_received": {
+            "title": "Qty Received",
+            "type": "integer"
+          },
+          "qty_requested": {
+            "title": "Qty Requested",
+            "type": "integer"
+          },
+          "qty_shipped": {
+            "title": "Qty Shipped",
+            "type": "integer"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "variant_id": {
+            "format": "uuid",
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "sku",
+          "qty_requested",
+          "qty_shipped",
+          "qty_received",
+          "qty_damaged"
+        ],
+        "title": "TransferItemOut",
+        "type": "object"
+      },
+      "TransferOpportunityItem": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "donor_available": {
+            "title": "Donor Available",
+            "type": "integer"
+          },
+          "donor_warehouse_code": {
+            "title": "Donor Warehouse Code",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "receiver_available": {
+            "title": "Receiver Available",
+            "type": "integer"
+          },
+          "receiver_warehouse_code": {
+            "title": "Receiver Warehouse Code",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "suggested_transfer_qty": {
+            "title": "Suggested Transfer Qty",
+            "type": "integer"
+          },
+          "variant_id": {
+            "format": "uuid",
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "sku",
+          "product_name",
+          "donor_warehouse_code",
+          "donor_available",
+          "receiver_warehouse_code",
+          "receiver_available",
+          "suggested_transfer_qty"
+        ],
+        "title": "TransferOpportunityItem",
+        "type": "object"
+      },
+      "TransferOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "from_warehouse_code": {
+            "title": "From Warehouse Code",
+            "type": "string"
+          },
+          "from_warehouse_id": {
+            "format": "uuid",
+            "title": "From Warehouse Id",
             "type": "string"
           },
           "id": {
@@ -3800,17 +5260,106 @@
             "title": "Id",
             "type": "string"
           },
-          "role": {
-            "$ref": "#/components/schemas/UserRole"
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TransferItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "shipped_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shipped At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "to_warehouse_code": {
+            "title": "To Warehouse Code",
+            "type": "string"
+          },
+          "to_warehouse_id": {
+            "format": "uuid",
+            "title": "To Warehouse Id",
+            "type": "string"
+          },
+          "transfer_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Code"
           }
         },
         "required": [
           "id",
-          "email",
-          "full_name",
-          "role"
+          "status",
+          "from_warehouse_id",
+          "from_warehouse_code",
+          "to_warehouse_id",
+          "to_warehouse_code",
+          "created_at",
+          "items"
         ],
-        "title": "UserPublic",
+        "title": "TransferOut",
+        "type": "object"
+      },
+      "TransferReceiveRequest": {
+        "description": "Optional per-item counts; omitted variants are treated as fully received (all good).",
+        "properties": {
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReceiveItemIn"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "TransferReceiveRequest",
         "type": "object"
       },
       "UserRole": {
@@ -4043,6 +5592,51 @@
         "title": "VariantOut",
         "type": "object"
       },
+      "VocQcSummaryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "analyzed_reviews": {
+            "title": "Analyzed Reviews",
+            "type": "integer"
+          },
+          "aspect_scorecard": {
+            "items": {
+              "$ref": "#/components/schemas/AspectScorecardItem"
+            },
+            "title": "Aspect Scorecard",
+            "type": "array"
+          },
+          "flagged_qc_rows": {
+            "title": "Flagged Qc Rows",
+            "type": "integer"
+          },
+          "qc_alerts": {
+            "items": {
+              "$ref": "#/components/schemas/QcProductAlertItem"
+            },
+            "title": "Qc Alerts",
+            "type": "array"
+          },
+          "total_qc_rows": {
+            "title": "Total Qc Rows",
+            "type": "integer"
+          },
+          "total_reviews": {
+            "title": "Total Reviews",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "analyzed_reviews",
+          "total_reviews",
+          "total_qc_rows",
+          "flagged_qc_rows",
+          "aspect_scorecard",
+          "qc_alerts"
+        ],
+        "title": "VocQcSummaryResponse",
+        "type": "object"
+      },
       "WarehouseCode": {
         "enum": [
           "HUB-HCM",
@@ -4075,6 +5669,11 @@
           "inventory_value_vnd": {
             "title": "Inventory Value Vnd",
             "type": "integer"
+          },
+          "is_hub": {
+            "default": false,
+            "title": "Is Hub",
+            "type": "boolean"
           },
           "latitude": {
             "anyOf": [
@@ -4893,6 +6492,450 @@
         ]
       }
     },
+    "/api/v1/analytics/export/po.csv": {
+      "get": {
+        "operationId": "analytics_export_po_csv",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "warehouse_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bom",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Bom",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Admin-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Export Po Csv",
+        "tags": [
+          "analytics_bi"
+        ]
+      }
+    },
+    "/api/v1/analytics/export/po.xlsx": {
+      "get": {
+        "operationId": "analytics_export_po_xlsx",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "warehouse_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Admin-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Export Po Xlsx",
+        "tags": [
+          "analytics_bi"
+        ]
+      }
+    },
+    "/api/v1/analytics/export/transfers.csv": {
+      "get": {
+        "operationId": "analytics_export_transfers_csv",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "warehouse_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bom",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Bom",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Admin-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Export Transfers Csv",
+        "tags": [
+          "analytics_bi"
+        ]
+      }
+    },
+    "/api/v1/analytics/export/transfers.xlsx": {
+      "get": {
+        "operationId": "analytics_export_transfers_xlsx",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "warehouse_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Admin-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Export Transfers Xlsx",
+        "tags": [
+          "analytics_bi"
+        ]
+      }
+    },
     "/api/v1/analytics/forecast": {
       "get": {
         "operationId": "analytics_forecast",
@@ -5064,6 +7107,105 @@
           }
         },
         "summary": "Analytics Funnel",
+        "tags": [
+          "analytics_bi"
+        ]
+      }
+    },
+    "/api/v1/analytics/merchandising": {
+      "get": {
+        "operationId": "analytics_merchandising",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "warehouse_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 15,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchandisingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Analytics Merchandising",
         "tags": [
           "analytics_bi"
         ]
@@ -5276,6 +7418,61 @@
         ]
       }
     },
+    "/api/v1/analytics/voc-qc": {
+      "get": {
+        "operationId": "analytics_voc_qc",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 15,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VocQcSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Analytics Voc Qc",
+        "tags": [
+          "analytics_bi"
+        ]
+      }
+    },
     "/api/v1/auth/anonymize": {
       "post": {
         "operationId": "auth_anonymize",
@@ -5355,7 +7552,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthResponse"
+                  "$ref": "#/components/schemas/LoginResponse"
                 }
               }
             },
@@ -5434,7 +7631,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MessageResponse"
+                  "$ref": "#/components/schemas/LogoutResponse"
                 }
               }
             },
@@ -5449,16 +7646,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Service Unavailable"
           }
         },
         "summary": "Logout",
@@ -5475,7 +7662,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserPublic"
+                  "$ref": "#/components/schemas/AuthUserResponse"
                 }
               }
             },
@@ -5490,6 +7677,16 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "summary": "Me",
@@ -5555,7 +7752,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthResponse"
+                  "$ref": "#/components/schemas/LoginResponse"
                 }
               }
             },
@@ -5616,7 +7813,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthResponse"
+                  "$ref": "#/components/schemas/LoginResponse"
                 }
               }
             },
@@ -6155,6 +8352,126 @@
         ]
       }
     },
+    "/api/v1/inventory/adjustments": {
+      "post": {
+        "operationId": "inventory_adjustment",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Adjust",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/inventory/balances": {
       "get": {
         "operationId": "inventory_balances",
@@ -6249,15 +8566,45 @@
             },
             "description": "Forbidden"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
           },
           "503": {
             "content": {
@@ -6302,6 +8649,469 @@
           }
         },
         "summary": "Ping",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/transfers": {
+      "post": {
+        "operationId": "inventory_create_transfer",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Create Transfer",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/transfers/{transfer_id}": {
+      "get": {
+        "operationId": "inventory_get_transfer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Get Transfer",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/transfers/{transfer_id}/dispatch": {
+      "post": {
+        "operationId": "inventory_dispatch_transfer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TransferDispatchRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Dispatch Transfer",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/transfers/{transfer_id}/receive": {
+      "post": {
+        "operationId": "inventory_receive_transfer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TransferReceiveRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Receive Transfer",
         "tags": [
           "inventory"
         ]

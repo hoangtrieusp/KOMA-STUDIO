@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 import asyncpg
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/orders", tags=["orders"])
 
 Pool = Annotated[asyncpg.Pool, Depends(get_db_pool)]
 
-_ERR = {
+_ERR: dict[int | str, dict[str, Any]] = {
     401: {"model": ErrorEnvelope},
     404: {"model": ErrorEnvelope},
     409: {"model": ErrorEnvelope},

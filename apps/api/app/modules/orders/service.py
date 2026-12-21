@@ -2,6 +2,7 @@
 
 import json
 import secrets
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import NoReturn
 from uuid import UUID
@@ -54,6 +55,22 @@ SHIPPING_FEE_VND = 30_000
 FREE_SHIPPING_MIN_VND = 500_000
 
 _CONFLICT = ErrorCode.CONFLICT
+
+
+@dataclass(frozen=True, slots=True)
+class PricedLine:
+    """A cart line priced from the DB (never from client input)."""
+
+    variant_id: UUID
+    sku: str
+    product_name: str
+    color: str | None
+    size: str | None
+    qty: int
+    unit_price: int
+    unit_cost: int
+    line_total: int
+    image_key: str | None
 
 
 def get_ping_payload(module_name: str) -> ModulePingResponse:
@@ -112,7 +129,7 @@ def _iso(dt: datetime) -> str:
 
 def _raise_rpc_error(exc: asyncpg.PostgresError) -> NoReturn:
     """Map atomic-RPC RAISE EXCEPTION messages to ErrorEnvelope responses."""
-    msg = exc.message or ""
+    msg = getattr(exc, "message", None) or str(exc)
     if msg.startswith("INSUFFICIENT_STOCK"):
         raise_api_error(409, _CONFLICT, "Insufficient stock for one or more items")
     if msg.startswith("INVENTORY_NOT_FOUND"):
@@ -150,11 +167,11 @@ def _parse_cart(row: asyncpg.Record | None) -> dict[UUID, int]:
 
 async def _build_lines(
     conn: asyncpg.Connection, cart: dict[UUID, int], *, strict: bool
-) -> list[dict[str, object]]:
+) -> list[PricedLine]:
     if not cart:
         return []
     rows = {r["id"]: r for r in await repo.get_priced_variants(conn, list(cart))}
-    lines: list[dict[str, object]] = []
+    lines: list[PricedLine] = []
     for vid, qty in cart.items():
         r = rows.get(vid)
         if r is None:
@@ -165,18 +182,18 @@ async def _build_lines(
             continue
         unit = int(r["sale_price"])
         lines.append(
-            {
-                "variant_id": vid,
-                "sku": r["sku"],
-                "product_name": r["product_name"],
-                "color": r["color"],
-                "size": r["size"],
-                "qty": qty,
-                "unit_price": unit,
-                "unit_cost": int(r["unit_cost"]),
-                "line_total": unit * qty,
-                "image_key": r["image_key"],
-            }
+            PricedLine(
+                variant_id=vid,
+                sku=r["sku"],
+                product_name=r["product_name"],
+                color=r["color"],
+                size=r["size"],
+                qty=qty,
+                unit_price=unit,
+                unit_cost=int(r["unit_cost"]),
+                line_total=unit * qty,
+                image_key=r["image_key"],
+            )
         )
     return lines
 
@@ -187,23 +204,25 @@ async def get_cart(
     async with pool.acquire() as conn:
         cart = _parse_cart(await repo.get_cart_row(conn, user.user_id))
         lines = await _build_lines(conn, cart, strict=False)
-        subtotal = sum(int(ln["line_total"]) for ln in lines)  # type: ignore[arg-type]
+        subtotal = sum(ln.line_total for ln in lines)
         discount = 0
         code = voucher_code.strip().upper() if voucher_code else None
         if code:
-            discount = preview_voucher_discount(subtotal, await repo.get_voucher_by_code(conn, code))
+            discount = preview_voucher_discount(
+                subtotal, await repo.get_voucher_by_code(conn, code)
+            )
     return CartResponse(
         items=[
             CartItemOut(
-                variant_id=ln["variant_id"],  # type: ignore[arg-type]
-                sku=ln["sku"],  # type: ignore[arg-type]
-                product_name=ln["product_name"],  # type: ignore[arg-type]
-                color=ln["color"],  # type: ignore[arg-type]
-                size=ln["size"],  # type: ignore[arg-type]
-                qty=ln["qty"],  # type: ignore[arg-type]
-                unit_price_vnd=ln["unit_price"],  # type: ignore[arg-type]
-                line_total_vnd=ln["line_total"],  # type: ignore[arg-type]
-                image_key=ln["image_key"],  # type: ignore[arg-type]
+                variant_id=ln.variant_id,
+                sku=ln.sku,
+                product_name=ln.product_name,
+                color=ln.color,
+                size=ln.size,
+                qty=ln.qty,
+                unit_price_vnd=ln.unit_price,
+                line_total_vnd=ln.line_total,
+                image_key=ln.image_key,
             )
             for ln in lines
         ],
@@ -258,7 +277,8 @@ async def checkout(
 
         # Fulfilment warehouse: client never chooses freely (SPEC rule 6 spirit).
         if body.fulfillment == "BOPIS":
-            wh = await repo.get_warehouse_by_id(conn, body.pickup_warehouse_id)  # type: ignore[arg-type]
+            assert body.pickup_warehouse_id is not None  # validated above
+            wh = await repo.get_warehouse_by_id(conn, body.pickup_warehouse_id)
             if wh is None or wh["is_virtual"] or wh["code"] not in BOPIS_CODES:
                 raise_api_error(422, ErrorCode.VALIDATION_ERROR, "Store does not support BOPIS")
         else:
@@ -267,7 +287,7 @@ async def checkout(
                 raise_api_error(503, ErrorCode.SERVICE_UNAVAILABLE, "Fulfilment hub unavailable")
         warehouse_id: UUID = wh["id"]
 
-        subtotal = sum(int(ln["line_total"]) for ln in lines)  # type: ignore[arg-type]
+        subtotal = sum(ln.line_total for ln in lines)
         shipping = compute_shipping_fee(body.fulfillment, subtotal)
 
         order_code = _generate_order_code()
@@ -310,12 +330,12 @@ async def checkout(
                     total_vnd=subtotal - discount + shipping,
                 )
 
-        shares = allocate_discount([int(ln["line_total"]) for ln in lines], discount)  # type: ignore[arg-type]
+        shares = allocate_discount([ln.line_total for ln in lines], discount)
         await repo.insert_order_items(
             conn,
             order_id,
             [
-                (ln["variant_id"], ln["qty"], ln["unit_price"], ln["unit_cost"], share)  # type: ignore[misc]
+                (ln.variant_id, ln.qty, ln.unit_price, ln.unit_cost, share)
                 for ln, share in zip(lines, shares, strict=True)
             ],
         )
@@ -326,9 +346,9 @@ async def checkout(
                 json.dumps(
                     [
                         {
-                            "variant_id": str(ln["variant_id"]),
+                            "variant_id": str(ln.variant_id),
                             "warehouse_id": str(warehouse_id),
-                            "qty": ln["qty"],
+                            "qty": ln.qty,
                         }
                         for ln in lines
                     ]
@@ -368,7 +388,6 @@ async def checkout(
         total_vnd=subtotal - discount + shipping,
         reservation_expires_at=expires_at,
     )
-
 
 
 # ------------------------------------------------------------------- order history
