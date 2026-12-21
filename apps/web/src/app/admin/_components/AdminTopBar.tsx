@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LogIn, LogOut, ShieldCheck } from "lucide-react";
 
@@ -30,6 +30,7 @@ const WAREHOUSE_SHORT_LABEL: Record<string, string> = {
 
 export function AdminTopBar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checked, setChecked] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -81,7 +82,8 @@ export function AdminTopBar() {
         cache: "no-store",
       });
       setUser(null);
-      window.location.href = "/admin/login";
+      router.replace("/admin/login");
+      router.refresh();
     } finally {
       setLoggingOut(false);
     }
