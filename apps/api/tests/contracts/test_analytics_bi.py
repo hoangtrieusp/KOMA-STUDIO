@@ -89,6 +89,13 @@ class FakeConnection:
                 purchases=400,
             )
 
+        if "total_dead_skus" in sql:
+            return FakeRecord(
+                total_dead_skus=12,
+                total_dead_units=180,
+                tied_capital_vnd=42_500_000,
+            )
+
         if "from public.orders" in sql:
             return FakeRecord(
                 total_orders=500,
@@ -473,3 +480,438 @@ def test_overview_returns_503_when_pool_is_none() -> None:
     assert response.status_code == 503
     body = response.json()
     assert body["code"] == "SERVICE_UNAVAILABLE"
+
+
+
+def test_merchandising_returns_strict_int_vnd_and_structures(
+    client: TestClient,
+    fake_pool: FakePool,
+) -> None:
+    response = client.get(
+        "/api/v1/analytics/merchandising",
+        params={"warehouse_code": "hcm-q1", "limit": 8},
+    )
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["warehouse_code"] == "HCM-Q1"
+    assert isinstance(data["broken_size_runs"], list)
+    assert isinstance(data["transfer_opportunities"], list)
+    assert _is_strict_int(data["dead_stock"]["tied_capital_vnd"])
+    _assert_all_vnd_fields_are_strict_int(data)
+
+    flattened_args = [arg for _, args in fake_pool.query_log for arg in args]
+    assert "HCM-Q1" in flattened_args
+    assert 8 in flattened_args
+
+
+# ---------------------------------------------------------------------------
+# Chặng 1 — 7 Deterministic Contract & Security Invariant Test Groups
+# ---------------------------------------------------------------------------
+
+
+def _reject_nonfinite_json_constant(token: str) -> Any:
+    raise AssertionError(f"Non-finite JSON constant forbidden in BI payload: {token}")
+
+
+class _SinglePassPoPConnection(FakeConnection):
+    """FakeConnection variant returning single-pass PoP, dead-stock pages, and malicious SKUs."""
+
+    def __init__(
+        self,
+        query_log: list[tuple[str, tuple[Any, ...]]],
+        *,
+        prev_order_count: int = 0,
+        zero_for_hub_pos: bool = True,
+        malicious_product_name: str | None = None,
+    ) -> None:
+        super().__init__(query_log)
+        self._prev_order_count = prev_order_count
+        self._zero_for_hub_pos = zero_for_hub_pos
+        self._malicious_product_name = malicious_product_name
+
+    async def fetchrow(self, query: str, *args: Any) -> FakeRecord | None:
+        sql = self._record(query, args)
+
+        if "curr_order_count" in sql:
+            channel = args[4] if len(args) > 4 else None
+            wh = args[5] if len(args) > 5 else None
+            if self._zero_for_hub_pos and channel == "POS" and wh == "HUB-HCM":
+                return FakeRecord(
+                    curr_order_count=0,
+                    curr_gross_subtotal_vnd=0,
+                    curr_discount_total_vnd=0,
+                    curr_gross_revenue_vnd=0,
+                    curr_net_revenue_vnd=0,
+                    curr_cogs_vnd=0,
+                    curr_fee_vnd=0,
+                    curr_tax_withheld_vnd=0,
+                    curr_refund_total_vnd=0,
+                    prev_order_count=0,
+                    prev_gross_subtotal_vnd=0,
+                    prev_discount_total_vnd=0,
+                    prev_gross_revenue_vnd=0,
+                    prev_net_revenue_vnd=0,
+                    prev_cogs_vnd=0,
+                    prev_fee_vnd=0,
+                    prev_tax_withheld_vnd=0,
+                    prev_refund_total_vnd=0,
+                )
+            rev = (
+                72_000_000
+                if channel == "WEB"
+                else (48_000_000 if channel == "SHOPEE" else 120_000_000)
+            )
+            fee = 6_400_000 if channel in (None, "SHOPEE") else 0
+            tax = 1_200_000 if channel in (None, "SHOPEE") else 0
+            return FakeRecord(
+                curr_order_count=120 if channel == "WEB" else (80 if channel == "SHOPEE" else 200),
+                curr_gross_subtotal_vnd=rev + 8_000_000,
+                curr_discount_total_vnd=8_000_000,
+                curr_gross_revenue_vnd=rev,
+                curr_net_revenue_vnd=rev,
+                curr_cogs_vnd=int(rev * 0.5),
+                curr_fee_vnd=fee,
+                curr_tax_withheld_vnd=tax,
+                curr_refund_total_vnd=0,
+                prev_order_count=self._prev_order_count,
+                prev_gross_subtotal_vnd=0,
+                prev_discount_total_vnd=0,
+                prev_gross_revenue_vnd=0,
+                prev_net_revenue_vnd=0,
+                prev_cogs_vnd=0,
+                prev_fee_vnd=0,
+                prev_tax_withheld_vnd=0,
+                prev_refund_total_vnd=0,
+            )
+
+        if "age_30_59d" in sql:
+            return FakeRecord(
+                total_dead_skus=2,
+                total_dead_units=30,
+                tied_capital_vnd=9_000_000,
+                age_30_59d=1,
+                age_60_89d=0,
+                age_90_119d=1,
+                age_120d_plus=0,
+            )
+
+        return await super().fetchrow(query, *args)
+
+    async def fetch(self, query: str, *args: Any) -> list[FakeRecord]:
+        sql = self._record(query, args)
+
+        if "cancelled_orders" in sql and "group by" in sql:
+            return [
+                FakeRecord(
+                    channel="WEB",
+                    total_orders=120,
+                    cancelled_orders=0,
+                    returned_orders=0,
+                    defective_returns=0,
+                    non_defective_returns=0,
+                    cogs_vnd=36_000_000,
+                    refund_vnd=0,
+                ),
+                FakeRecord(
+                    channel="SHOPEE",
+                    total_orders=80,
+                    cancelled_orders=0,
+                    returned_orders=0,
+                    defective_returns=0,
+                    non_defective_returns=0,
+                    cogs_vnd=24_000_000,
+                    refund_vnd=0,
+                ),
+            ]
+
+        if "tied_capital_vnd" in sql and "not exists" in sql:
+            all_rows = [
+                FakeRecord(
+                    variant_id=VAR_1_ID,
+                    sku="KM-DEAD-01",
+                    product_name="KOMA Dead Stock Coat",
+                    size="M",
+                    color="Black",
+                    warehouse_code="HUB-HCM",
+                    available_qty=20,
+                    unit_cost_vnd=300_000,
+                    tied_capital_vnd=6_000_000,
+                    units_sold_30d=0,
+                ),
+                FakeRecord(
+                    variant_id=VAR_2_ID,
+                    sku="KM-DEAD-02",
+                    product_name="KOMA Dead Stock Vest",
+                    size="L",
+                    color="Olive",
+                    warehouse_code="HUB-HCM",
+                    available_qty=10,
+                    unit_cost_vnd=300_000,
+                    tied_capital_vnd=3_000_000,
+                    units_sold_30d=0,
+                ),
+            ]
+            cursor_cap = args[2] if len(args) > 2 else None
+            cursor_vid = args[3] if len(args) > 3 else None
+            if cursor_cap is not None and cursor_vid is not None:
+                all_rows = [
+                    r
+                    for r in all_rows
+                    if (r["tied_capital_vnd"] < cursor_cap)
+                    or (r["tied_capital_vnd"] == cursor_cap and r["variant_id"] > cursor_vid)
+                ]
+            limit = int(args[1]) if len(args) > 1 else 15
+            return all_rows[:limit]
+
+        if "donor_warehouse_code" in sql:
+            return [
+                FakeRecord(
+                    variant_id=VAR_1_ID,
+                    sku="=CMD|' /C calc'!A0",
+                    product_name=self._malicious_product_name or '+HYPERLINK("http://evil","x")',
+                    size="M",
+                    color="@Black",
+                    donor_warehouse_code="HUB-HCM",
+                    donor_available=25,
+                    receiver_warehouse_code="HCM-Q1",
+                    receiver_available=2,
+                    suggested_transfer_qty=8,
+                ),
+            ]
+
+        if "from public.mv_sku_velocity_7d" in sql and self._malicious_product_name:
+            rows = await super().fetch(query, *args)
+            rows[0]["product_name"] = self._malicious_product_name
+            return rows
+
+        return await super().fetch(query, *args)
+
+
+class _SinglePassPool:
+    def __init__(self, **kwargs: Any) -> None:
+        self.query_log: list[tuple[str, tuple[Any, ...]]] = []
+        self._kwargs = kwargs
+
+    @asynccontextmanager
+    async def acquire(self) -> AsyncGenerator[_SinglePassPoPConnection, None]:
+        yield _SinglePassPoPConnection(self.query_log, **self._kwargs)
+
+
+def test_invariant_1_channel_reconciliation_and_cm1_labeling() -> None:
+    """Group 1: Channel sum reconciles within <=1 VND and CM1/OPEX metadata is explicit."""
+    from app.modules.analytics_bi.service import clear_analytics_cache
+
+    clear_analytics_cache()
+    app = create_app(enable_lifespan=False)
+    app.state.pool = _SinglePassPool(prev_order_count=0)
+    tc = TestClient(app)
+
+    res = tc.get(
+        "/api/v1/analytics/overview",
+        params={"start_date": "2026-12-01", "end_date": "2026-12-19"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    kpis = data["kpis"]
+    ch_sum = sum(c["gross_revenue_vnd"] for c in data["channel_breakdown"])
+    assert abs(ch_sum - kpis["gross_revenue_vnd"]) <= 1
+    assert kpis["cm1_vnd"] == kpis["net_payout_vnd"] - kpis["cogs_vnd"]
+    ch_cm1_sum = sum(c["cm1_vnd"] for c in data["channel_breakdown"])
+    assert abs(ch_cm1_sum - kpis["cm1_vnd"]) <= 1
+    assert kpis["opex_basis"] == "MISSING"
+    assert kpis["reported_cm2_is_cm1"] is True
+    assert data["rounding_meta"]["max_reconciliation_delta_vnd"] == 1
+
+
+def test_invariant_2_hub_hcm_pos_is_strictly_zero() -> None:
+    """Group 2: HUB-HCM warehouse has zero POS orders with no division-by-zero."""
+    from app.modules.analytics_bi.service import clear_analytics_cache
+
+    clear_analytics_cache()
+    app = create_app(enable_lifespan=False)
+    app.state.pool = _SinglePassPool(zero_for_hub_pos=True)
+    tc = TestClient(app)
+
+    res = tc.get(
+        "/api/v1/analytics/overview",
+        params={
+            "start_date": "2026-12-01",
+            "end_date": "2026-12-19",
+            "channel": "POS",
+            "warehouse_code": "HUB-HCM",
+        },
+    )
+    assert res.status_code == 200
+    kpis = res.json()["kpis"]
+    assert kpis["order_count"] == 0
+    assert kpis["gross_revenue_vnd"] == 0
+    assert kpis["aov_vnd"] == 0
+
+
+def test_invariant_3_pop_zero_baseline_has_no_nan_or_infinity() -> None:
+    """Group 3: PoP with previous==0 emits null deltas and zero NaN/Infinity tokens."""
+    import json
+
+    from app.modules.analytics_bi.service import clear_analytics_cache
+
+    clear_analytics_cache()
+    app = create_app(enable_lifespan=False)
+    app.state.pool = _SinglePassPool(prev_order_count=0)
+    tc = TestClient(app)
+
+    res = tc.get(
+        "/api/v1/analytics/overview",
+        params={"start_date": "2026-12-01", "end_date": "2026-12-19"},
+    )
+    assert res.status_code == 200
+    parsed = json.loads(res.text, parse_constant=_reject_nonfinite_json_constant)
+    assert parsed["previous_kpis"] is None
+    assert parsed["deltas"] is None
+
+
+def test_invariant_4_filter_cross_product_and_cache_isolation() -> None:
+    """Group 4: Bounded LRU/TTL cache isolates filter combinations and coalesces repeats."""
+    from app.modules.analytics_bi.service import (
+        clear_analytics_cache,
+        get_analytics_cache_stats,
+    )
+
+    clear_analytics_cache()
+    pool = _SinglePassPool(prev_order_count=0)
+    app = create_app(enable_lifespan=False)
+    app.state.pool = pool
+    tc = TestClient(app)
+
+    r_web_1 = tc.get(
+        "/api/v1/analytics/overview",
+        params={"start_date": "2026-12-01", "end_date": "2026-12-19", "channel": "WEB"},
+    )
+    queries_after_web_1 = len(pool.query_log)
+    r_web_2 = tc.get(
+        "/api/v1/analytics/overview",
+        params={"start_date": "2026-12-01", "end_date": "2026-12-19", "channel": "web"},
+    )
+    assert len(pool.query_log) == queries_after_web_1
+    assert r_web_1.json()["kpis"]["gross_revenue_vnd"] == 72_000_000
+    assert r_web_2.json()["kpis"]["gross_revenue_vnd"] == 72_000_000
+
+    r_shopee = tc.get(
+        "/api/v1/analytics/overview",
+        params={"start_date": "2026-12-01", "end_date": "2026-12-19", "channel": "SHOPEE"},
+    )
+    assert r_shopee.json()["kpis"]["gross_revenue_vnd"] == 48_000_000
+    assert r_shopee.json()["channel"] == "SHOPEE"
+    stats = get_analytics_cache_stats()
+    assert stats["hits"] >= 1
+    assert stats["entries"] == 2
+    assert stats["entries"] <= stats["max_entries"]
+
+
+def test_invariant_5_csv_formula_neutralization_and_security_headers() -> None:
+    """Group 5: CWE-1236 formula cells are neutralized and CSV headers enforce nosniff/no-store."""
+    from app.core.config import get_settings
+    from app.modules.analytics_bi.service import clear_analytics_cache, sanitize_csv_cell
+
+    for payload in ("=CMD|' /C calc'!A0", "+1+1", "-2+3", "@SUM(1,1)", "\t=1+1", "  =HYPERLINK()"):
+        assert sanitize_csv_cell(payload).startswith("'")
+
+    clear_analytics_cache()
+    app = create_app(enable_lifespan=False)
+    app.state.pool = _SinglePassPool(malicious_product_name='=HYPERLINK("http://evil","Click")')
+    tc = TestClient(app)
+    secret = get_settings().admin_secret.get_secret_value()
+
+    res_po = tc.get(
+        "/api/v1/analytics/export/po.csv",
+        headers={"X-Admin-Secret": secret},
+    )
+    assert res_po.status_code == 200
+    assert res_po.headers["content-type"].startswith("text/csv")
+    assert res_po.headers["x-content-type-options"] == "nosniff"
+    assert "no-store" in res_po.headers["cache-control"]
+    assert "attachment;" in res_po.headers["content-disposition"]
+    assert res_po.content.startswith(b"\xef\xbb\xbf")
+    assert "'=HYPERLINK(" in res_po.text
+
+    res_tr = tc.get(
+        "/api/v1/analytics/export/transfers.csv",
+        params={"bom": "false"},
+        headers={"X-Admin-Secret": secret},
+    )
+    assert res_tr.status_code == 200
+    assert not res_tr.content.startswith(b"\xef\xbb\xbf")
+    assert "'=CMD|" in res_tr.text
+    assert "'@Black" in res_tr.text
+
+
+def test_invariant_6_merchandising_payload_bound_and_cursor_pagination() -> None:
+    """Group 6: /merchandising stays <=250KB, returns aging buckets, and paginates via keyset."""
+    from app.modules.analytics_bi.service import clear_analytics_cache
+
+    clear_analytics_cache()
+    app = create_app(enable_lifespan=False)
+    app.state.pool = _SinglePassPool()
+    tc = TestClient(app)
+
+    p1 = tc.get("/api/v1/analytics/merchandising", params={"limit": 1})
+    assert p1.status_code == 200
+    assert len(p1.content) <= 250_000
+    d1 = p1.json()["dead_stock"]
+    assert d1["has_more"] is True
+    assert d1["next_cursor"] is not None
+    assert d1["aging_buckets"] == {
+        "30_59d": 1,
+        "60_89d": 0,
+        "90_119d": 1,
+        "120d_plus": 0,
+    }
+    assert len(d1["items"]) == 1
+    assert d1["items"][0]["sku"] == "KM-DEAD-01"
+
+    p2 = tc.get(
+        "/api/v1/analytics/merchandising",
+        params={"limit": 1, "cursor": d1["next_cursor"]},
+    )
+    assert p2.status_code == 200
+    d2 = p2.json()["dead_stock"]
+    assert d2["has_more"] is False
+    assert d2["next_cursor"] is None
+    assert len(d2["items"]) == 1
+    assert d2["items"][0]["sku"] == "KM-DEAD-02"
+
+
+def test_invariant_7_fail_closed_authz_and_rfc9457_problem_details() -> None:
+    """Group 7: Fail-closed 401 on CSV exports and RFC 9457 problem+json on bad params."""
+    app = create_app(enable_lifespan=False)
+    app.state.pool = _SinglePassPool()
+    tc = TestClient(app)
+
+    # Fail-closed CSV export without X-Admin-Secret
+    assert tc.get("/api/v1/analytics/export/po.csv").status_code == 401
+    assert (
+        tc.get(
+            "/api/v1/analytics/export/transfers.csv",
+            headers={"X-Admin-Secret": "wrong-secret"},
+        ).status_code
+        == 401
+    )
+
+    # RFC 9457 problem+json on invalid channel, warehouse, date span > 366d, and bad cursor
+    bad_requests = [
+        ("/api/v1/analytics/overview", {"channel": "LAZADA"}),
+        ("/api/v1/analytics/overview", {"warehouse_code": "INVALID-WH"}),
+        (
+            "/api/v1/analytics/overview",
+            {"start_date": "2024-01-01", "end_date": "2026-12-19"},
+        ),
+        ("/api/v1/analytics/merchandising", {"cursor": "!!!not-a-valid-cursor!!!"}),
+    ]
+    for path, params in bad_requests:
+        res = tc.get(path, params=params)
+        assert res.status_code == 400, f"Expected 400 for {path} {params}, got {res.status_code}"
+        assert res.headers["content-type"].startswith("application/problem+json")
+        body = res.json()
+        for key in ("type", "title", "status", "detail", "instance", "request_id"):
+            assert key in body, f"Missing RFC 9457 key {key} in {body}"
+        assert body["status"] == 400

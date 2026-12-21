@@ -20,6 +20,7 @@ class CurrentUser(BaseModel):
     email: str
     role: UserRole
     branch_id: UUID | None = None
+    warehouse_code: str | None = None
     token_version: int = 1
 
 
@@ -105,9 +106,11 @@ async def get_current_user(
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT id, email, role, branch_id, token_version, is_anonymized
-            FROM public.users
-            WHERE id = $1
+            SELECT u.id, u.email, u.role, u.branch_id, u.token_version,
+                   u.is_anonymized, w.code AS warehouse_code
+            FROM public.users u
+            LEFT JOIN public.warehouses w ON w.id = u.branch_id
+            WHERE u.id = $1
             """,
             user_id,
         )
@@ -120,6 +123,7 @@ async def get_current_user(
         email=row["email"],
         role=UserRole(row["role"]),
         branch_id=row["branch_id"],
+        warehouse_code=row.get("warehouse_code"),
         token_version=int(row["token_version"]),
     )
 
