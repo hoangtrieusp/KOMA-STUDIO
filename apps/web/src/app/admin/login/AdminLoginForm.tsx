@@ -63,7 +63,7 @@ export function AdminLoginForm({ nextPath }: AdminLoginFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+    <form method="post" onSubmit={handleSubmit} className="space-y-4" noValidate>
       <div>
         <label htmlFor="admin-email" className="block text-xs font-medium text-neutral-700 mb-1.5">
           Email quản trị
