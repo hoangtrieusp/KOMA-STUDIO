@@ -114,6 +114,33 @@ def test_production_settings_require_explicit_distinct_jwt_and_forbid_wildcard_c
         cors_origins="https://koma-studio.vercel.app/",
     )
     assert ok.cors_origin_list == ["https://koma-studio.vercel.app"]
+    assert ok.payos_client_id is None
+    assert ok.payos_api_key is None
+    assert ok.payos_checksum_key is None
+    assert ok.payos_return_url is None
+    assert ok.payos_cancel_url is None
+    assert ok.brevo_api_key is None
+    assert ok.brevo_sender_email is None
+    assert ok.brevo_sender_name == "KOMA STUDIO"
+
+
+def test_payos_and_brevo_secrets_are_masked() -> None:
+    cfg = Settings(
+        payos_client_id="client-123",
+        payos_api_key=SecretStr("payos-secret-api-key-value"),
+        payos_checksum_key=SecretStr("0" * 64),
+        payos_return_url="https://koma-studio.vercel.app/checkout/success",
+        payos_cancel_url="https://koma-studio.vercel.app/checkout/cancel",
+        brevo_api_key=SecretStr("xkeysib-secret-value"),
+        brevo_sender_email="noreply@komastudio.vn",
+    )
+    rendered = repr(cfg)
+    assert "payos-secret-api-key-value" not in rendered
+    assert "xkeysib-secret-value" not in rendered
+    assert cfg.payos_api_key is not None
+    assert cfg.payos_api_key.get_secret_value() == "payos-secret-api-key-value"
+    assert cfg.brevo_api_key is not None
+    assert cfg.brevo_api_key.get_secret_value() == "xkeysib-secret-value"
 
 
 def test_pii_redaction_covers_tracebacks_and_preserves_long_ids() -> None:

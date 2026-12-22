@@ -33,6 +33,16 @@ class Settings(BaseSettings):
     integrations_enabled: bool = False
     payment_mode: Literal["MOCK_GATEWAY", "PAYOS"] = "MOCK_GATEWAY"
 
+    # Payment Gateway (payOS) & Transactional Email (Brevo HTTP API)
+    payos_client_id: str | None = None
+    payos_api_key: SecretStr | None = None
+    payos_checksum_key: SecretStr | None = None
+    payos_return_url: str | None = None
+    payos_cancel_url: str | None = None
+    brevo_api_key: SecretStr | None = None
+    brevo_sender_email: str | None = None
+    brevo_sender_name: str | None = "KOMA STUDIO"
+
     # AI Inference (M1 HF Space Proxy & Resilience)
     hf_space_m1_url: str | None = None
     hf_space_token: SecretStr | None = None
