@@ -32,8 +32,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
+      - name: Check required database secrets
+        id: secrets_check
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_SESSION: ${{ secrets.DATABASE_URL_SESSION }}
+        run: |
+          if [ -z "$DATABASE_URL_SESSION" ] && [ -z "$DATABASE_URL" ]; then
+            echo "::notice::Skipping keepalive: configure DATABASE_URL_SESSION or DATABASE_URL in GitHub Repository Secrets to enable scheduled runs."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: astral-sh/setup-uv@v5
+        if: steps.secrets_check.outputs.configured == 'true'
+        with:
+          enable-cache: true
+      - name: Install Python workspace dependencies
+        if: steps.secrets_check.outputs.configured == 'true'
+        run: uv sync --frozen --all-packages
       - name: Run Supabase & HF Space keepalive
+        if: steps.secrets_check.outputs.configured == 'true'
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_URL_SESSION: ${{ secrets.DATABASE_URL_SESSION }}
@@ -48,8 +67,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
+      - name: Check required database secrets
+        id: secrets_check
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_SESSION: ${{ secrets.DATABASE_URL_SESSION }}
+        run: |
+          if [ -z "$DATABASE_URL_SESSION" ] && [ -z "$DATABASE_URL" ]; then
+            echo "::notice::Skipping m2_forecast: configure DATABASE_URL_SESSION or DATABASE_URL in GitHub Repository Secrets to enable scheduled runs."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: astral-sh/setup-uv@v5
+        if: steps.secrets_check.outputs.configured == 'true'
+        with:
+          enable-cache: true
+      - name: Install Python workspace dependencies
+        if: steps.secrets_check.outputs.configured == 'true'
+        run: uv sync --frozen --all-packages
       - name: Run M2 atomic batch forecast & MV refresh
+        if: steps.secrets_check.outputs.configured == 'true'
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_URL_SESSION: ${{ secrets.DATABASE_URL_SESSION }}
@@ -63,8 +101,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
+      - name: Check required database secrets
+        id: secrets_check
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_SESSION: ${{ secrets.DATABASE_URL_SESSION }}
+        run: |
+          if [ -z "$DATABASE_URL_SESSION" ] && [ -z "$DATABASE_URL" ]; then
+            echo "::notice::Skipping m5_backfill: configure DATABASE_URL_SESSION or DATABASE_URL in GitHub Repository Secrets to enable scheduled runs."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: astral-sh/setup-uv@v5
+        if: steps.secrets_check.outputs.configured == 'true'
+        with:
+          enable-cache: true
+      - name: Install Python workspace dependencies
+        if: steps.secrets_check.outputs.configured == 'true'
+        run: uv sync --frozen --all-packages
       - name: Run M5 chunked ABSA backfill & QC summary
+        if: steps.secrets_check.outputs.configured == 'true'
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_URL_SESSION: ${{ secrets.DATABASE_URL_SESSION }}

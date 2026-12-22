@@ -1,13 +1,22 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from app.core.config import get_settings
 from app.core.deps import get_db_pool
 from app.core.security import decode_access_token, hash_password
 from app.main import app
 from fastapi.testclient import TestClient
+
+
+@pytest.fixture(autouse=True)
+def _isolate_jwt_secret(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("JWT_SECRET", "test-only-koma-studio-jwt-secret-key-32-bytes-min")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 class _FakeConn:
@@ -32,6 +41,8 @@ def _make_user_row(
     email: str = "admin@koma.studio",
     password: str = "KomaAdmin!2026",
     role: str = "SUPER_ADMIN",
+    branch_id: Any = None,
+    warehouse_code: str | None = None,
     is_anonymized: bool = False,
     token_version: int = 1,
 ) -> dict[str, Any]:
@@ -40,7 +51,8 @@ def _make_user_row(
         "email": email,
         "password_hash": hash_password(password),
         "role": role,
-        "branch_id": None,
+        "branch_id": branch_id,
+        "warehouse_code": warehouse_code,
         "token_version": token_version,
         "is_anonymized": is_anonymized,
     }
@@ -161,3 +173,39 @@ def test_logout_clears_cookie() -> None:
     set_cookie = res.headers.get("set-cookie", "").lower()
     assert "koma_access_token=" in set_cookie
     assert "max-age=0" in set_cookie
+
+
+def test_store_manager_login_and_me_propagate_branch_and_warehouse_code() -> None:
+    branch_id = uuid4()
+    row = _make_user_row(
+        email="manager.q1@koma.studio",
+        role="STORE_MANAGER",
+        branch_id=branch_id,
+        warehouse_code="SGN-Q1",
+    )
+    client = _client_with_row(row)
+    try:
+        login_res = client.post(
+            "/api/v1/auth/login",
+            json={"email": "manager.q1@koma.studio", "password": "KomaAdmin!2026"},
+        )
+        assert login_res.status_code == 200
+        login_body = login_res.json()
+        assert login_body["user"]["role"] == "STORE_MANAGER"
+        assert login_body["user"]["branch_id"] == str(branch_id)
+        assert login_body["user"]["warehouse_code"] == "SGN-Q1"
+
+        settings = get_settings()
+        decoded = decode_access_token(login_body["access_token"], settings.effective_jwt_secret)
+        assert decoded is not None
+        assert decoded["role"] == "STORE_MANAGER"
+        assert decoded["branch_id"] == str(branch_id)
+
+        me_res = client.get("/api/v1/auth/me")
+        assert me_res.status_code == 200
+        me_body = me_res.json()
+        assert me_body["role"] == "STORE_MANAGER"
+        assert me_body["branch_id"] == str(branch_id)
+        assert me_body["warehouse_code"] == "SGN-Q1"
+    finally:
+        app.dependency_overrides.clear()
