@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   repo-guard:
@@ -77,7 +77,7 @@ jobs:
       - run: npm --workspace=apps/web run build
       - name: Scan client bundle for server secret leaks
         run: |
-          if grep -rnE "ADMIN_SECRET|JWT_SECRET|REVALIDATE_SECRET|INTERNAL_API_BASE_URL|X-Admin-Secret|admin-session|admin-ai|csv-proxy" apps/web/.next/static; then
+          if grep -rnE "ADMIN_SECRET|JWT_SECRET|REVALIDATE_SECRET|INTERNAL_API_BASE_URL|X-Admin-Secret|PAYOS_API_KEY|PAYOS_CHECKSUM_KEY|BREVO_API_KEY|admin-session|admin-ai|csv-proxy" apps/web/.next/static; then
             echo "ERROR: Server secret or helper leaked into client bundle!"
             exit 1
           fi
