@@ -27,7 +27,7 @@ class CreateLinkResponse(BaseModel):
     status: str
     mode: Literal["MOCK_GATEWAY", "PAYOS"]
     checkout_url: str
-    qr_code: str | None = None  # VietQR payload; only returned when the link is first created
+    qr_code: str | None = None  # VietQR payload persisted on payment_attempts
     expires_at: datetime | None = None
     reused: bool = False
 

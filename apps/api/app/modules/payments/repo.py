@@ -25,7 +25,7 @@ async def lock_order(conn: asyncpg.Connection, order_id: UUID) -> asyncpg.Record
 # ------------------------------------------------------------- attempts
 _ATTEMPT_COLS = (
     "id, order_id, provider, payos_order_code, idempotency_key, amount_vnd, status, "
-    "provider_tx_id, expires_at, created_at"
+    "provider_tx_id, checkout_url, qr_code, expires_at, created_at"
 )
 
 
@@ -96,14 +96,23 @@ async def insert_attempt(
     )
 
 
-async def set_attempt_link(conn: asyncpg.Connection, attempt_id: UUID, link_id: str) -> None:
+async def set_attempt_link(
+    conn: asyncpg.Connection,
+    attempt_id: UUID,
+    link_id: str,
+    *,
+    checkout_url: str,
+    qr_code: str | None = None,
+) -> None:
     # Guarded: a very fast webhook may already have marked it SUCCEEDED.
     await conn.execute(
-        "UPDATE public.payment_attempts SET provider_tx_id = $2, "
+        "UPDATE public.payment_attempts SET provider_tx_id = $2, checkout_url = $3, qr_code = $4, "
         "status = CASE WHEN status = 'INITIATED' THEN 'PENDING' ELSE status END, "
         "updated_at = NOW() WHERE id = $1",
         attempt_id,
         link_id,
+        checkout_url,
+        qr_code,
     )
 
 

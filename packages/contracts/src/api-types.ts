@@ -752,6 +752,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_id}/receipt.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Receipt Pdf */
+        get: operations["orders_receipt_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Return Order */
+        post: operations["orders_return"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/cart": {
         parameters: {
             query?: never;
@@ -1608,7 +1642,7 @@ export interface components {
              * Fulfillment
              * @enum {string}
              */
-            fulfillment: "SHIP" | "BOPIS";
+            fulfillment: "DELIVERY" | "BOPIS";
             /**
              * Payment Method
              * @enum {string}
@@ -2811,6 +2845,65 @@ export interface components {
             full_name: string;
             /** Password */
             password: string;
+        };
+        /** ReturnItemIn */
+        ReturnItemIn: {
+            /**
+             * Condition
+             * @default NEW
+             * @enum {string}
+             */
+            condition: "NEW" | "OPENED" | "DEFECTIVE";
+            /**
+             * Order Item Id
+             * Format: uuid
+             */
+            order_item_id: string;
+            /** Qty */
+            qty: number;
+        };
+        /** ReturnOrderRequest */
+        ReturnOrderRequest: {
+            /**
+             * Is Defective
+             * @default false
+             */
+            is_defective: boolean;
+            /** Items */
+            items: components["schemas"]["ReturnItemIn"][];
+            /** Reason */
+            reason: string;
+        };
+        /** ReturnOrderResponse */
+        ReturnOrderResponse: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Defective */
+            is_defective: boolean;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Refund Vnd
+             * Format: int64
+             */
+            refund_vnd: number;
+            /** Status */
+            status: string;
+            /** Type */
+            type: string;
         };
         /** RoundingMeta */
         RoundingMeta: {
@@ -5878,6 +5971,163 @@ export interface operations {
             };
         };
     };
+    orders_receipt_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    orders_return: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnOrderResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     orders_get_cart: {
         parameters: {
             query?: {
@@ -6564,7 +6814,7 @@ export const artifactEntryKindValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const artifactsManifestStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArtifactsManifest"]["stage"]> = ["PRE_DATA_EMPTY", "DATA_READY", "AI_READY"];
 export const aspectPredictionAspectValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AspectPrediction"]["aspect"]> = ["chat_lieu", "kieu_dang", "kich_co", "gia_ca", "dich_vu"];
 export const aspectPredictionSentimentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AspectPrediction"]["sentiment"]> = ["NONE", "NEG", "NEU", "POS"];
-export const checkoutRequestFulfillmentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckoutRequest"]["fulfillment"]> = ["SHIP", "BOPIS"];
+export const checkoutRequestFulfillmentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckoutRequest"]["fulfillment"]> = ["DELIVERY", "BOPIS"];
 export const checkoutRequestPayment_methodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckoutRequest"]["payment_method"]> = ["PAYOS", "COD"];
 export const createLinkResponseModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CreateLinkResponse"]["mode"]> = ["MOCK_GATEWAY", "PAYOS"];
 export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["BAD_REQUEST", "VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "FORBIDDEN_BRANCH_SCOPE", "NOT_FOUND", "CONFLICT", "INSUFFICIENT_STOCK", "RESERVATION_EXPIRED", "VIRTUAL_WAREHOUSE_FORBIDDEN", "VOUCHER_INVALID", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "PAYMENT_ALREADY_SUCCEEDED", "RATE_LIMITED", "MODEL_NOT_LOADED", "SERVICE_UNAVAILABLE", "UPSTREAM_UNAVAILABLE", "INTERNAL_ERROR"];
@@ -6589,6 +6839,7 @@ export const productForecastResponseSourceValues: ReadonlyArray<FlattenedDeepReq
 export const recResponseEffective_surfaceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["effective_surface"]> = ["S1", "S2", "S3", "S4"];
 export const recResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
 export const recResponseSurfaceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["surface"]> = ["S1", "S2", "S3", "S4"];
+export const returnItemInConditionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ReturnItemIn"]["condition"]> = ["NEW", "OPENED", "DEFECTIVE"];
 export const searchResponseSearch_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SearchResponse"]["search_mode"]> = ["vector_pgvector", "lexical_fallback", "trending_fallback"];
 export const sortOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SortOrder"]> = ["asc", "desc"];
 export const stockUpdatedPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StockUpdatedPayload"]["event_type"]> = ["stock_updated"];

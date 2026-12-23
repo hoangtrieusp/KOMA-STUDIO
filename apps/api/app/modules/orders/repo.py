@@ -263,7 +263,7 @@ async def get_order(
     return await conn.fetchrow(
         f"""
         SELECT o.id, o.order_code, o.channel, o.fulfillment_method, o.status, o.payment_status,
-               o.subtotal_vnd, o.discount_amount, o.shipping_fee_vnd, o.total_vnd,
+               o.warehouse_id, o.subtotal_vnd, o.discount_amount, o.shipping_fee_vnd, o.total_vnd,
                o.created_at, o.paid_at, o.receipt_signature,
                w.code AS warehouse_code, v.code AS voucher_code
         FROM public.orders o
@@ -279,7 +279,8 @@ async def get_order(
 async def get_order_items(conn: asyncpg.Connection, order_id: UUID) -> list[asyncpg.Record]:
     return await conn.fetch(
         """
-        SELECT oi.id, oi.variant_id, v.sku, p.name AS product_name, oi.qty, oi.unit_price
+        SELECT oi.id, oi.variant_id, v.sku, p.name AS product_name, oi.qty, oi.unit_price,
+               oi.voucher_discount_allocated
         FROM public.order_items oi
         JOIN public.product_variants v ON v.id = oi.variant_id
         JOIN public.products p ON p.id = v.product_id
@@ -287,6 +288,74 @@ async def get_order_items(conn: asyncpg.Connection, order_id: UUID) -> list[asyn
         ORDER BY oi.id
         """,
         order_id,
+    )
+
+
+async def mark_order_status(conn: asyncpg.Connection, order_id: UUID, status: str) -> None:
+    await conn.execute(
+        "UPDATE public.orders SET status = $2, updated_at = NOW() WHERE id = $1",
+        order_id,
+        status,
+    )
+
+
+async def get_returned_qty_by_item(conn: asyncpg.Connection, order_id: UUID) -> dict[UUID, int]:
+    rows = await conn.fetch(
+        """
+        SELECT rei.order_item_id, COALESCE(SUM(rei.qty), 0)::int AS qty
+        FROM public.return_exchange_items rei
+        JOIN public.returns_exchanges re ON re.id = rei.return_exchange_id
+        WHERE re.order_id = $1
+          AND rei.order_item_id IS NOT NULL
+          AND re.status NOT IN ('REJECTED', 'CANCELLED')
+        GROUP BY rei.order_item_id
+        """,
+        order_id,
+    )
+    return {r["order_item_id"]: int(r["qty"]) for r in rows}
+
+
+async def insert_return_exchange(
+    conn: asyncpg.Connection,
+    *,
+    order_id: UUID,
+    branch_warehouse_id: UUID,
+    is_defective: bool,
+    refund_vnd: int,
+    reason: str,
+    status: str = "REQUESTED",
+) -> asyncpg.Record:
+    row = await conn.fetchrow(
+        """
+        INSERT INTO public.returns_exchanges
+            (order_id, branch_warehouse_id, type, is_defective, refund_vnd, reason, status)
+        VALUES ($1, $2, 'RETURN', $3, $4, $5, $6)
+        RETURNING id, order_id, type, status, is_defective, refund_vnd, reason, created_at
+        """,
+        order_id,
+        branch_warehouse_id,
+        is_defective,
+        refund_vnd,
+        reason,
+        status,
+    )
+    assert row is not None
+    return row
+
+
+async def insert_return_exchange_items(
+    conn: asyncpg.Connection,
+    return_exchange_id: UUID,
+    rows: list[tuple[UUID, UUID, int, str, int]],
+) -> None:
+    """rows: (order_item_id, variant_id, qty, condition, refund_vnd)."""
+    await conn.executemany(
+        """
+        INSERT INTO public.return_exchange_items
+            (return_exchange_id, order_item_id, variant_id, qty, condition, refund_vnd)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        """,
+        [(return_exchange_id, *r) for r in rows],
     )
 
 

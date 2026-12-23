@@ -48,12 +48,12 @@ class CartResponse(BaseModel):
 
 # --- Checkout ---
 class CheckoutRequest(BaseModel):
-    fulfillment: Literal["SHIP", "BOPIS"]
+    fulfillment: Literal["DELIVERY", "BOPIS"]
     pickup_warehouse_id: UUID | None = None  # required for BOPIS (HCM-TD)
     payment_method: Literal["PAYOS", "COD"]
     voucher_code: str | None = Field(default=None, max_length=32)
     receiver_name: str = Field(min_length=1, max_length=120)
-    shipping_address: str | None = Field(default=None, max_length=300)  # required for SHIP
+    shipping_address: str | None = Field(default=None, max_length=300)  # required for DELIVERY
     utm_source: str | None = Field(default=None, max_length=100)
     utm_medium: str | None = Field(default=None, max_length=100)
     utm_campaign: str | None = Field(default=None, max_length=100)
@@ -122,3 +122,26 @@ class ReceiptVerifyResponse(BaseModel):
 
 class CancelOrderRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=300)
+
+
+class ReturnItemIn(BaseModel):
+    order_item_id: UUID
+    qty: int = Field(ge=1, le=100)
+    condition: Literal["NEW", "OPENED", "DEFECTIVE"] = "NEW"
+
+
+class ReturnOrderRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=300)
+    is_defective: bool = False
+    items: list[ReturnItemIn] = Field(min_length=1, max_length=50)
+
+
+class ReturnOrderResponse(BaseModel):
+    id: UUID
+    order_id: UUID
+    type: str
+    status: str
+    is_defective: bool
+    refund_vnd: VndAmount
+    reason: str
+    created_at: datetime

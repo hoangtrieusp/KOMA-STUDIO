@@ -2,7 +2,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 import asyncpg
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, Response
 from koma_contracts import ErrorEnvelope
 
 from app.core.deps import CurrentUser, get_client_ip_hmac, get_current_user, get_db_pool
@@ -18,6 +18,8 @@ from app.modules.orders.schemas import (
     OrderDetail,
     OrderListResponse,
     ReceiptVerifyResponse,
+    ReturnOrderRequest,
+    ReturnOrderResponse,
 )
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -127,6 +129,47 @@ async def receipt_verify(
     user: Annotated[CurrentUser, Depends(get_current_user)],
 ) -> ReceiptVerifyResponse:
     return await service.verify_receipt(pool, user, order_id)
+
+
+@router.get(
+    "/{order_id}/receipt.pdf",
+    operation_id="orders_receipt_pdf",
+    responses={200: {"content": {"application/pdf": {}}}, **_ERR},
+)
+async def receipt_pdf(
+    order_id: UUID,
+    request: Request,
+    pool: Pool,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+) -> Response:
+    verify_url = f"{str(request.base_url).rstrip('/')}/api/v1/orders/{order_id}/receipt-verify"
+    order_code, pdf_bytes = await service.build_receipt_pdf(
+        pool, user, order_id, verify_url=verify_url
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="receipt-{order_code}.pdf"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.post(
+    "/{order_id}/return",
+    operation_id="orders_return",
+    response_model=ReturnOrderResponse,
+    status_code=201,
+    responses=_ERR,
+)
+async def return_order(
+    order_id: UUID,
+    body: ReturnOrderRequest,
+    pool: Pool,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+) -> ReturnOrderResponse:
+    return await service.request_return(pool, user, order_id, body)
 
 
 @router.post(

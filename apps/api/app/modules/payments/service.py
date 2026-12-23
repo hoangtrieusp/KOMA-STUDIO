@@ -166,8 +166,10 @@ async def create_link(
                 )
             if old["status"] != "PENDING" or not old["provider_tx_id"]:
                 raise_api_error(409, ErrorCode.IDEMPOTENCY_CONFLICT, "Use a new idempotency_key")
-            url = _checkout_url(old["provider_tx_id"])
-            return _link_response(old, checkout_url=url, qr_code=None, reused=True)
+            if old["expires_at"] is not None and old["expires_at"] <= datetime.now(UTC):
+                raise_api_error(409, ErrorCode.RESERVATION_EXPIRED, "Payment link has expired")
+            url = old["checkout_url"] or _checkout_url(old["provider_tx_id"])
+            return _link_response(old, checkout_url=url, qr_code=old["qr_code"], reused=True)
 
         expires_at = await orders_repo.get_reservation_expiry(conn, body.order_id)
         if expires_at is None or (expires_at - datetime.now(UTC)).total_seconds() < 60:
@@ -211,7 +213,13 @@ async def create_link(
         qr_code = f"MOCK-VIETQR|{code}|{amount}"
 
     async with pool.acquire() as conn:
-        await repo.set_attempt_link(conn, attempt_id, link_id)
+        try:
+            await repo.set_attempt_link(
+                conn, attempt_id, link_id, checkout_url=url, qr_code=qr_code
+            )
+        except asyncpg.UniqueViolationError:
+            await repo.mark_attempt_failed(conn, attempt_id)
+            raise_api_error(409, ErrorCode.CONFLICT, "Duplicate payment link ID")
         attempt = await repo.get_attempt_by_key(conn, PROVIDER_PAYOS, idem)
     assert attempt is not None
     return _link_response(attempt, checkout_url=url, qr_code=qr_code, reused=False)
