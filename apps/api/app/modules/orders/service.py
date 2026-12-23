@@ -8,16 +8,11 @@ from typing import NoReturn
 from uuid import UUID
 
 import asyncpg
-from koma_contracts import ErrorCode, FulfillmentMethod, OrderStatus
+from koma_contracts import ErrorCode, UserRole
 
 from app.core.config import get_settings
-from app.core.deps import CurrentUser, raise_api_error
-from app.core.receipt_pdf import (
-    ReceiptLineItem,
-    ReceiptPdfPayload,
-    mask_customer_contact,
-    render_receipt_pdf,
-)
+from app.core.deps import CurrentUser, enforce_branch_scope, raise_api_error
+from app.core.receipt_pdf import ReceiptLineItem, ReceiptPdfPayload, render_receipt_pdf
 from app.core.receipt_signer import sign_order_receipt, verify_order_receipt
 from app.modules.orders import repo
 from app.modules.orders.schemas import (
@@ -33,27 +28,17 @@ from app.modules.orders.schemas import (
     OrderListResponse,
     OrderSummary,
     ReceiptVerifyResponse,
-    ReturnOrderRequest,
-    ReturnOrderResponse,
 )
 
 # --- Business constants ---
 
 CHANNEL_WEB = "WEB"
 
-# Order status (SSOT from koma_contracts)
-ORDER_PENDING = OrderStatus.PENDING_PAYMENT.value
-ORDER_COMPLETED = OrderStatus.COMPLETED.value
-ORDER_CANCELLED = OrderStatus.CANCELLED.value
-ORDER_RETURN_REQUESTED = OrderStatus.RETURN_REQUESTED.value
-ORDER_RETURNED = OrderStatus.RETURNED.value
-_RETURNABLE_ORDER_STATUSES = frozenset(
-    {
-        OrderStatus.DELIVERED.value,
-        OrderStatus.COMPLETED.value,
-        OrderStatus.RETURN_REQUESTED.value,
-    }
-)
+# Order status
+ORDER_PENDING = "PENDING_PAYMENT"
+ORDER_COMPLETED = "COMPLETED"
+ORDER_CANCELLED = "CANCELLED"
+ORDER_RETURNED = "RETURNED"
 
 # Payment status
 PAY_UNPAID = "UNPAID"
@@ -272,13 +257,9 @@ async def replace_cart_items(
 async def checkout(
     pool: asyncpg.Pool, user: CurrentUser, body: CheckoutRequest, *, ip_hmac: str
 ) -> CheckoutResponse:
-    if body.fulfillment == FulfillmentMethod.DELIVERY.value and not (
-        body.shipping_address or ""
-    ).strip():
-        raise_api_error(
-            422, ErrorCode.VALIDATION_ERROR, "shipping_address is required for DELIVERY"
-        )
-    if body.fulfillment == FulfillmentMethod.BOPIS.value and body.pickup_warehouse_id is None:
+    if body.fulfillment == "SHIP" and not (body.shipping_address or "").strip():
+        raise_api_error(422, ErrorCode.VALIDATION_ERROR, "shipping_address is required for SHIP")
+    if body.fulfillment == "BOPIS" and body.pickup_warehouse_id is None:
         raise_api_error(
             422, ErrorCode.VALIDATION_ERROR, "pickup_warehouse_id is required for BOPIS"
         )
@@ -525,13 +506,64 @@ async def sign_receipt(conn: asyncpg.Connection, order_id: UUID) -> str:
     return signature
 
 
+_STAFF = (UserRole.POS_STAFF, UserRole.STORE_MANAGER, UserRole.SUPER_ADMIN)
+
+
+async def _staff_receipt_order(
+    conn: asyncpg.Connection, user: CurrentUser, order_id: UUID
+) -> asyncpg.Record:
+    """Owner, or staff of the order's branch. Everyone else gets 404."""
+    o = await repo.get_receipt_order(conn, order_id)
+    if o is not None and o["user_id"] == user.user_id:
+        return o
+    if o is None or user.role not in _STAFF:
+        raise_api_error(404, ErrorCode.NOT_FOUND, "Order not found")
+    enforce_branch_scope(user, o["warehouse_id"])
+    return o
+
+
+async def receipt_pdf(pool: asyncpg.Pool, user: CurrentUser, order_id: UUID) -> tuple[str, bytes]:
+    async with pool.acquire() as conn:
+        o = await _staff_receipt_order(conn, user, order_id)
+        if not o["receipt_signature"] or o["paid_at"] is None:
+            raise_api_error(409, _CONFLICT, "Order has no signed receipt yet")
+        items = await repo.get_receipt_items(conn, order_id)
+    origin = get_settings().cors_origin_list[0]
+    payload = ReceiptPdfPayload(
+        order_code=o["order_code"],
+        issued_at=o["paid_at"],
+        branch_name=o["warehouse_name"],
+        channel=o["channel"],
+        customer_masked_info="Khách lẻ" if o["user_id"] is None else "Khách thành viên",
+        items=[
+            ReceiptLineItem(
+                sku=i["sku"],
+                name=i["product_name"],
+                quantity=int(i["qty"]),
+                unit_price_vnd=int(i["unit_price"]),
+                discount_vnd=int(i["voucher_discount_allocated"]),
+            )
+            for i in items
+        ],
+        subtotal_vnd=int(o["subtotal_vnd"]),
+        discount_total_vnd=int(o["discount_amount"]),
+        shipping_fee_vnd=int(o["shipping_fee_vnd"]),
+        total_vnd=int(o["total_vnd"]),
+        verify_url=f"{origin}/api/backend/api/v1/orders/{order_id}/receipt-verify",
+        receipt_signature=o["receipt_signature"],
+    )
+    return o["order_code"], render_receipt_pdf(payload)
+
+
 async def verify_receipt(
     pool: asyncpg.Pool, user: CurrentUser, order_id: UUID
 ) -> ReceiptVerifyResponse:
     async with pool.acquire() as conn:
         o = await repo.get_order(conn, order_id, user.user_id)
         if o is None:
-            raise_api_error(404, ErrorCode.NOT_FOUND, "Order not found")
+            if user.role not in _STAFF:
+                raise_api_error(404, ErrorCode.NOT_FOUND, "Order not found")
+            o = await _staff_receipt_order(conn, user, order_id)
     signature: str | None = o["receipt_signature"]
     if not signature or o["paid_at"] is None:
         return ReceiptVerifyResponse(order_code=o["order_code"], valid=False)
@@ -548,132 +580,4 @@ async def verify_receipt(
         order_code=o["order_code"],
         valid=valid,
         signature_version=signature.split(":", 1)[0],
-    )
-
-
-async def build_receipt_pdf(
-    pool: asyncpg.Pool, user: CurrentUser, order_id: UUID, *, verify_url: str
-) -> tuple[str, bytes]:
-    """Build a signed electronic PDF receipt for a paid order owned by ``user``."""
-    async with pool.acquire() as conn:
-        o = await repo.get_order(conn, order_id, user.user_id)
-        if o is None:
-            raise_api_error(404, ErrorCode.NOT_FOUND, "Order not found")
-        signature: str | None = o["receipt_signature"]
-        paid_at: datetime | None = o["paid_at"]
-        if not signature or paid_at is None:
-            raise_api_error(409, _CONFLICT, "Order is not paid; receipt PDF unavailable")
-        items = await repo.get_order_items(conn, order_id)
-        if not items:
-            raise_api_error(409, _CONFLICT, "Order has no items")
-
-    receipt_items = [
-        ReceiptLineItem(
-            sku=str(i["sku"]),
-            name=str(i["product_name"]),
-            quantity=int(i["qty"]),
-            unit_price_vnd=int(i["unit_price"]),
-            discount_vnd=int(i["voucher_discount_allocated"] or 0),
-        )
-        for i in items
-    ]
-    raw_sig_hex = signature.split(":", 1)[-1]
-    verify_code = f"VRF-{raw_sig_hex[:4].upper()}-{raw_sig_hex[4:8].upper()}"
-    payload = ReceiptPdfPayload(
-        order_code=str(o["order_code"]),
-        issued_at=paid_at,
-        branch_name=str(o["warehouse_code"]),
-        channel=str(o["channel"]),
-        customer_masked_info=mask_customer_contact(user.email),
-        items=receipt_items,
-        subtotal_vnd=int(o["subtotal_vnd"]),
-        discount_total_vnd=int(o["discount_amount"]),
-        shipping_fee_vnd=int(o["shipping_fee_vnd"]),
-        total_vnd=int(o["total_vnd"]),
-        verify_url=verify_url,
-        receipt_signature=signature,
-        payment_method=str(o["payment_status"]),
-        verification_code=verify_code,
-    )
-    return str(o["order_code"]), render_receipt_pdf(payload)
-
-
-# ---------------------------------------------------------------------- returns
-async def request_return(
-    pool: asyncpg.Pool, user: CurrentUser, order_id: UUID, body: ReturnOrderRequest
-) -> ReturnOrderResponse:
-    reason = body.reason.strip()
-    if not reason:
-        raise_api_error(422, ErrorCode.VALIDATION_ERROR, "Return reason must not be blank")
-
-    req_by_item: dict[UUID, tuple[int, str]] = {}
-    for it in body.items:
-        if it.order_item_id in req_by_item:
-            raise_api_error(422, ErrorCode.VALIDATION_ERROR, "Duplicate order_item_id in request")
-        req_by_item[it.order_item_id] = (it.qty, it.condition)
-
-    async with pool.acquire() as conn, conn.transaction():
-        o = await repo.get_order(conn, order_id, user.user_id, for_update=True)
-        if o is None:
-            raise_api_error(404, ErrorCode.NOT_FOUND, "Order not found")
-        if o["status"] not in _RETURNABLE_ORDER_STATUSES or o["payment_status"] not in (
-            PAY_PAID,
-            PAY_PARTIALLY_REFUNDED,
-        ):
-            raise_api_error(
-                409,
-                _CONFLICT,
-                "Only paid delivered or completed orders can request a return",
-            )
-
-        order_items = {i["id"]: i for i in await repo.get_order_items(conn, order_id)}
-        already_returned = await repo.get_returned_qty_by_item(conn, order_id)
-
-        rows_to_insert: list[tuple[UUID, UUID, int, str, int]] = []
-        total_refund_vnd = 0
-        has_defective = body.is_defective
-
-        for item_id, (qty, condition) in req_by_item.items():
-            oi = order_items.get(item_id)
-            if oi is None:
-                raise_api_error(
-                    422, ErrorCode.VALIDATION_ERROR, "Order item does not belong to this order"
-                )
-            ordered_qty = int(oi["qty"])
-            remaining = ordered_qty - already_returned.get(item_id, 0)
-            if qty > remaining:
-                raise_api_error(
-                    409, _CONFLICT, "Requested return quantity exceeds remaining returnable qty"
-                )
-            line_net = max(
-                0,
-                int(oi["unit_price"]) * ordered_qty - int(oi["voucher_discount_allocated"] or 0),
-            )
-            refund_vnd = line_net * qty // ordered_qty
-            total_refund_vnd += refund_vnd
-            if condition == "DEFECTIVE":
-                has_defective = True
-            rows_to_insert.append((item_id, oi["variant_id"], qty, condition, refund_vnd))
-
-        ret = await repo.insert_return_exchange(
-            conn,
-            order_id=order_id,
-            branch_warehouse_id=o["warehouse_id"],
-            is_defective=has_defective,
-            refund_vnd=total_refund_vnd,
-            reason=reason,
-        )
-        await repo.insert_return_exchange_items(conn, ret["id"], rows_to_insert)
-        if o["status"] != ORDER_RETURN_REQUESTED:
-            await repo.mark_order_status(conn, order_id, ORDER_RETURN_REQUESTED)
-
-    return ReturnOrderResponse(
-        id=ret["id"],
-        order_id=ret["order_id"],
-        type=str(ret["type"]),
-        status=str(ret["status"]),
-        is_defective=bool(ret["is_defective"]),
-        refund_vnd=int(ret["refund_vnd"]),
-        reason=str(ret["reason"]),
-        created_at=ret["created_at"],
     )

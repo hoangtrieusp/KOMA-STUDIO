@@ -160,17 +160,22 @@ async def create_link(
         old = await repo.get_attempt_by_key(conn, PROVIDER_PAYOS, idem)
         old = old or await repo.get_live_attempt(conn, body.order_id)
         if old is not None:
+            if old["expires_at"] is not None and old["expires_at"] <= datetime.now(UTC):
+                raise_api_error(409, ErrorCode.RESERVATION_EXPIRED, "Payment link has expired")
             if old["status"] == "INITIATED":
                 raise_api_error(
                     409, ErrorCode.IDEMPOTENCY_IN_PROGRESS, "Link is being created; retry shortly"
                 )
             if old["status"] != "PENDING" or not old["provider_tx_id"]:
                 raise_api_error(409, ErrorCode.IDEMPOTENCY_CONFLICT, "Use a new idempotency_key")
-            if old["expires_at"] is not None and old["expires_at"] <= datetime.now(UTC):
-                raise_api_error(409, ErrorCode.RESERVATION_EXPIRED, "Payment link has expired")
             url = old["checkout_url"] or _checkout_url(old["provider_tx_id"])
-            return _link_response(old, checkout_url=url, qr_code=old["qr_code"], reused=True)
-
+            return _link_response(
+                old,
+                checkout_url=url,
+                qr_code=old["qr_code"],
+                reused=True,
+            )
+                
         expires_at = await orders_repo.get_reservation_expiry(conn, body.order_id)
         if expires_at is None or (expires_at - datetime.now(UTC)).total_seconds() < 60:
             raise_api_error(409, ErrorCode.RESERVATION_EXPIRED, "Stock reservation has expired")
@@ -213,13 +218,13 @@ async def create_link(
         qr_code = f"MOCK-VIETQR|{code}|{amount}"
 
     async with pool.acquire() as conn:
-        try:
-            await repo.set_attempt_link(
-                conn, attempt_id, link_id, checkout_url=url, qr_code=qr_code
-            )
-        except asyncpg.UniqueViolationError:
-            await repo.mark_attempt_failed(conn, attempt_id)
-            raise_api_error(409, ErrorCode.CONFLICT, "Duplicate payment link ID")
+        await repo.set_attempt_link(
+            conn,
+            attempt_id,
+            link_id,
+            checkout_url=url,
+            qr_code=qr_code,
+        )
         attempt = await repo.get_attempt_by_key(conn, PROVIDER_PAYOS, idem)
     assert attempt is not None
     return _link_response(attempt, checkout_url=url, qr_code=qr_code, reused=False)
@@ -408,3 +413,50 @@ async def record_offline_payment(conn: asyncpg.Connection, order_id: UUID, provi
     status = "CONFIRMED" if order["status"] == "PENDING_PAYMENT" else order["status"]
     await repo.mark_order_paid(conn, order_id, status)
     await orders_service.sign_receipt(conn, order_id)
+
+
+def exchange_key(order_id: UUID, exchange_id: UUID) -> str:
+    return scoped_key(order_id, f"exchange:{exchange_id}")
+
+
+async def record_exchange_surcharge(
+    conn: asyncpg.Connection,
+    order_id: UUID,
+    exchange_id: UUID,
+    provider: str,
+    amount_vnd: int,
+) -> None:
+    """Price difference of a counter exchange. Caller handles auth and the transaction.
+
+    orders.total_vnd stays untouched because the original receipt is signed over it.
+    """
+    if provider not in OFFLINE_PROVIDERS or amount_vnd <= 0:
+        raise_api_error(422, ErrorCode.VALIDATION_ERROR, "Invalid surcharge payment")
+    key = exchange_key(order_id, exchange_id)
+    if await repo.get_attempt_by_key(conn, provider, key) is not None:
+        return
+    attempt_id = await repo.insert_attempt(
+        conn,
+        order_id=order_id,
+        provider=provider,
+        payos_order_code=None,
+        idempotency_key=key,
+        amount_vnd=amount_vnd,
+        status="INITIATED",
+        expires_at=None,
+    )
+    await repo.insert_ledger(
+        conn,
+        order_id=order_id,
+        attempt_id=attempt_id,
+        entry_type="CAPTURE",
+        signed_amount_vnd=amount_vnd,
+    )
+    await repo.mark_attempt_succeeded(conn, attempt_id)
+
+
+async def audit_order_event(
+    conn: asyncpg.Connection, action: str, order_id: UUID, payload: dict[str, int | str]
+) -> None:
+    """Append a sensitive action to the audit hash chain (call inside a transaction)."""
+    await _audit(conn, action, order_id, payload)

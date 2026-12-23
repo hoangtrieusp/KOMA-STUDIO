@@ -769,23 +769,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/orders/{order_id}/return": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Return Order */
-        post: operations["orders_return"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/orders/cart": {
         parameters: {
             query?: never;
@@ -925,6 +908,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pos/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Order */
+        post: operations["pos_create_order"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/orders/{order_id}/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Exchange */
+        post: operations["pos_exchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pos/ping": {
         parameters: {
             query?: never;
@@ -934,6 +951,40 @@ export interface paths {
         };
         /** Ping */
         get: operations["pos_ping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/scan/{barcode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scan */
+        get: operations["pos_scan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/shift-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shift Summary */
+        get: operations["pos_shift_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2576,6 +2627,230 @@ export interface components {
          * @enum {string}
          */
         PhysicalWarehouseCode: "HUB-HCM" | "HCM-Q1" | "HCM-TD" | "HN-CG";
+        /** PosExchangeItemIn */
+        PosExchangeItemIn: {
+            /**
+             * Condition
+             * @default NEW
+             * @enum {string}
+             */
+            condition: "NEW" | "OPENED" | "DEFECTIVE";
+            /** Exchange Variant Id */
+            exchange_variant_id?: string | null;
+            /**
+             * Order Item Id
+             * Format: uuid
+             */
+            order_item_id: string;
+            /** Qty */
+            qty: number;
+        };
+        /** PosExchangeRequest */
+        PosExchangeRequest: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Items */
+            items: components["schemas"]["PosExchangeItemIn"][];
+            /**
+             * Payment Method
+             * @default CASH
+             * @enum {string}
+             */
+            payment_method: "CASH" | "POS_QR";
+            /** Reason */
+            reason: string;
+        };
+        /** PosExchangeResponse */
+        PosExchangeResponse: {
+            /**
+             * Exchange Id
+             * Format: uuid
+             */
+            exchange_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Status */
+            order_status: string;
+            /** Payment Status */
+            payment_status: string;
+            /**
+             * Refund Vnd
+             * Format: int64
+             */
+            refund_vnd: number;
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
+            /**
+             * Surcharge Vnd
+             * Format: int64
+             */
+            surcharge_vnd: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "RETURN" | "EXCHANGE";
+        };
+        /** PosOrderItemIn */
+        PosOrderItemIn: {
+            /** Qty */
+            qty: number;
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+        };
+        /** PosOrderLine */
+        PosOrderLine: {
+            /**
+             * Discount Vnd
+             * Format: int64
+             */
+            discount_vnd: number;
+            /**
+             * Order Item Id
+             * Format: uuid
+             */
+            order_item_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Qty */
+            qty: number;
+            /** Sku */
+            sku: string;
+            /**
+             * Unit Price Vnd
+             * Format: int64
+             */
+            unit_price_vnd: number;
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+        };
+        /** PosOrderRequest */
+        PosOrderRequest: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Items */
+            items: components["schemas"]["PosOrderItemIn"][];
+            /**
+             * Payment Method
+             * @enum {string}
+             */
+            payment_method: "CASH" | "POS_QR";
+            /** Voucher Code */
+            voucher_code?: string | null;
+            /** Warehouse Id */
+            warehouse_id?: string | null;
+        };
+        /** PosOrderResponse */
+        PosOrderResponse: {
+            /**
+             * Discount Vnd
+             * Format: int64
+             */
+            discount_vnd: number;
+            /** Items */
+            items: components["schemas"]["PosOrderLine"][];
+            /** Order Code */
+            order_code: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Paid At
+             * Format: date-time
+             */
+            paid_at: string;
+            /**
+             * Payment Method
+             * @enum {string}
+             */
+            payment_method: "CASH" | "POS_QR";
+            /** Payment Status */
+            payment_status: string;
+            /** Receipt Pdf Path */
+            receipt_pdf_path: string;
+            /** Receipt Signature */
+            receipt_signature: string;
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
+            /** Status */
+            status: string;
+            /**
+             * Subtotal Vnd
+             * Format: int64
+             */
+            subtotal_vnd: number;
+            /**
+             * Total Vnd
+             * Format: int64
+             */
+            total_vnd: number;
+            /**
+             * Warehouse Id
+             * Format: uuid
+             */
+            warehouse_id: string;
+        };
+        /** PosScanResponse */
+        PosScanResponse: {
+            /** Available Qty */
+            available_qty: number;
+            /** Color */
+            color: string;
+            /** Ean13 */
+            ean13: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Image Key */
+            image_key?: string | null;
+            /**
+             * List Price Vnd
+             * Format: int64
+             */
+            list_price_vnd: number;
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Product Slug */
+            product_slug: string;
+            /**
+             * Sale Price Vnd
+             * Format: int64
+             */
+            sale_price_vnd: number;
+            /** Size */
+            size: string;
+            /** Sku */
+            sku: string;
+            /**
+             * Warehouse Id
+             * Format: uuid
+             */
+            warehouse_id: string;
+        };
         /** ProductDetail */
         ProductDetail: {
             /** Category Name */
@@ -2846,65 +3121,6 @@ export interface components {
             /** Password */
             password: string;
         };
-        /** ReturnItemIn */
-        ReturnItemIn: {
-            /**
-             * Condition
-             * @default NEW
-             * @enum {string}
-             */
-            condition: "NEW" | "OPENED" | "DEFECTIVE";
-            /**
-             * Order Item Id
-             * Format: uuid
-             */
-            order_item_id: string;
-            /** Qty */
-            qty: number;
-        };
-        /** ReturnOrderRequest */
-        ReturnOrderRequest: {
-            /**
-             * Is Defective
-             * @default false
-             */
-            is_defective: boolean;
-            /** Items */
-            items: components["schemas"]["ReturnItemIn"][];
-            /** Reason */
-            reason: string;
-        };
-        /** ReturnOrderResponse */
-        ReturnOrderResponse: {
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Is Defective */
-            is_defective: boolean;
-            /**
-             * Order Id
-             * Format: uuid
-             */
-            order_id: string;
-            /** Reason */
-            reason: string;
-            /**
-             * Refund Vnd
-             * Format: int64
-             */
-            refund_vnd: number;
-            /** Status */
-            status: string;
-            /** Type */
-            type: string;
-        };
         /** RoundingMeta */
         RoundingMeta: {
             /**
@@ -3041,6 +3257,69 @@ export interface components {
             limit: number;
             /** Query */
             query: string;
+        };
+        /** ShiftPayment */
+        ShiftPayment: {
+            /**
+             * Amount Vnd
+             * Format: int64
+             */
+            amount_vnd: number;
+            /** Method */
+            method: string;
+        };
+        /** ShiftSummaryResponse */
+        ShiftSummaryResponse: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /**
+             * Discount Vnd
+             * Format: int64
+             */
+            discount_vnd: number;
+            /** Exchange Count */
+            exchange_count: number;
+            /**
+             * Gross Vnd
+             * Format: int64
+             */
+            gross_vnd: number;
+            /** Net Collected Vnd */
+            net_collected_vnd: number;
+            /** Order Count */
+            order_count: number;
+            /** Payments */
+            payments: components["schemas"]["ShiftPayment"][];
+            /**
+             * Refund Vnd
+             * Format: int64
+             */
+            refund_vnd: number;
+            /** Return Count */
+            return_count: number;
+            /**
+             * Sales Vnd
+             * Format: int64
+             */
+            sales_vnd: number;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "SELF" | "BRANCH";
+            /**
+             * Surcharge Vnd
+             * Format: int64
+             */
+            surcharge_vnd: number;
+            /**
+             * Warehouse Id
+             * Format: uuid
+             */
+            warehouse_id: string;
         };
         /** SizeStockCell */
         SizeStockCell: {
@@ -5988,7 +6267,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
                     "application/pdf": unknown;
                 };
             };
@@ -6001,79 +6279,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    orders_return: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                order_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReturnOrderRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReturnOrderResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6677,6 +6884,182 @@ export interface operations {
             };
         };
     };
+    pos_create_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosOrderResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    pos_exchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosExchangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosExchangeResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     pos_ping: {
         parameters: {
             query?: never;
@@ -6693,6 +7076,179 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModulePingResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    pos_scan: {
+        parameters: {
+            query?: {
+                warehouse_id?: string | null;
+            };
+            header?: never;
+            path: {
+                barcode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosScanResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    pos_shift_summary: {
+        parameters: {
+            query?: {
+                date?: string | null;
+                warehouse_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftSummaryResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Service Unavailable */
@@ -6835,12 +7391,17 @@ export const orderStatusValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const orderStatusChangedPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderStatusChangedPayload"]["event_type"]> = ["order_status_changed"];
 export const paymentAttemptStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PaymentAttemptStatus"]> = ["INITIATED", "PENDING", "SUCCEEDED", "FAILED", "EXPIRED", "CANCELLED", "REFUNDED"];
 export const physicalWarehouseCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PhysicalWarehouseCode"]> = ["HUB-HCM", "HCM-Q1", "HCM-TD", "HN-CG"];
+export const posExchangeItemInConditionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PosExchangeItemIn"]["condition"]> = ["NEW", "OPENED", "DEFECTIVE"];
+export const posExchangeRequestPayment_methodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PosExchangeRequest"]["payment_method"]> = ["CASH", "POS_QR"];
+export const posExchangeResponseTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PosExchangeResponse"]["type"]> = ["RETURN", "EXCHANGE"];
+export const posOrderRequestPayment_methodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PosOrderRequest"]["payment_method"]> = ["CASH", "POS_QR"];
+export const posOrderResponsePayment_methodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PosOrderResponse"]["payment_method"]> = ["CASH", "POS_QR"];
 export const productForecastResponseSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ProductForecastResponse"]["source"]> = ["m2_batch_insight", "velocity_7d_fallback"];
 export const recResponseEffective_surfaceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["effective_surface"]> = ["S1", "S2", "S3", "S4"];
 export const recResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
 export const recResponseSurfaceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["surface"]> = ["S1", "S2", "S3", "S4"];
-export const returnItemInConditionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ReturnItemIn"]["condition"]> = ["NEW", "OPENED", "DEFECTIVE"];
 export const searchResponseSearch_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SearchResponse"]["search_mode"]> = ["vector_pgvector", "lexical_fallback", "trending_fallback"];
+export const shiftSummaryResponseScopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ShiftSummaryResponse"]["scope"]> = ["SELF", "BRANCH"];
 export const sortOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SortOrder"]> = ["asc", "desc"];
 export const stockUpdatedPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StockUpdatedPayload"]["event_type"]> = ["stock_updated"];
 export const systemAlertPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SystemAlertPayload"]["event_type"]> = ["system_alert"];
