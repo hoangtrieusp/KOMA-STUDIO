@@ -820,6 +820,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/orders/{order_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Order Status */
+        get: operations["payments_order_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/payos/create-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Link */
+        post: operations["payments_payos_create_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/payos/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Payos Webhook
+         * @description Public: authenticated by the payOS HMAC signature, not by a user session.
+         */
+        post: operations["payments_payos_webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/ping": {
         parameters: {
             query?: never;
@@ -1627,6 +1681,57 @@ export interface components {
             /** Customer Count */
             customer_count: number;
         };
+        /**
+         * CreateLinkRequest
+         * @description No amount field on purpose: the amount always comes from orders.total_vnd.
+         */
+        CreateLinkRequest: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+        };
+        /** CreateLinkResponse */
+        CreateLinkResponse: {
+            /**
+             * Amount Vnd
+             * Format: int64
+             */
+            amount_vnd: number;
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
+            /** Checkout Url */
+            checkout_url: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "MOCK_GATEWAY" | "PAYOS";
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Payos Order Code */
+            payos_order_code: number;
+            /** Qr Code */
+            qr_code?: string | null;
+            /**
+             * Reused
+             * @default false
+             */
+            reused: boolean;
+            /** Status */
+            status: string;
+        };
         /** CustomerMixSummary */
         CustomerMixSummary: {
             /**
@@ -2373,6 +2478,65 @@ export interface components {
          * @enum {string}
          */
         PaymentAttemptStatus: "INITIATED" | "PENDING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REFUNDED";
+        /** PaymentStatusResponse */
+        PaymentStatusResponse: {
+            /** Attempt Status */
+            attempt_status?: string | null;
+            /**
+             * Has Receipt Signature
+             * @default false
+             */
+            has_receipt_signature: boolean;
+            /** Order Code */
+            order_code: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Paid At */
+            paid_at?: string | null;
+            /** Payment Status */
+            payment_status: string;
+            /**
+             * Refunded Vnd
+             * Format: int64
+             * @default 0
+             */
+            refunded_vnd: number;
+            /** Status */
+            status: string;
+            /**
+             * Total Vnd
+             * Format: int64
+             */
+            total_vnd: number;
+        };
+        /**
+         * PayOSWebhookIn
+         * @description `data` stays a raw dict: the signature covers every field payOS sends.
+         */
+        PayOSWebhookIn: {
+            /**
+             * Code
+             * @default
+             */
+            code: string;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /**
+             * Signature
+             * @default
+             */
+            signature: string;
+            /**
+             * Success
+             * @default false
+             */
+            success: boolean;
+        };
         /**
          * PhysicalWarehouseCode
          * @enum {string}
@@ -3237,6 +3401,16 @@ export interface components {
             warehouse_id: string;
             /** Warehouse Name */
             warehouse_name: string;
+        };
+        /** WebhookAck */
+        WebhookAck: {
+            /** Result */
+            result: string;
+            /**
+             * Success
+             * @default true
+             */
+            success: boolean;
         };
     };
     responses: never;
@@ -5965,6 +6139,265 @@ export interface operations {
             };
         };
     };
+    payments_order_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentStatusResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_payos_create_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateLinkResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_payos_webhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayOSWebhookIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookAck"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     payments_ping: {
         parameters: {
             query?: never;
@@ -6133,6 +6566,7 @@ export const aspectPredictionAspectValues: ReadonlyArray<FlattenedDeepRequired<c
 export const aspectPredictionSentimentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AspectPrediction"]["sentiment"]> = ["NONE", "NEG", "NEU", "POS"];
 export const checkoutRequestFulfillmentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckoutRequest"]["fulfillment"]> = ["SHIP", "BOPIS"];
 export const checkoutRequestPayment_methodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckoutRequest"]["payment_method"]> = ["PAYOS", "COD"];
+export const createLinkResponseModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CreateLinkResponse"]["mode"]> = ["MOCK_GATEWAY", "PAYOS"];
 export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["BAD_REQUEST", "VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "FORBIDDEN_BRANCH_SCOPE", "NOT_FOUND", "CONFLICT", "INSUFFICIENT_STOCK", "RESERVATION_EXPIRED", "VIRTUAL_WAREHOUSE_FORBIDDEN", "VOUCHER_INVALID", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "PAYMENT_ALREADY_SUCCEEDED", "RATE_LIMITED", "MODEL_NOT_LOADED", "SERVICE_UNAVAILABLE", "UPSTREAM_UNAVAILABLE", "INTERNAL_ERROR"];
 export const fraudFeatureContributionDirectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudFeatureContribution"]["direction"]> = ["increase_risk", "decrease_risk"];
 export const fraudHeadResultAnomaly_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudHeadResult"]["anomaly_type"]> = ["cod_refusal_ring", "contextual_pos_discount", "voucher_splitting_race"];
