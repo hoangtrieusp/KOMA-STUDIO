@@ -939,6 +939,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/vouchers/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Voucher */
+        post: operations["orders_validate_voucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/orders/{order_id}/status": {
         parameters: {
             query?: never;
@@ -1123,6 +1140,23 @@ export interface paths {
         put?: never;
         /** Track Event Endpoint */
         post: operations["reviews_track_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews-cms/newsletter/subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Subscribe Newsletter Endpoint */
+        post: operations["reviews_subscribe_newsletter"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2674,6 +2708,36 @@ export interface components {
              */
             status: string;
         };
+        /** NewsletterSubscribeRequest */
+        NewsletterSubscribeRequest: {
+            /** Email */
+            email: string;
+            /**
+             * Marketing Opt In
+             * @default false
+             */
+            marketing_opt_in: boolean;
+            /**
+             * Source
+             * @default storefront
+             */
+            source: string;
+        };
+        /** NewsletterSubscribeResponse */
+        NewsletterSubscribeResponse: {
+            /** Email */
+            email: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Subscribed
+             * @default true
+             */
+            subscribed: boolean;
+        };
         /**
          * OrderChannel
          * @enum {string}
@@ -3923,6 +3987,8 @@ export interface components {
             code: string;
             /** Distance Km */
             distance_km?: number | null;
+            /** Id */
+            id?: string | null;
             /** Is Hub */
             is_hub: boolean;
             /** Latitude */
@@ -4342,6 +4408,31 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /** VoucherValidateRequest */
+        VoucherValidateRequest: {
+            /** Code */
+            code: string;
+            /**
+             * Subtotal Vnd
+             * Format: int64
+             */
+            subtotal_vnd: number;
+        };
+        /** VoucherValidateResponse */
+        VoucherValidateResponse: {
+            /** Code */
+            code: string;
+            /**
+             * Discount Vnd
+             * Format: int64
+             * @default 0
+             */
+            discount_vnd: number;
+            /** Message */
+            message?: string | null;
+            /** Valid */
+            valid: boolean;
         };
         /**
          * WarehouseCode
@@ -7555,6 +7646,84 @@ export interface operations {
             };
         };
     };
+    orders_validate_voucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoucherValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherValidateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     payments_order_status: {
         parameters: {
             query?: never;
@@ -8279,6 +8448,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    reviews_subscribe_newsletter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsletterSubscribeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterSubscribeResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Too Many Requests */

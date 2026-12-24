@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { components } from "@koma/contracts/api-types";
 import { browserApi } from "@/lib/api/browser-client";
+import { StoreMap } from "./StoreMap";
 
 type StoreLocationItem = components["schemas"]["StoreLocationItem"];
 
@@ -95,6 +96,21 @@ export function StoreLocatorClient() {
       {loading ? (
         <p className="text-sm text-neutral-500">Đang tải danh sách chi nhánh...</p>
       ) : (
+        <>
+        <div className="mb-6">
+          <StoreMap
+            points={stores
+              .filter((s) => s.latitude != null && s.longitude != null)
+              .map((s) => ({
+                code: s.code,
+                name: s.name,
+                latitude: s.latitude as number,
+                longitude: s.longitude as number,
+                supports_bopis: s.supports_bopis,
+                address: s.address,
+              }))}
+          />
+        </div>
         <div className="grid gap-4 md:grid-cols-2">
           {stores.map((store) => (
             <article
@@ -142,6 +158,7 @@ export function StoreLocatorClient() {
             </article>
           ))}
         </div>
+        </>
       )}
     </section>
   );

@@ -1,8 +1,98 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, MapPin, QrCode, Sparkles, Truck } from "lucide-react";
+import { RecommendationsCarousel } from "@/components/ai/RecommendationsCarousel";
+
+export const metadata: Metadata = {
+  title: "KOMA STUDIO — Thời trang & Phụ kiện Omnichannel AI",
+  description:
+    "Bộ sưu tập thời trang KOMA STUDIO, gợi ý cá nhân hoá bằng AI, nhận hàng tại cửa hàng (BOPIS) và thanh toán QR/COD an toàn.",
+  alternates: { canonical: "/" },
+};
+
+const VALUE_PROPS = [
+  {
+    icon: Sparkles,
+    title: "Gợi ý cá nhân hoá",
+    body: "Trợ lý AI hiểu gu của bạn và đề xuất sản phẩm phù hợp với từng phong cách.",
+  },
+  {
+    icon: MapPin,
+    title: "Nhận tại cửa hàng",
+    body: "Đặt online, nhận nhanh tại HCM-TD chỉ trong vài giờ (BOPIS).",
+  },
+  {
+    icon: QrCode,
+    title: "Thanh toán QR",
+    body: "Quét VietQR từ payOS hoặc chọn COD khi nhận hàng.",
+  },
+  {
+    icon: Truck,
+    title: "Giao toàn quốc",
+    body: "Miễn phí vận chuyển cho đơn từ 500.000 ₫.",
+  },
+] as const;
+
 export default function StorefrontHomePage() {
   return (
     <main>
-      <h1>KOMA STUDIO — Storefront Shell</h1>
-      <p>Phase 0 Pre-Data Foundation Ready</p>
+      <section className="border-b border-neutral-200 bg-white">
+        <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-14 sm:py-20 md:grid-cols-[1.2fr_1fr] md:items-center">
+          <div>
+            <p className="text-[11px] font-semibold tracking-[0.2em] text-[var(--color-koma-accent)] uppercase">
+              Bộ sưu tập mới · 2026
+            </p>
+            <h1 className="mt-3 text-3xl leading-tight font-bold tracking-tight sm:text-4xl md:text-5xl">
+              Thời trang tối giản,
+              <br />
+              phối bằng AI.
+            </h1>
+            <p className="mt-4 max-w-lg text-sm text-neutral-600 sm:text-base">
+              KOMA STUDIO là hệ thống thời trang đa kênh: mua trực tuyến, thử tại cửa hàng và nhận
+              gợi ý phong cách được cá nhân hoá cho riêng bạn.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href="/search"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white transition-colors hover:bg-neutral-700"
+              >
+                Khám phá bằng AI
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/stores"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-neutral-300 px-5 text-sm font-medium text-neutral-800 transition-colors hover:bg-neutral-100"
+              >
+                Tìm cửa hàng gần bạn
+              </Link>
+            </div>
+          </div>
+          <div
+            aria-hidden="true"
+            className="aspect-[4/5] rounded-2xl bg-gradient-to-br from-neutral-200 via-neutral-100 to-[#f3e9e2] md:aspect-[3/4]"
+          />
+        </div>
+      </section>
+
+      <section aria-label="Cam kết dịch vụ" className="border-b border-neutral-200 bg-white">
+        <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-6 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
+          {VALUE_PROPS.map(({ icon: Icon, title, body }) => (
+            <div key={title} className="flex gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100">
+                <Icon className="h-4 w-4 text-neutral-800" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold">{title}</h2>
+                <p className="mt-0.5 text-xs text-neutral-500">{body}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="mx-auto w-full max-w-6xl px-4 py-8">
+        <RecommendationsCarousel surface="S1" title="Gợi ý dành cho bạn" />
+      </div>
     </main>
   );
 }

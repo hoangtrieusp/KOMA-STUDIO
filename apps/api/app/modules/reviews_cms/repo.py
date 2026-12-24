@@ -192,3 +192,26 @@ async def commission_totals(conn: asyncpg.Connection, partner_id: UUID) -> list[
         """,
         partner_id,
     )
+
+
+async def insert_newsletter_subscriber(
+    conn: asyncpg.Connection,
+    *,
+    email: str,
+    marketing_opt_in: bool,
+    source: str,
+    ip_hmac: str,
+) -> UUID:
+    row = await conn.fetchrow(
+        """
+        INSERT INTO public.newsletter_subscribers (
+            email, marketing_opt_in, source, ip_hmac
+        ) VALUES ($1, $2, $3, $4)
+        RETURNING id
+        """,
+        email,
+        marketing_opt_in,
+        source,
+        ip_hmac,
+    )
+    return row["id"]

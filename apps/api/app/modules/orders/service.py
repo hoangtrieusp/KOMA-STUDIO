@@ -28,6 +28,8 @@ from app.modules.orders.schemas import (
     OrderListResponse,
     OrderSummary,
     ReceiptVerifyResponse,
+    VoucherValidateRequest,
+    VoucherValidateResponse,
 )
 
 # --- Business constants ---
@@ -103,6 +105,58 @@ def preview_voucher_discount(subtotal_vnd: int, voucher: asyncpg.Record | None) 
     if cap is not None:
         discount = min(discount, int(cap))
     return max(0, min(discount, subtotal_vnd))
+
+
+async def validate_voucher(
+    pool: asyncpg.Pool, body: VoucherValidateRequest
+) -> VoucherValidateResponse:
+    """Validate a voucher code and preview its discount without redeeming it."""
+    code = body.code.strip().upper()
+    if not code:
+        return VoucherValidateResponse(
+            valid=False, code="", discount_vnd=0, message="Vui lòng nhập mã giảm giá."
+        )
+
+    async with pool.acquire() as conn:
+        voucher = await repo.get_voucher_by_code(conn, code)
+
+    if voucher is None:
+        return VoucherValidateResponse(
+            valid=False, code=code, discount_vnd=0, message="Mã giảm giá không tồn tại."
+        )
+    if not voucher["is_active"]:
+        return VoucherValidateResponse(
+            valid=False, code=code, discount_vnd=0, message="Mã giảm giá hiện không còn hiệu lực."
+        )
+    now = datetime.now(UTC)
+    if now < voucher["start_at"] or now > voucher["end_at"]:
+        return VoucherValidateResponse(
+            valid=False,
+            code=code,
+            discount_vnd=0,
+            message="Mã giảm giá chưa bắt đầu hoặc đã hết hạn.",
+        )
+    min_order = int(voucher["min_order_vnd"])
+    if body.subtotal_vnd < min_order:
+        return VoucherValidateResponse(
+            valid=False,
+            code=code,
+            discount_vnd=0,
+            message=f"Đơn hàng cần tối thiểu {min_order:,}đ để áp dụng mã này.",
+        )
+    limit = voucher["usage_limit"]
+    if limit is not None and int(voucher["used_count"]) >= int(limit):
+        return VoucherValidateResponse(
+            valid=False, code=code, discount_vnd=0, message="Mã giảm giá đã hết lượt sử dụng."
+        )
+
+    discount = preview_voucher_discount(body.subtotal_vnd, voucher)
+    return VoucherValidateResponse(
+        valid=discount > 0,
+        code=code,
+        discount_vnd=discount,
+        message=None if discount > 0 else "Mã giảm giá không áp dụng cho giá trị đơn hàng này.",
+    )
 
 
 def allocate_discount(line_totals: list[int], discount_vnd: int) -> list[int]:
@@ -257,8 +311,10 @@ async def replace_cart_items(
 async def checkout(
     pool: asyncpg.Pool, user: CurrentUser, body: CheckoutRequest, *, ip_hmac: str
 ) -> CheckoutResponse:
-    if body.fulfillment == "SHIP" and not (body.shipping_address or "").strip():
-        raise_api_error(422, ErrorCode.VALIDATION_ERROR, "shipping_address is required for SHIP")
+    if body.fulfillment == "DELIVERY" and not (body.shipping_address or "").strip():
+        raise_api_error(
+            422, ErrorCode.VALIDATION_ERROR, "shipping_address is required for DELIVERY"
+        )
     if body.fulfillment == "BOPIS" and body.pickup_warehouse_id is None:
         raise_api_error(
             422, ErrorCode.VALIDATION_ERROR, "pickup_warehouse_id is required for BOPIS"

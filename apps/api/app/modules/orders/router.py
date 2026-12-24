@@ -18,6 +18,8 @@ from app.modules.orders.schemas import (
     OrderDetail,
     OrderListResponse,
     ReceiptVerifyResponse,
+    VoucherValidateRequest,
+    VoucherValidateResponse,
 )
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -77,6 +79,20 @@ async def put_cart_items(
     user: Annotated[CurrentUser, Depends(get_current_user)],
 ) -> CartResponse:
     return await service.replace_cart_items(pool, user, body)
+
+
+@router.post(
+    "/vouchers/validate",
+    operation_id="orders_validate_voucher",
+    response_model=VoucherValidateResponse,
+    dependencies=[Depends(_cart_rate_limit)],
+    responses=_ERR,
+)
+async def validate_voucher(
+    body: VoucherValidateRequest,
+    pool: Pool,
+) -> VoucherValidateResponse:
+    return await service.validate_voucher(pool, body)
 
 
 @router.post(

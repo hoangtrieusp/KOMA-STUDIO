@@ -113,6 +113,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       maxAge,
     });
 
+    const upstreamCookies =
+      typeof upstream.headers.getSetCookie === "function" ? upstream.headers.getSetCookie() : [];
+    for (const rawCookie of upstreamCookies) {
+      if (rawCookie.startsWith("koma_refresh_token=")) {
+        response.headers.append("set-cookie", rawCookie);
+      }
+    }
+
     return response;
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === "TimeoutError";

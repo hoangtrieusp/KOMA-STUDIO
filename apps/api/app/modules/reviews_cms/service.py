@@ -19,6 +19,8 @@ from app.modules.reviews_cms.schemas import (
     AspectSummaryItem,
     AspectSummaryResponse,
     ModulePingResponse,
+    NewsletterSubscribeRequest,
+    NewsletterSubscribeResponse,
     ReviewCreateRequest,
     ReviewCreateResponse,
     ReviewItem,
@@ -199,3 +201,32 @@ async def my_affiliate(pool: asyncpg.Pool, user: CurrentUser) -> AffiliateMeResp
         order_count=sum(int(r["orders"]) for r in totals),
         referral_link=referral_link(partner["code"]) if partner["status"] == "ACTIVE" else None,
     )
+
+
+async def subscribe_newsletter(
+    pool: asyncpg.Pool,
+    *,
+    payload: NewsletterSubscribeRequest,
+    ip_hmac: str,
+) -> NewsletterSubscribeResponse:
+    email = payload.email.strip().lower()
+    if "@" not in email or "." not in email.split("@", 1)[-1]:
+        raise_api_error(422, ErrorCode.VALIDATION_ERROR, "Địa chỉ email không hợp lệ.")
+    if not payload.marketing_opt_in:
+        raise_api_error(
+            422,
+            ErrorCode.VALIDATION_ERROR,
+            "Cần đồng ý nhận thông tin khuyến mãi theo quy định bảo vệ dữ liệu cá nhân.",
+        )
+    try:
+        async with pool.acquire() as conn:
+            sub_id = await repo.insert_newsletter_subscriber(
+                conn,
+                email=email,
+                marketing_opt_in=True,
+                source=payload.source.strip() or "storefront",
+                ip_hmac=ip_hmac,
+            )
+    except asyncpg.UniqueViolationError:
+        raise_api_error(409, ErrorCode.CONFLICT, "Email này đã đăng ký nhận bản tin.")
+    return NewsletterSubscribeResponse(id=sub_id, email=email, subscribed=True)

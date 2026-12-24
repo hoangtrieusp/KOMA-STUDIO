@@ -46,6 +46,18 @@ class CartResponse(BaseModel):
     voucher_code: str | None = None
 
 
+class VoucherValidateRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=32)
+    subtotal_vnd: VndAmount = Field(ge=0)
+
+
+class VoucherValidateResponse(BaseModel):
+    valid: bool
+    code: str
+    discount_vnd: VndAmount = 0
+    message: str | None = None
+
+
 # --- Checkout ---
 class CheckoutRequest(BaseModel):
     fulfillment: Literal["DELIVERY", "BOPIS"]

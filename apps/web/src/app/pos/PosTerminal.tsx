@@ -1,0 +1,769 @@
+"use client";
+
+import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Barcode,
+  Printer,
+  ReceiptText,
+  RotateCcw,
+  ScanLine,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
+import { preparePosBarcodeScanner } from "@/lib/pos-barcode";
+import { decodeEan13FromVideo } from "@/lib/pos-camera-scan";
+import { formatVnd } from "@/lib/format";
+
+/*
+ * POS terminal for KOMA STUDIO.
+ *
+ * NOTE: the generated `@koma/contracts` on this branch does not yet expose the
+ * `/api/v1/pos/*` endpoints, so the terminal talks to the same-origin BFF and
+ * declares the response shapes it uses locally. When contracts are regenerated
+ * from the backend these local types can be swapped for `components["schemas"]`.
+ */
+
+interface ScanResult {
+  variant_id: string;
+  product_id: string;
+  sku: string;
+  ean13: string;
+  name: string;
+  color: string;
+  size: string;
+  list_price_vnd: number;
+  sale_price_vnd: number;
+  available_at_branch: number;
+  warehouse_code: string;
+}
+
+interface PosLine {
+  variant_id: string;
+  sku: string;
+  name: string;
+  variant_label: string;
+  unit_price_vnd: number;
+  available: number;
+  qty: number;
+}
+
+interface PosOrderResult {
+  id: string;
+  order_code: string;
+  total_vnd: number;
+  discount_vnd: number;
+  subtotal_vnd: number;
+  payment_status: string;
+  receipt_signature?: string | null;
+  items: { variant_id: string; name: string; qty: number; unit_price_vnd: number }[];
+}
+
+interface ShiftSummary {
+  warehouse_code: string;
+  shift_date: string;
+  total_orders: number;
+  gross_revenue_vnd: number;
+  refunds_vnd: number;
+  net_revenue_vnd: number;
+  by_payment: { payment_method: string; orders: number; gross_vnd: number }[];
+}
+
+type PaymentMethod = "CASH" | "QR" | "CARD" | "COD";
+
+const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+  CASH: "Tiền mặt",
+  QR: "Chuyển khoản QR",
+  CARD: "Thẻ",
+  COD: "Thu khi giao",
+};
+
+const EAN13_PREFIX = "893";
+
+function isEan13(value: string): boolean {
+  return /^\d{13}$/.test(value) && value.startsWith(EAN13_PREFIX);
+}
+
+// Stable server snapshot for useSyncExternalStore-based hydration flags.
+const noopSubscribe = () => () => undefined;
+
+export function PosTerminal() {
+  const hydrated = useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
+
+  const [barcode, setBarcode] = useState("");
+  const [lines, setLines] = useState<PosLine[]>([]);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [voucherCode, setVoucherCode] = useState("");
+  const [voucherMessage, setVoucherMessage] = useState<string | null>(null);
+  const [discountVnd, setDiscountVnd] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
+  const [placing, setPlacing] = useState(false);
+  const [order, setOrder] = useState<PosOrderResult | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [shift, setShift] = useState<ShiftSummary | null>(null);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [exchangeOpen, setExchangeOpen] = useState(false);
+  const [exchangeReason, setExchangeReason] = useState("");
+  const [exchangeBusy, setExchangeBusy] = useState(false);
+  const [exchangeResult, setExchangeResult] = useState<{
+    refund_vnd: number;
+    restocked_qty: number;
+    status: string;
+  } | null>(null);
+  const [exchangeError, setExchangeError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraStopRef = useRef<(() => void) | null>(null);
+  // Mirror of the scan handler for the camera loop (avoids stale closures/restarts).
+  const scanHandlerRef = useRef<((code: string) => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    return () => cameraStopRef.current?.();
+  }, []);
+
+  useEffect(() => {
+    if (!order) return;
+    fetch("/api/backend/api/v1/pos/shift-summary", { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: ShiftSummary | null) => {
+        if (data) setShift(data);
+      })
+      .catch(() => undefined);
+  }, [order]);
+
+  const subtotal = lines.reduce((sum, l) => sum + l.unit_price_vnd * l.qty, 0);
+  const total = Math.max(0, subtotal - discountVnd);
+
+  async function handleScan(rawValue: string, event?: FormEvent) {
+    event?.preventDefault();
+    const code = rawValue.trim();
+    if (!code || scanning) return;
+    if (!isEan13(code)) {
+      setScanError("Mã vạch phải là EAN-13 hợp lệ, bắt đầu bằng 893 (KOMA STUDIO).");
+      return;
+    }
+
+    setScanning(true);
+    setScanError(null);
+    try {
+      const res = await fetch(`/api/backend/api/v1/pos/scan/${encodeURIComponent(code)}`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (res.status === 404) {
+        setScanError(`Không tìm thấy sản phẩm với mã ${code} tại chi nhánh này.`);
+        return;
+      }
+      if (!res.ok) {
+        setScanError("Không thể quét mã lúc này. Vui lòng thử lại.");
+        return;
+      }
+      const item = (await res.json()) as ScanResult;
+      if (item.available_at_branch <= 0) {
+        setScanError(`${item.name} (${item.size}/${item.color}) đã hết hàng tại quầy.`);
+        return;
+      }
+
+      setBarcode("");
+      setLines((prev) => {
+        const existing = prev.find((l) => l.variant_id === item.variant_id);
+        if (existing) {
+          if (existing.qty + 1 > item.available_at_branch) {
+            setScanError(`Chỉ còn ${item.available_at_branch} sản phẩm cho mã này.`);
+            return prev;
+          }
+          return prev.map((l) =>
+            l.variant_id === item.variant_id ? { ...l, qty: l.qty + 1 } : l,
+          );
+        }
+        return [
+          ...prev,
+          {
+            variant_id: item.variant_id,
+            sku: item.sku,
+            name: item.name,
+            variant_label: [item.size, item.color].filter(Boolean).join(" · "),
+            unit_price_vnd: item.sale_price_vnd,
+            available: item.available_at_branch,
+            qty: 1,
+          },
+        ];
+      });
+    } catch {
+      setScanError("Không thể kết nối máy chủ POS.");
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  // Keep the camera decode loop pointing at the latest scan handler.
+  useEffect(() => {
+    scanHandlerRef.current = (code: string) => handleScan(code);
+  });
+
+  async function handleOpenCamera() {
+    setCameraError(null);
+    try {
+      await preparePosBarcodeScanner();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+      });
+      const video = videoRef.current;
+      if (!video) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      video.srcObject = stream;
+      await video.play();
+      setCameraActive(true);
+
+      // Decode loop: one frame roughly every 350ms, paused while a scan is in flight.
+      let stopped = false;
+      let lastCode: string | null = null;
+      let lastCodeAt = 0;
+      let timer: number | undefined;
+      const tick = async () => {
+        if (stopped) return;
+        try {
+          const code = await decodeEan13FromVideo(video);
+          const now = Date.now();
+          if (code && (code !== lastCode || now - lastCodeAt > 2500)) {
+            lastCode = code;
+            lastCodeAt = now;
+            await scanHandlerRef.current?.(code);
+          }
+        } catch {
+          // Ignore per-frame decode errors (blur, no symbol) and keep scanning.
+        }
+        if (!stopped) timer = window.setTimeout(tick, 350);
+      };
+      timer = window.setTimeout(tick, 350);
+
+      cameraStopRef.current = () => {
+        stopped = true;
+        if (timer !== undefined) window.clearTimeout(timer);
+        stream.getTracks().forEach((t) => t.stop());
+      };
+    } catch {
+      setCameraError(
+        "Không mở được camera hoặc trình duyệt không hỗ trợ quét. Bạn có thể nhập mã vạch thủ công.",
+      );
+    }
+  }
+
+  function stopCamera() {
+    cameraStopRef.current?.();
+    cameraStopRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setCameraActive(false);
+  }
+
+  function updateQty(variantId: string, delta: number) {
+    setLines((prev) =>
+      prev
+        .map((l) =>
+          l.variant_id === variantId
+            ? { ...l, qty: Math.min(l.available, Math.max(0, l.qty + delta)) }
+            : l,
+        )
+        .filter((l) => l.qty > 0),
+    );
+  }
+
+  async function handleApplyVoucher() {
+    const code = voucherCode.trim();
+    if (!code) {
+      setVoucherMessage("Vui lòng nhập mã giảm giá.");
+      return;
+    }
+    setVoucherMessage(null);
+    try {
+      const res = await fetch("/api/backend/api/v1/orders/vouchers/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ code, subtotal_vnd: subtotal }),
+      });
+      if (!res.ok) {
+        setVoucherMessage("Không kiểm tra được mã giảm giá lúc này.");
+        return;
+      }
+      const data = (await res.json()) as {
+        valid: boolean;
+        discount_vnd?: number;
+        message?: string;
+      };
+      if (!data.valid) {
+        setDiscountVnd(0);
+        setVoucherMessage(data.message || "Mã giảm giá không hợp lệ hoặc đã hết hạn.");
+        return;
+      }
+      setDiscountVnd(data.discount_vnd ?? 0);
+      setVoucherMessage(`Đã áp dụng: giảm ${formatVnd(data.discount_vnd ?? 0)}.`);
+    } catch {
+      setVoucherMessage("Không thể kết nối máy chủ.");
+    }
+  }
+
+  async function handleCheckout() {
+    if (lines.length === 0 || placing) return;
+    setPlacing(true);
+    setCheckoutError(null);
+    try {
+      const res = await fetch("/api/backend/api/v1/pos/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          idempotency_key: crypto.randomUUID(),
+          items: lines.map((l) => ({ variant_id: l.variant_id, qty: l.qty })),
+          payment_method: paymentMethod,
+          voucher_code: voucherCode.trim() || null,
+        }),
+      });
+      if (!res.ok) {
+        setCheckoutError(
+          res.status === 409 || res.status === 422
+            ? "Không thể tạo đơn: tồn kho hoặc mã giảm giá vừa thay đổi. Kiểm tra lại rồi thử lại."
+            : "Không thể tạo đơn hàng tại quầy. Vui lòng thử lại.",
+        );
+        return;
+      }
+      const data = (await res.json()) as PosOrderResult;
+      setOrder(data);
+      setLines([]);
+      setVoucherCode("");
+      setDiscountVnd(0);
+      setVoucherMessage(null);
+    } catch {
+      setCheckoutError("Không thể kết nối máy chủ POS.");
+    } finally {
+      setPlacing(false);
+    }
+  }
+
+  function startNewOrder() {
+    setOrder(null);
+    setCheckoutError(null);
+    setExchangeOpen(false);
+    setExchangeResult(null);
+    setExchangeError(null);
+    setExchangeReason("");
+  }
+
+  /**
+   * In-counter exchange/return: sends the sold lines back with their condition.
+   * The backend restocks returned goods and computes the refund (BIGINT VND).
+   */
+  async function handleExchange() {
+    if (!order || exchangeBusy) return;
+    setExchangeBusy(true);
+    setExchangeError(null);
+    try {
+      const res = await fetch(
+        `/api/backend/api/v1/pos/orders/${encodeURIComponent(order.id)}/exchange`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            idempotency_key: crypto.randomUUID(),
+            items: order.items.map((item) => ({
+              variant_id: item.variant_id,
+              qty: item.qty,
+              condition: "NEW",
+            })),
+            reason: exchangeReason.trim() || "Đổi/trả tại quầy",
+          }),
+        },
+      );
+      if (!res.ok) {
+        setExchangeError(
+          res.status === 409 || res.status === 422
+            ? "Không thể đổi/trả: đơn hàng đã thay đổi hoặc đã được xử lý trước đó."
+            : "Không thể xử lý đổi/trả lúc này. Vui lòng thử lại.",
+        );
+        return;
+      }
+      const data = (await res.json()) as {
+        refund_vnd: number;
+        restocked_qty: number;
+        status: string;
+      };
+      setExchangeResult(data);
+    } catch {
+      setExchangeError("Không thể kết nối máy chủ POS.");
+    } finally {
+      setExchangeBusy(false);
+    }
+  }
+
+  if (!hydrated) {
+    return <p className="text-sm text-stone-500">Đang khởi động quầy bán hàng…</p>;
+  }
+
+  if (order) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-6">
+          <h1 className="text-lg font-semibold text-emerald-900">Đơn hàng đã tạo</h1>
+          <p className="mt-1 text-sm text-emerald-800">
+            Mã đơn: <span className="font-mono font-semibold">{order.order_code}</span>
+          </p>
+          <ul className="mt-3 divide-y divide-emerald-200/70 text-sm">
+            {order.items.map((item, idx) => (
+              <li key={idx} className="flex justify-between py-1.5">
+                <span>
+                  {item.name} × {item.qty}
+                </span>
+                <span className="tabular-nums">{formatVnd(item.unit_price_vnd * item.qty)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 space-y-1 border-t border-emerald-200 pt-3 text-sm">
+            <div className="flex justify-between">
+              <span>Tạm tính</span>
+              <span className="tabular-nums">{formatVnd(order.subtotal_vnd)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Giảm giá</span>
+              <span className="tabular-nums">−{formatVnd(order.discount_vnd)}</span>
+            </div>
+            <div className="flex justify-between font-semibold">
+              <span>Tổng cộng</span>
+              <span className="tabular-nums">{formatVnd(order.total_vnd)}</span>
+            </div>
+          </div>
+          {order.receipt_signature ? (
+            <p className="mt-3 break-all rounded bg-white/70 p-2 font-mono text-[10px] text-emerald-900">
+              Chữ ký hoá đơn: {order.receipt_signature}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-stone-900 px-5 text-sm font-medium text-white hover:bg-stone-700"
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            In hoá đơn
+          </button>
+          <button
+            type="button"
+            onClick={startNewOrder}
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-stone-300 px-5 text-sm font-medium hover:bg-stone-100"
+          >
+            Đơn mới
+          </button>
+        </div>
+
+        <section className="rounded-xl border border-stone-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              Đổi / trả tại quầy
+            </h2>
+            <button
+              type="button"
+              onClick={() => setExchangeOpen((v) => !v)}
+              className="min-h-[32px] rounded-lg border border-stone-200 px-3 text-xs font-medium hover:bg-stone-100"
+            >
+              {exchangeOpen ? "Đóng" : "Mở"}
+            </button>
+          </div>
+
+          {exchangeOpen ? (
+            <div className="mt-3 space-y-2">
+              <label className="block text-xs font-medium text-stone-600">
+                Lý do (tuỳ chọn)
+                <input
+                  value={exchangeReason}
+                  onChange={(e) => setExchangeReason(e.target.value)}
+                  maxLength={500}
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-3 text-sm focus:border-stone-900 focus:outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void handleExchange()}
+                disabled={exchangeBusy || exchangeResult !== null}
+                className="min-h-[40px] w-full rounded-lg bg-amber-700 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-50"
+              >
+                {exchangeBusy
+                  ? "Đang xử lý…"
+                  : exchangeResult
+                    ? "Đã xử lý đổi/trả"
+                    : `Đổi/trả ${order.items.reduce((n, i) => n + i.qty, 0)} sản phẩm`}
+              </button>
+              {exchangeError ? (
+                <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-800">
+                  {exchangeError}
+                </p>
+              ) : null}
+              {exchangeResult ? (
+                <p className="rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                  Đã hoàn {formatVnd(exchangeResult.refund_vnd)} · nhập lại kho{" "}
+                  {exchangeResult.restocked_qty} sản phẩm · trạng thái {exchangeResult.status}.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+
+        {shift ? <ShiftSummaryCard shift={shift} /> : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <section className="space-y-4">
+        <form onSubmit={(e) => void handleScan(barcode, e)} className="rounded-xl border border-stone-200 bg-white p-4">
+          <label htmlFor="pos-barcode" className="text-xs font-medium text-stone-600">
+            Quét hoặc nhập mã vạch EAN-13 (893…)
+          </label>
+          <div className="mt-1 flex gap-2">
+            <div className="relative flex-1">
+              <Barcode
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-stone-400"
+                aria-hidden="true"
+              />
+              <input
+                id="pos-barcode"
+                autoFocus
+                inputMode="numeric"
+                value={barcode}
+                onChange={(e) => setBarcode(e.target.value)}
+                placeholder="8938505974200"
+                className="min-h-[44px] w-full rounded-lg border border-stone-300 pr-3 pl-9 font-mono text-sm focus:border-stone-900 focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={scanning}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-stone-900 px-4 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+            >
+              <ScanLine className="h-4 w-4" aria-hidden="true" />
+              {scanning ? "Đang quét…" : "Thêm"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleOpenCamera()}
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-stone-300 px-4 text-sm font-medium hover:bg-stone-100"
+            >
+              Camera
+            </button>
+          </div>
+          <video
+            ref={videoRef}
+            muted
+            playsInline
+            className="mt-3 aspect-video w-full rounded-lg bg-stone-900"
+            hidden={!cameraActive}
+          />
+          {cameraActive ? (
+            <button
+              type="button"
+              onClick={stopCamera}
+              className="mt-2 text-xs font-medium text-stone-500 underline hover:text-stone-900"
+            >
+              Tắt camera
+            </button>
+          ) : null}
+          {cameraError ? <p className="mt-2 text-xs text-amber-700">{cameraError}</p> : null}
+          {scanError ? (
+            <p className="mt-2 flex items-start gap-1.5 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {scanError}
+            </p>
+          ) : null}
+        </form>
+
+        <div className="rounded-xl border border-stone-200 bg-white">
+          <h2 className="border-b border-stone-200 px-4 py-3 text-sm font-semibold">
+            Giỏ quầy ({lines.length} sản phẩm)
+          </h2>
+          {lines.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-stone-500">
+              Chưa có sản phẩm. Quét mã vạch để thêm.
+            </p>
+          ) : (
+            <ul className="divide-y divide-stone-100">
+              {lines.map((line) => (
+                <li key={line.variant_id} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{line.name}</p>
+                    <p className="text-xs text-stone-500">
+                      {line.variant_label} · {line.sku}
+                    </p>
+                    <p className="mt-0.5 text-xs font-semibold tabular-nums">
+                      {formatVnd(line.unit_price_vnd)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Giảm số lượng"
+                      onClick={() => updateQty(line.variant_id, -1)}
+                      className="h-8 w-8 rounded-md border border-stone-200 text-sm hover:bg-stone-100"
+                    >
+                      −
+                    </button>
+                    <span className="w-8 text-center text-sm tabular-nums">{line.qty}</span>
+                    <button
+                      type="button"
+                      aria-label="Tăng số lượng"
+                      onClick={() => updateQty(line.variant_id, 1)}
+                      className="h-8 w-8 rounded-md border border-stone-200 text-sm hover:bg-stone-100"
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Xoá dòng"
+                      onClick={() => updateQty(line.variant_id, -line.qty)}
+                      className="ml-1 flex h-8 w-8 items-center justify-center rounded-md text-stone-400 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      <aside className="h-fit space-y-4 rounded-xl border border-stone-200 bg-white p-4">
+        <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+          <ReceiptText className="h-4 w-4" aria-hidden="true" />
+          Thanh toán tại quầy
+        </h2>
+
+        <div>
+          <label htmlFor="pos-voucher" className="text-xs font-medium text-stone-600">
+            Mã giảm giá
+          </label>
+          <div className="mt-1 flex gap-2">
+            <input
+              id="pos-voucher"
+              value={voucherCode}
+              onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+              placeholder="KOMA10"
+              className="min-h-[40px] flex-1 rounded-lg border border-stone-300 px-3 text-sm uppercase focus:border-stone-900 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => void handleApplyVoucher()}
+              className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-xs font-medium hover:bg-stone-100"
+            >
+              Áp dụng
+            </button>
+          </div>
+          {voucherMessage ? (
+            <p className="mt-1 text-[11px] text-stone-600">{voucherMessage}</p>
+          ) : null}
+        </div>
+
+        <fieldset>
+          <legend className="text-xs font-medium text-stone-600">Phương thức thanh toán</legend>
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            {(Object.keys(PAYMENT_LABELS) as PaymentMethod[]).map((method) => (
+              <button
+                key={method}
+                type="button"
+                aria-pressed={paymentMethod === method}
+                onClick={() => setPaymentMethod(method)}
+                className={`min-h-[40px] rounded-lg border px-2 text-xs font-medium ${
+                  paymentMethod === method
+                    ? "border-stone-900 bg-stone-900 text-white"
+                    : "border-stone-300 bg-white hover:bg-stone-100"
+                }`}
+              >
+                {PAYMENT_LABELS[method]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <dl className="space-y-1.5 border-t border-stone-200 pt-3 text-sm">
+          <div className="flex justify-between">
+            <dt className="text-stone-500">Tạm tính</dt>
+            <dd className="tabular-nums">{formatVnd(subtotal)}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-stone-500">Giảm giá</dt>
+            <dd className="tabular-nums">−{formatVnd(discountVnd)}</dd>
+          </div>
+          <div className="flex justify-between text-base font-semibold">
+            <dt>Khách phải trả</dt>
+            <dd className="tabular-nums">{formatVnd(total)}</dd>
+          </div>
+        </dl>
+
+        {checkoutError ? (
+          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-800">
+            {checkoutError}
+          </p>
+        ) : null}
+
+        <button
+          type="button"
+          onClick={() => void handleCheckout()}
+          disabled={lines.length === 0 || placing}
+          className="flex min-h-[48px] w-full items-center justify-center rounded-lg bg-stone-900 text-sm font-semibold text-white hover:bg-stone-700 disabled:opacity-40"
+        >
+          {placing ? "Đang tạo đơn…" : `Thu tiền · ${formatVnd(total)}`}
+        </button>
+
+        <p className="flex items-center gap-1 text-[11px] text-stone-400">
+          <RotateCcw className="h-3 w-3" aria-hidden="true" />
+          Đổi/trả tại quầy hỗ trợ sau khi tạo đơn.
+        </p>
+      </aside>
+    </div>
+  );
+}
+
+function ShiftSummaryCard({ shift }: { shift: ShiftSummary }) {
+  return (
+    <section className="rounded-xl border border-stone-200 bg-white p-4">
+      <h2 className="text-sm font-semibold">
+        Ca bán hàng {shift.shift_date} · {shift.warehouse_code}
+      </h2>
+      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        <div>
+          <dt className="text-[11px] text-stone-500 uppercase">Số đơn</dt>
+          <dd className="font-semibold tabular-nums">{shift.total_orders}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] text-stone-500 uppercase">Doanh thu</dt>
+          <dd className="font-semibold tabular-nums">{formatVnd(shift.gross_revenue_vnd)}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] text-stone-500 uppercase">Hoàn tiền</dt>
+          <dd className="font-semibold tabular-nums">{formatVnd(shift.refunds_vnd)}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] text-stone-500 uppercase">Thực thu</dt>
+          <dd className="font-semibold tabular-nums">{formatVnd(shift.net_revenue_vnd)}</dd>
+        </div>
+      </dl>
+      {shift.by_payment.length > 0 ? (
+        <ul className="mt-3 flex flex-wrap gap-2 text-[11px]">
+          {shift.by_payment.map((p) => (
+            <li key={p.payment_method} className="rounded-full bg-stone-100 px-2.5 py-1">
+              {p.payment_method}: {p.orders} đơn · {formatVnd(p.gross_vnd)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
