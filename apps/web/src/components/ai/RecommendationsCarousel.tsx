@@ -21,6 +21,13 @@ export interface RecommendationsCarouselProps {
   limit?: number;
 }
 
+const WAREHOUSE_DISPLAY_LABEL: Record<string, string> = {
+  "HUB-HCM": "Thịnh hành tại TP. HCM",
+  "HCM-Q1": "Thịnh hành tại Quận 1",
+  "HCM-TD": "Thịnh hành tại Thủ Đức",
+  "HN-CG": "Thịnh hành tại Hà Nội",
+};
+
 /**
  * Reusable Storefront M3 RecSys S1-S4 carousel widget (SV1 drop-in for SV2/SV3 pages).
  */
@@ -30,7 +37,7 @@ export function RecommendationsCarousel({
   userId,
   anchorProductId,
   anchorProductIds,
-  warehouseCode = "HCM_HUB",
+  warehouseCode = "HUB-HCM",
   limit = 6,
 }: RecommendationsCarouselProps) {
   const [data, setData] = useState<RecResponse | null>(null);
@@ -86,7 +93,7 @@ export function RecommendationsCarousel({
         </h2>
         {data?.inference_mode === "fallback_rule" && (
           <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-            Xu hướng kho {data.warehouse_code}
+            {WAREHOUSE_DISPLAY_LABEL[data.warehouse_code] ?? "Xu hướng nổi bật"}
           </span>
         )}
       </div>
