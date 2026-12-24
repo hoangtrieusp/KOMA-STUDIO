@@ -104,6 +104,7 @@ class RecItem(BaseModel):
     slug: str
     category_slug: str | None = None
     price_vnd: int
+    thumbnail_url: str | None = None
     available_qty: int = Field(ge=0)
     in_stock: bool
     rank: int = Field(ge=1)

@@ -3570,6 +3570,8 @@ export interface components {
             score: number;
             /** Slug */
             slug: string;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
         };
         /** RecResponse */
         RecResponse: {

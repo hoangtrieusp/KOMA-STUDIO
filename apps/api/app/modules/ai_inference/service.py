@@ -266,6 +266,11 @@ async def get_recommendations(
             slug=str(r["slug"]),
             category_slug=str(r["category_slug"]) if r["category_slug"] is not None else None,
             price_vnd=int(r["price_vnd"]),
+            thumbnail_url=(
+                str(r["thumbnail_url"])
+                if "thumbnail_url" in r and r["thumbnail_url"] is not None
+                else None
+            ),
             available_qty=int(r["available_qty"]),
             in_stock=int(r["available_qty"]) > 0,
             rank=idx + 1,

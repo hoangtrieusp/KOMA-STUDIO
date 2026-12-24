@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AiSearchPanel } from "@/components/ai/AiSearchPanel";
 import { RecommendationsCarousel } from "@/components/ai/RecommendationsCarousel";
+import { CatalogBrowser } from "@/components/storefront/CatalogBrowser";
 import { buildBreadcrumbJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -24,20 +25,29 @@ export default function ProductsPage() {
   ]);
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-10">
+    <main className="mx-auto w-full max-w-6xl space-y-10 px-4 py-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
       />
-      <header className="mb-6">
+      <header>
         <h1 className="text-2xl font-semibold tracking-tight">Bộ sưu tập</h1>
         <p className="mt-1 text-sm text-neutral-600">
-          Lọc theo danh mục, kích cỡ, màu sắc hoặc mô tả bằng AI.
+          Lọc theo danh mục, kích cỡ, giá bán hoặc mô tả phong cách bằng AI.
         </p>
       </header>
-      <Suspense fallback={<p className="text-sm text-neutral-500">Đang tải bộ lọc…</p>}>
-        <AiSearchPanel limit={12} />
+
+      <Suspense fallback={<p className="text-sm text-neutral-500">Đang tải danh mục…</p>}>
+        <CatalogBrowser />
       </Suspense>
+
+      <section className="rounded-2xl border border-neutral-200 bg-white p-5">
+        <h2 className="mb-3 text-base font-semibold">Tìm theo phong cách hoặc hình ảnh (AI)</h2>
+        <Suspense fallback={<p className="text-sm text-neutral-500">Đang tải tìm kiếm AI…</p>}>
+          <AiSearchPanel limit={8} />
+        </Suspense>
+      </section>
+
       <RecommendationsCarousel surface="S4" title="Gợi ý nổi bật" />
     </main>
   );

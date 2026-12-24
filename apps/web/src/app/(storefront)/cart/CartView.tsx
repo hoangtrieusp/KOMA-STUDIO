@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSyncExternalStore, useState } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
+import { KomaImage } from "@/components/KomaImage";
 import { type AppliedVoucher, VoucherBox } from "@/components/storefront/VoucherBox";
 import {
   cartSubtotal,
@@ -21,7 +22,7 @@ export function CartView() {
 
   if (lines.length === 0) {
     return (
-      <div className="rounded-lg border border-neutral-200 bg-white p-6 text-center">
+      <div className="rounded-xl border border-neutral-200 bg-white p-8 text-center">
         <p className="text-sm text-neutral-600">Giỏ hàng đang trống.</p>
         <Link
           href="/products"
@@ -34,17 +35,25 @@ export function CartView() {
   }
 
   const subtotal = cartSubtotal(lines);
+  const discount = Math.min(voucher?.discount_vnd ?? 0, subtotal);
+  const estimatedTotal = Math.max(0, subtotal - discount);
   const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD_VND - subtotal);
 
   return (
-    <div className="grid gap-6 md:grid-cols-[1fr_320px]">
-      <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-white">
+    <div className="grid gap-6 md:grid-cols-[1fr_340px]">
+      <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
         {lines.map((line) => (
           <li key={line.variant_id} className="flex items-center gap-4 p-4">
+            <Link
+              href={`/products/${line.slug}`}
+              className="w-16 shrink-0 overflow-hidden rounded-lg border border-neutral-200"
+            >
+              <KomaImage src={line.image_src ?? ""} alt={line.name} sizes="64px" />
+            </Link>
             <div className="min-w-0 flex-1">
               <Link
                 href={`/products/${line.slug}`}
-                className="truncate text-sm font-medium hover:underline"
+                className="line-clamp-2 text-sm font-medium hover:underline"
               >
                 {line.name}
               </Link>
@@ -56,16 +65,16 @@ export function CartView() {
                 type="button"
                 aria-label="Giảm số lượng"
                 onClick={() => updateCartQty(line.variant_id, line.qty - 1)}
-                className="flex h-8 w-8 items-center justify-center rounded-md border border-neutral-200 hover:bg-neutral-100"
+                className="flex h-9 w-9 items-center justify-center rounded-md border border-neutral-200 hover:bg-neutral-100"
               >
                 <Minus className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-              <span className="w-8 text-center text-sm tabular-nums">{line.qty}</span>
+              <span className="w-8 text-center text-sm font-medium tabular-nums">{line.qty}</span>
               <button
                 type="button"
                 aria-label="Tăng số lượng"
                 onClick={() => updateCartQty(line.variant_id, line.qty + 1)}
-                className="flex h-8 w-8 items-center justify-center rounded-md border border-neutral-200 hover:bg-neutral-100"
+                className="flex h-9 w-9 items-center justify-center rounded-md border border-neutral-200 hover:bg-neutral-100"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -73,9 +82,9 @@ export function CartView() {
                 type="button"
                 aria-label="Xoá sản phẩm"
                 onClick={() => updateCartQty(line.variant_id, 0)}
-                className="ml-1 flex h-8 w-8 items-center justify-center rounded-md text-neutral-400 hover:bg-red-50 hover:text-red-600"
+                className="ml-1 flex h-9 w-9 items-center justify-center rounded-md text-neutral-400 hover:bg-red-50 hover:text-red-600"
               >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </li>
@@ -89,7 +98,7 @@ export function CartView() {
           onApplied={setVoucher}
           onCleared={() => setVoucher(null)}
         />
-        <div className="rounded-lg border border-neutral-200 bg-white p-5">
+        <div className="rounded-xl border border-neutral-200 bg-white p-5">
           <h2 className="text-sm font-semibold">Tóm tắt đơn hàng</h2>
           <dl className="mt-3 space-y-1.5 text-sm">
             <div className="flex justify-between">
@@ -99,9 +108,7 @@ export function CartView() {
             {voucher ? (
               <div className="flex justify-between text-emerald-700">
                 <dt>Mã {voucher.code}</dt>
-                <dd className="font-medium tabular-nums">
-                  −{formatVnd(voucher.discount_vnd)}
-                </dd>
+                <dd className="font-medium tabular-nums">−{formatVnd(discount)}</dd>
               </div>
             ) : null}
             <div className="flex justify-between">
@@ -109,6 +116,10 @@ export function CartView() {
               <dd className="font-medium text-emerald-700">
                 {remaining === 0 ? "Miễn phí" : "Tính khi thanh toán"}
               </dd>
+            </div>
+            <div className="flex justify-between border-t border-neutral-200 pt-2 font-semibold">
+              <dt>Tạm tính sau giảm</dt>
+              <dd className="tabular-nums">{formatVnd(estimatedTotal)}</dd>
             </div>
           </dl>
           {remaining > 0 ? (
@@ -118,7 +129,7 @@ export function CartView() {
           ) : null}
           <Link
             href="/checkout"
-            className="mt-4 flex min-h-[44px] items-center justify-center rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700"
+            className="mt-4 flex min-h-[48px] items-center justify-center rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700"
           >
             Tiến hành thanh toán
           </Link>

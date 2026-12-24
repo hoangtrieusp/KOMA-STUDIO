@@ -2,7 +2,17 @@
 
 import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { FileCheck2, LogOut, ShieldOff, UserRound } from "lucide-react";
+import {
+  Download,
+  FileCheck2,
+  LogOut,
+  Package,
+  ShieldCheck,
+  ShieldOff,
+  UserRound,
+  XCircle,
+} from "lucide-react";
+import { formatVnd } from "@/lib/format";
 
 interface SessionUser {
   user_id?: string;
@@ -12,9 +22,68 @@ interface SessionUser {
   warehouse_code?: string | null;
 }
 
+interface OrderSummaryItem {
+  id: string;
+  order_code: string;
+  channel: string;
+  status: string;
+  payment_status: string;
+  total_vnd: number;
+  created_at: string;
+}
+
+interface ReceiptVerifyResult {
+  valid: boolean;
+  order_code: string;
+  signature_version?: string | null;
+}
+
+const ORDER_STATUS_META: Record<string, { label: string; className: string }> = {
+  PENDING: { label: "Chờ xác nhận", className: "bg-amber-50 text-amber-800 border-amber-200" },
+  PENDING_PAYMENT: {
+    label: "Chờ thanh toán",
+    className: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  CONFIRMED: { label: "Đã xác nhận", className: "bg-blue-50 text-blue-800 border-blue-200" },
+  PACKING: { label: "Đang đóng gói", className: "bg-indigo-50 text-indigo-800 border-indigo-200" },
+  SHIPPING: { label: "Đang giao", className: "bg-indigo-50 text-indigo-800 border-indigo-200" },
+  COMPLETED: {
+    label: "Hoàn thành",
+    className: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  },
+  DELIVERED: {
+    label: "Đã giao",
+    className: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  },
+  CANCELLED: { label: "Đã huỷ", className: "bg-neutral-100 text-neutral-600 border-neutral-200" },
+  RETURNED: { label: "Đã trả hàng", className: "bg-red-50 text-red-700 border-red-200" },
+};
+
+const PAYMENT_STATUS_LABEL: Record<string, string> = {
+  UNPAID: "Chưa thanh toán",
+  PENDING: "Chờ thanh toán",
+  PAID: "Đã thanh toán",
+  REFUNDED: "Đã hoàn tiền",
+  PARTIALLY_REFUNDED: "Hoàn một phần",
+};
+
+const CANCELLABLE_STATUSES = new Set(["PENDING", "PENDING_PAYMENT", "CONFIRMED"]);
+
+function formatOrderDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
 /**
- * Customer account surface: session card, affiliate entry, and the PDPL
- * "right to erasure" request (anonymize) which always requires the password.
+ * Customer account surface: session card, order history (with 1-click receipt
+ * verify/PDF & cancellation), affiliate entry, and PDPL anonymize request.
  */
 export function AccountPanel() {
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -107,23 +176,35 @@ export function AccountPanel() {
 
   if (!user) {
     return (
-      <div className="rounded-lg border border-neutral-200 bg-white p-6">
-        <p className="text-sm text-neutral-700">Bạn chưa đăng nhập.</p>
+      <div className="rounded-xl border border-neutral-200 bg-white p-6">
+        <h2 className="text-base font-semibold">Bạn chưa đăng nhập</h2>
+        <p className="mt-1 text-sm text-neutral-600">
+          Đăng nhập hoặc tạo tài khoản để xem lịch sử đơn hàng, theo dõi giao vận và tải hoá đơn
+          điện tử có chữ ký số.
+        </p>
         {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
-        <Link
-          href="/admin/login"
-          className="mt-4 inline-flex min-h-[44px] items-center rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700"
-        >
-          Đăng nhập
-        </Link>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            href="/login?next=/account"
+            className="inline-flex min-h-[44px] items-center rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white hover:bg-neutral-700"
+          >
+            Đăng nhập
+          </Link>
+          <Link
+            href="/register?next=/account"
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-neutral-300 px-5 text-sm font-medium text-neutral-800 hover:bg-neutral-100"
+          >
+            Đăng ký tài khoản
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <section className="rounded-lg border border-neutral-200 bg-white p-5">
-        <div className="flex items-start justify-between gap-4">
+      <section className="rounded-xl border border-neutral-200 bg-white p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-100">
               <UserRound className="h-5 w-5 text-neutral-700" aria-hidden="true" />
@@ -139,7 +220,7 @@ export function AccountPanel() {
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-neutral-200 px-3 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-neutral-200 px-3.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             Đăng xuất
@@ -147,22 +228,24 @@ export function AccountPanel() {
         </div>
       </section>
 
-      <ReceiptTools />
+      <OrderHistorySection />
 
-      <section className="rounded-lg border border-neutral-200 bg-white p-5">
+      <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-sm font-semibold">Cộng tác viên (Affiliate)</h2>
         <p className="mt-1 text-xs text-neutral-500">
           Chia sẻ link giới thiệu để nhận hoa hồng cho mỗi đơn hàng thành công.
         </p>
         <Link
           href="/account/affiliate"
-          className="mt-3 inline-flex min-h-[40px] items-center rounded-lg border border-neutral-300 px-4 text-sm font-medium hover:bg-neutral-100"
+          className="mt-3 inline-flex min-h-[44px] items-center rounded-lg border border-neutral-300 px-4 text-sm font-medium hover:bg-neutral-100"
         >
           Quản lý link giới thiệu →
         </Link>
       </section>
 
-      <section className="rounded-lg border border-red-200 bg-red-50/50 p-5">
+      <ManualReceiptLookup />
+
+      <section className="rounded-xl border border-red-200 bg-red-50/50 p-5">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-red-800">
           <ShieldOff className="h-4 w-4" aria-hidden="true" />
           Ẩn danh hoá tài khoản (quyền xoá dữ liệu)
@@ -178,12 +261,12 @@ export function AccountPanel() {
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Mật khẩu hiện tại"
             disabled={submitting}
-            className="min-h-[40px] flex-1 rounded-lg border border-red-200 bg-white px-3 text-sm focus:border-red-500 focus:outline-none"
+            className="min-h-[44px] flex-1 rounded-lg border border-red-200 bg-white px-3 text-sm focus:border-red-500 focus:outline-none"
           />
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-[40px] rounded-lg bg-red-700 px-4 text-sm font-medium text-white hover:bg-red-600 disabled:opacity-50"
+            className="min-h-[44px] rounded-lg bg-red-700 px-4 text-sm font-medium text-white hover:bg-red-600 disabled:opacity-50"
           >
             {submitting ? "Đang xử lý…" : "Xác nhận ẩn danh hoá"}
           </button>
@@ -194,23 +277,225 @@ export function AccountPanel() {
   );
 }
 
-interface ReceiptVerifyResult {
-  valid: boolean;
-  order_code: string;
-  total_vnd: number;
-  channel: string;
-  warehouse_code: string;
-  signature: string;
+function OrderHistorySection() {
+  const [orders, setOrders] = useState<OrderSummaryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [verifyMap, setVerifyMap] = useState<Record<string, string>>({});
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+
+  const loadOrders = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/backend/api/v1/orders?page=1&page_size=20", {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        setError("Không thể tải lịch sử đơn hàng lúc này.");
+        return;
+      }
+      const data = (await res.json()) as { items?: OrderSummaryItem[] };
+      setOrders(Array.isArray(data.items) ? data.items : []);
+    } catch {
+      setError("Không thể kết nối máy chủ đơn hàng.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadOrders(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadOrders]);
+
+  async function handleVerifyOrder(orderId: string) {
+    setActionBusyId(orderId);
+    try {
+      const res = await fetch(
+        `/api/backend/api/v1/orders/${encodeURIComponent(orderId)}/receipt-verify`,
+        { credentials: "include", cache: "no-store" },
+      );
+      if (!res.ok) {
+        setVerifyMap((prev) => ({
+          ...prev,
+          [orderId]: "Đơn chưa có chữ ký hoá đơn (chỉ phát hành sau khi thanh toán).",
+        }));
+        return;
+      }
+      const data = (await res.json()) as ReceiptVerifyResult;
+      setVerifyMap((prev) => ({
+        ...prev,
+        [orderId]: data.valid
+          ? `Chữ ký hợp lệ (${data.signature_version ?? "HMAC-SHA256"})`
+          : "Chữ ký KHÔNG hợp lệ.",
+      }));
+    } catch {
+      setVerifyMap((prev) => ({ ...prev, [orderId]: "Lỗi kết nối khi kiểm tra chữ ký." }));
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
+  async function handleCancelOrder(orderId: string) {
+    const reason = cancelReason.trim() || "Khách hàng yêu cầu huỷ đơn";
+    setActionBusyId(orderId);
+    try {
+      const res = await fetch(`/api/backend/api/v1/orders/${encodeURIComponent(orderId)}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ reason }),
+      });
+      if (!res.ok) {
+        setError("Không thể huỷ đơn hàng này lúc này.");
+        return;
+      }
+      setCancellingId(null);
+      setCancelReason("");
+      await loadOrders();
+    } catch {
+      setError("Không thể kết nối máy chủ để huỷ đơn.");
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
+  return (
+    <section className="rounded-xl border border-neutral-200 bg-white p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          <Package className="h-4 w-4" aria-hidden="true" />
+          Lịch sử đơn hàng
+        </h2>
+        <span className="text-xs text-neutral-500 tabular-nums">{orders.length} đơn</span>
+      </div>
+
+      {error ? (
+        <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+          {error}
+        </p>
+      ) : null}
+
+      {loading ? (
+        <div className="mt-4 space-y-3" aria-busy="true">
+          <div className="h-20 animate-pulse rounded-lg bg-neutral-100" />
+          <div className="h-20 animate-pulse rounded-lg bg-neutral-100" />
+        </div>
+      ) : orders.length === 0 ? (
+        <div className="mt-4 rounded-lg border border-dashed border-neutral-200 p-6 text-center">
+          <p className="text-sm text-neutral-600">Bạn chưa có đơn hàng nào.</p>
+          <Link
+            href="/products"
+            className="mt-3 inline-flex min-h-[40px] items-center rounded-lg bg-neutral-900 px-4 text-xs font-medium text-white hover:bg-neutral-700"
+          >
+            Khám phá bộ sưu tập
+          </Link>
+        </div>
+      ) : (
+        <ul className="mt-4 divide-y divide-neutral-200">
+          {orders.map((order) => {
+            const statusMeta = ORDER_STATUS_META[order.status] ?? {
+              label: order.status,
+              className: "bg-neutral-100 text-neutral-700 border-neutral-200",
+            };
+            const payLabel = PAYMENT_STATUS_LABEL[order.payment_status] ?? order.payment_status;
+            const canCancel = CANCELLABLE_STATUSES.has(order.status);
+            const verifyMsg = verifyMap[order.id];
+
+            return (
+              <li key={order.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="font-mono text-sm font-semibold">{order.order_code}</p>
+                    <p className="text-xs text-neutral-500">
+                      {formatOrderDate(order.created_at)} · {order.channel} · {payLabel}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span
+                      className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusMeta.className}`}
+                    >
+                      {statusMeta.label}
+                    </span>
+                    <p className="mt-1 text-sm font-semibold tabular-nums">
+                      {formatVnd(order.total_vnd)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={actionBusyId === order.id}
+                    onClick={() => void handleVerifyOrder(order.id)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-neutral-300 px-3 text-xs font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-50"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    Kiểm tra chữ ký
+                  </button>
+
+                  {order.payment_status === "PAID" ? (
+                    <a
+                      href={`/api/backend/api/v1/orders/${encodeURIComponent(order.id)}/receipt.pdf`}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-xs font-medium text-white hover:bg-neutral-700"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      Tải hoá đơn PDF
+                    </a>
+                  ) : null}
+
+                  {canCancel ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCancellingId((prev) => (prev === order.id ? null : order.id))
+                      }
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-red-200 px-3 text-xs font-medium text-red-700 hover:bg-red-50"
+                    >
+                      <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      Huỷ đơn
+                    </button>
+                  ) : null}
+                </div>
+
+                {verifyMsg ? (
+                  <p role="status" className="rounded-md bg-neutral-50 px-3 py-1.5 text-xs text-neutral-700">
+                    {verifyMsg}
+                  </p>
+                ) : null}
+
+                {cancellingId === order.id ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
+                    <input
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      placeholder="Lý do huỷ đơn (VD: đổi ý, đặt nhầm size)"
+                      className="min-h-[38px] flex-1 rounded-md border border-red-200 bg-white px-3 text-xs focus:border-red-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={actionBusyId === order.id}
+                      onClick={() => void handleCancelOrder(order.id)}
+                      className="min-h-[38px] rounded-md bg-red-700 px-3.5 text-xs font-medium text-white hover:bg-red-600 disabled:opacity-50"
+                    >
+                      Xác nhận huỷ
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
 }
 
-const RECEIPT_INPUT_CLASS =
-  "min-h-[40px] flex-1 rounded-lg border border-neutral-200 bg-white px-3 font-mono text-xs focus:border-neutral-900 focus:outline-none";
-
-/**
- * Digital receipt tools: verify the HMAC signature of an order receipt and
- * download the signed PDF through the same-origin BFF.
- */
-function ReceiptTools() {
+function ManualReceiptLookup() {
   const [orderId, setOrderId] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState<ReceiptVerifyResult | null>(null);
@@ -251,13 +536,13 @@ function ReceiptTools() {
     : undefined;
 
   return (
-    <section className="rounded-lg border border-neutral-200 bg-white p-5">
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
+    <details className="rounded-xl border border-neutral-200 bg-white p-5">
+      <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
         <FileCheck2 className="h-4 w-4" aria-hidden="true" />
-        Hoá đơn điện tử có chữ ký số
-      </h2>
-      <p className="mt-1 text-xs text-neutral-500">
-        Nhập mã đơn hàng để kiểm tra chữ ký và tải hoá đơn PDF.
+        Tra cứu nhanh hoá đơn theo mã UUID (nâng cao)
+      </summary>
+      <p className="mt-2 text-xs text-neutral-500">
+        Dùng khi bạn muốn kiểm tra chữ ký số hoặc tải hoá đơn PDF bằng mã UUID trực tiếp.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input
@@ -265,7 +550,7 @@ function ReceiptTools() {
           onChange={(e) => setOrderId(e.target.value)}
           placeholder="Mã đơn hàng (UUID)"
           aria-label="Mã đơn hàng"
-          className={RECEIPT_INPUT_CLASS}
+          className="min-h-[40px] flex-1 rounded-lg border border-neutral-200 bg-white px-3 font-mono text-xs focus:border-neutral-900 focus:outline-none"
         />
         <button
           type="button"
@@ -273,18 +558,17 @@ function ReceiptTools() {
           disabled={verifying}
           className="min-h-[40px] rounded-lg border border-neutral-300 px-4 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50"
         >
-          {verifying ? "Đang kiểm tra…" : "Kiểm tra chữ ký"}
+          {verifying ? "Đang kiểm tra…" : "Kiểm tra"}
         </button>
         {downloadHref ? (
           <a
             href={downloadHref}
             className="inline-flex min-h-[40px] items-center rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700"
           >
-            Tải hoá đơn PDF
+            Tải PDF
           </a>
         ) : null}
       </div>
-
       {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
       {verified ? (
         <div
@@ -294,13 +578,10 @@ function ReceiptTools() {
           }`}
         >
           {verified.valid
-            ? `Chữ ký hợp lệ · Đơn ${verified.order_code} · ${verified.warehouse_code}`
+            ? `Chữ ký hợp lệ · Đơn ${verified.order_code}`
             : `Chữ ký KHÔNG hợp lệ cho đơn ${verified.order_code}.`}
-          <span className="mt-1 block break-all font-mono text-[10px] opacity-70">
-            {verified.signature}
-          </span>
         </div>
       ) : null}
-    </section>
+    </details>
   );
 }

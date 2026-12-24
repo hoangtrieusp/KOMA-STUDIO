@@ -243,6 +243,13 @@ class AIInferenceRepo:
                     ),
                     0
                 )::int AS price_vnd,
+                (
+                    SELECT pi.image_key
+                    FROM public.product_images pi
+                    WHERE pi.product_id = p.id
+                    ORDER BY pi.is_primary DESC, pi.sort_order ASC
+                    LIMIT 1
+                ) AS thumbnail_url,
                 COALESCE(st.available_qty, 0)::int AS available_qty
             FROM public.products p
             LEFT JOIN public.categories c ON c.id = p.category_id

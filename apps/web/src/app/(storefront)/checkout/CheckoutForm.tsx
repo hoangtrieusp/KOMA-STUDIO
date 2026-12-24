@@ -27,6 +27,45 @@ type StoreItem = {
 
 const FREE_SHIPPING_THRESHOLD_VND = 500_000;
 const FLAT_SHIPPING_FEE_VND = 30_000;
+const VN_PHONE_RE = /^(0|\+84)(3|5|7|8|9)\d{8}$/;
+
+/** 34 tỉnh/thành phố Việt Nam theo địa giới hành chính 2 cấp (hiệu lực từ 01/07/2025). */
+const VN_PROVINCES = [
+  "TP. Hồ Chí Minh",
+  "TP. Hà Nội",
+  "TP. Đà Nẵng",
+  "TP. Hải Phòng",
+  "TP. Cần Thơ",
+  "TP. Huế",
+  "An Giang",
+  "Bắc Ninh",
+  "Cà Mau",
+  "Cao Bằng",
+  "Đắk Lắk",
+  "Điện Biên",
+  "Đồng Nai",
+  "Đồng Tháp",
+  "Gia Lai",
+  "Hà Tĩnh",
+  "Hưng Yên",
+  "Khánh Hòa",
+  "Lai Châu",
+  "Lâm Đồng",
+  "Lạng Sơn",
+  "Lào Cai",
+  "Nghệ An",
+  "Ninh Bình",
+  "Phú Thọ",
+  "Quảng Ngãi",
+  "Quảng Ninh",
+  "Quảng Trị",
+  "Sơn La",
+  "Tây Ninh",
+  "Thái Nguyên",
+  "Thanh Hóa",
+  "Tuyên Quang",
+  "Vĩnh Long",
+] as const;
 
 interface CheckoutResult {
   order_code: string;
@@ -42,12 +81,15 @@ export function CheckoutForm() {
   const [bopisStore, setBopisStore] = useState("");
   const [receiverName, setReceiverName] = useState("");
   const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
+  const [province, setProvince] = useState<string>("TP. Hồ Chí Minh");
+  const [ward, setWard] = useState("");
+  const [streetAddress, setStreetAddress] = useState("");
   const [note, setNote] = useState("");
   const [voucher, setVoucher] = useState<AppliedVoucher | null>(null);
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<CheckoutResult | null>(null);
 
@@ -77,6 +119,7 @@ export function CheckoutForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setNeedsLogin(false);
 
     if (lines.length === 0) {
       setError("Giỏ hàng đang trống.");
@@ -86,8 +129,13 @@ export function CheckoutForm() {
       setError("Vui lòng nhập họ tên và số điện thoại người nhận.");
       return;
     }
-    if (fulfillment === "DELIVERY" && !address.trim()) {
-      setError("Vui lòng nhập địa chỉ giao hàng.");
+    const cleanPhone = phone.replace(/[\s.-]/g, "");
+    if (!VN_PHONE_RE.test(cleanPhone)) {
+      setError("Số điện thoại chưa đúng định dạng Việt Nam (VD: 0901234567).");
+      return;
+    }
+    if (fulfillment === "DELIVERY" && (!streetAddress.trim() || !ward.trim() || !province)) {
+      setError("Vui lòng nhập đầy đủ số nhà/đường, Phường/Xã và Tỉnh/Thành phố.");
       return;
     }
     if (fulfillment === "BOPIS" && !bopisStore) {
@@ -98,6 +146,14 @@ export function CheckoutForm() {
       setError("Vui lòng đồng ý xử lý dữ liệu cá nhân theo Luật 91/2025 để tiếp tục.");
       return;
     }
+
+    const composedAddress =
+      fulfillment === "DELIVERY"
+        ? [streetAddress.trim(), ward.trim(), province, `SĐT: ${cleanPhone}`, note.trim()]
+            .filter(Boolean)
+            .join(", ")
+            .slice(0, 300)
+        : null;
 
     setSubmitting(true);
     try {
@@ -110,7 +166,8 @@ export function CheckoutForm() {
         }),
       });
       if (cartSyncRes.status === 401) {
-        setError("Vui lòng đăng nhập tài khoản trước khi đặt hàng.");
+        setNeedsLogin(true);
+        setError("Vui lòng đăng nhập tài khoản để hoàn tất đặt hàng (giỏ hàng của bạn vẫn được giữ nguyên).");
         return;
       }
       if (!cartSyncRes.ok) {
@@ -129,7 +186,7 @@ export function CheckoutForm() {
           payment_method: paymentMethod,
           voucher_code: voucher?.code ?? null,
           receiver_name: receiverName.trim(),
-          shipping_address: fulfillment === "DELIVERY" ? address.trim() : null,
+          shipping_address: composedAddress,
           utm_source: attribution.utm_source ?? null,
           utm_medium: attribution.utm_medium ?? null,
           utm_campaign: attribution.utm_campaign ?? null,
@@ -139,6 +196,9 @@ export function CheckoutForm() {
       });
 
       if (!res.ok) {
+        if (res.status === 401) {
+          setNeedsLogin(true);
+        }
         setError(
           res.status === 401
             ? "Vui lòng đăng nhập tài khoản trước khi đặt hàng."
@@ -197,30 +257,42 @@ export function CheckoutForm() {
 
   if (success) {
     return (
-      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-6 text-center">
-        <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" aria-hidden="true" />
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center">
+        <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-600" aria-hidden="true" />
         <h2 className="mt-3 text-lg font-semibold text-emerald-900">Đặt hàng thành công!</h2>
         <p className="mt-1 text-sm text-emerald-800">
           Mã đơn hàng: <span className="font-mono font-semibold">{success.order_code}</span>
         </p>
         <p className="mt-1 text-xs text-emerald-700">
-          Hoá đơn số có chữ ký sẽ hiển thị trong mục Tài khoản khi đơn được xác nhận.
+          Bạn có thể theo dõi trạng thái đơn hàng và tải hoá đơn có chữ ký số ngay trong mục Tài
+          khoản.
         </p>
-        <Link
-          href="/products"
-          className="mt-5 inline-flex min-h-[44px] items-center rounded-lg bg-emerald-700 px-5 text-sm font-medium text-white hover:bg-emerald-600"
-        >
-          Tiếp tục mua sắm
-        </Link>
+        <div className="mt-5 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/account"
+            className="inline-flex min-h-[44px] items-center rounded-lg bg-emerald-700 px-5 text-sm font-medium text-white hover:bg-emerald-600"
+          >
+            Xem đơn hàng của tôi
+          </Link>
+          <Link
+            href="/products"
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-emerald-300 bg-white px-5 text-sm font-medium text-emerald-900 hover:bg-emerald-100"
+          >
+            Tiếp tục mua sắm
+          </Link>
+        </div>
       </div>
     );
   }
 
   if (lines.length === 0) {
     return (
-      <div className="rounded-lg border border-neutral-200 bg-white p-6 text-center">
+      <div className="rounded-xl border border-neutral-200 bg-white p-8 text-center">
         <p className="text-sm text-neutral-600">Giỏ hàng đang trống, chưa thể thanh toán.</p>
-        <Link href="/products" className="mt-4 inline-block text-sm font-medium underline">
+        <Link
+          href="/products"
+          className="mt-4 inline-flex min-h-[44px] items-center rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white hover:bg-neutral-700"
+        >
           Quay lại bộ sưu tập
         </Link>
       </div>
@@ -228,9 +300,9 @@ export function CheckoutForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-6 md:grid-cols-[1fr_320px]">
+    <form onSubmit={handleSubmit} className="grid gap-6 md:grid-cols-[1fr_340px]">
       <div className="space-y-6">
-        <fieldset className="rounded-lg border border-neutral-200 bg-white p-5">
+        <fieldset className="rounded-xl border border-neutral-200 bg-white p-5">
           <legend className="px-1 text-sm font-semibold">Hình thức nhận hàng</legend>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <ChoiceButton
@@ -253,7 +325,7 @@ export function CheckoutForm() {
               <select
                 value={bopisStore}
                 onChange={(e) => setBopisStore(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm"
               >
                 {stores.length === 0 ? <option value="">Đang tải cửa hàng…</option> : null}
                 {stores.map((store) => (
@@ -266,16 +338,17 @@ export function CheckoutForm() {
           ) : null}
         </fieldset>
 
-        <fieldset className="rounded-lg border border-neutral-200 bg-white p-5">
+        <fieldset className="rounded-xl border border-neutral-200 bg-white p-5">
           <legend className="px-1 text-sm font-semibold">Thông tin người nhận</legend>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-medium text-neutral-600">
-              Họ tên
+              Họ và tên
               <input
                 value={receiverName}
                 onChange={(e) => setReceiverName(e.target.value)}
                 required
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                placeholder="Nguyễn Văn An"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
               />
             </label>
             <label className="text-xs font-medium text-neutral-600">
@@ -286,32 +359,64 @@ export function CheckoutForm() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 required
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                placeholder="0901234567"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
               />
             </label>
           </div>
           {fulfillment === "DELIVERY" ? (
-            <label className="mt-3 block text-xs font-medium text-neutral-600">
-              Địa chỉ giao hàng
-              <textarea
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                rows={2}
-                className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none"
-              />
-            </label>
+            <div className="mt-3 space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-medium text-neutral-600">
+                  Tỉnh / Thành phố (địa giới 2 cấp)
+                  <select
+                    value={province}
+                    onChange={(e) => setProvince(e.target.value)}
+                    required
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                  >
+                    {VN_PROVINCES.map((prov) => (
+                      <option key={prov} value={prov}>
+                        {prov}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs font-medium text-neutral-600">
+                  Phường / Xã
+                  <input
+                    value={ward}
+                    onChange={(e) => setWard(e.target.value)}
+                    required
+                    placeholder="VD: Phường Tăng Nhơn Phú"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                  />
+                </label>
+              </div>
+              <label className="block text-xs font-medium text-neutral-600">
+                Số nhà, tên đường
+                <input
+                  value={streetAddress}
+                  onChange={(e) => setStreetAddress(e.target.value)}
+                  required
+                  placeholder="VD: 123 Lê Văn Việt"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                />
+              </label>
+            </div>
           ) : null}
           <label className="mt-3 block text-xs font-medium text-neutral-600">
-            Ghi chú (tuỳ chọn)
+            Ghi chú giao hàng (tuỳ chọn)
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+              placeholder="Giao giờ hành chính, gọi trước khi đến…"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
             />
           </label>
         </fieldset>
 
-        <fieldset className="rounded-lg border border-neutral-200 bg-white p-5">
+        <fieldset className="rounded-xl border border-neutral-200 bg-white p-5">
           <legend className="px-1 text-sm font-semibold">Phương thức thanh toán</legend>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <ChoiceButton
@@ -336,33 +441,33 @@ export function CheckoutForm() {
           onCleared={() => setVoucher(null)}
         />
 
-        <fieldset className="space-y-3 rounded-lg border border-neutral-200 bg-white p-5">
+        <fieldset className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5">
           <legend className="px-1 text-sm font-semibold">Quyền dữ liệu cá nhân</legend>
-          <label className="flex items-start gap-2 text-xs text-neutral-700">
+          <label className="flex items-start gap-2.5 text-xs text-neutral-700">
             <input
               type="checkbox"
               checked={privacyConsent}
               onChange={(e) => setPrivacyConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4"
+              className="mt-0.5 h-4 w-4 shrink-0"
             />
             <span>
               Tôi đồng ý để KOMA STUDIO xử lý dữ liệu cá nhân của tôi cho mục đích xử lý đơn hàng,
               theo Luật Bảo vệ dữ liệu cá nhân 91/2025. <span className="text-red-600">*</span>
             </span>
           </label>
-          <label className="flex items-start gap-2 text-xs text-neutral-700">
+          <label className="flex items-start gap-2.5 text-xs text-neutral-700">
             <input
               type="checkbox"
               checked={marketingOptIn}
               onChange={(e) => setMarketingOptIn(e.target.checked)}
-              className="mt-0.5 h-4 w-4"
+              className="mt-0.5 h-4 w-4 shrink-0"
             />
             <span>Tôi muốn nhận email khuyến mãi và bản tin thời trang (tuỳ chọn).</span>
           </label>
         </fieldset>
       </div>
 
-      <aside className="h-fit rounded-lg border border-neutral-200 bg-white p-5">
+      <aside className="h-fit rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-sm font-semibold">Đơn hàng ({lines.length} sản phẩm)</h2>
         <ul className="mt-3 space-y-1.5 text-xs">
           {lines.map((l) => (
@@ -397,14 +502,30 @@ export function CheckoutForm() {
           </div>
         </dl>
         {error ? (
-          <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-xs text-red-800">
-            {error}
-          </p>
+          <div role="alert" className="mt-3 space-y-2 rounded-lg bg-red-50 px-3 py-2.5 text-xs text-red-800">
+            <p>{error}</p>
+            {needsLogin ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Link
+                  href="/login?next=/checkout"
+                  className="inline-flex min-h-[36px] items-center rounded-md bg-neutral-900 px-3 font-medium text-white hover:bg-neutral-700"
+                >
+                  Đăng nhập ngay →
+                </Link>
+                <Link
+                  href="/register?next=/checkout"
+                  className="inline-flex min-h-[36px] items-center rounded-md border border-neutral-300 bg-white px-3 font-medium text-neutral-800 hover:bg-neutral-100"
+                >
+                  Đăng ký nhanh
+                </Link>
+              </div>
+            ) : null}
+          </div>
         ) : null}
         <button
           type="submit"
           disabled={submitting}
-          className="mt-4 flex min-h-[44px] w-full items-center justify-center rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
+          className="mt-4 flex min-h-[48px] w-full items-center justify-center rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
         >
           {submitting ? "Đang xử lý…" : "Đặt hàng"}
         </button>
