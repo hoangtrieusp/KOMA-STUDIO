@@ -10664,7 +10664,7 @@
             "name": "warehouse_code",
             "required": false,
             "schema": {
-              "default": "HCM_HUB",
+              "default": "HUB-HCM",
               "maxLength": 32,
               "title": "Warehouse Code",
               "type": "string"

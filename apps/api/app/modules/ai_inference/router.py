@@ -169,7 +169,7 @@ async def recommendations(
     anchor_product_id: Annotated[UUID | None, Query()] = None,
     anchor_product_ids: Annotated[list[UUID] | None, Query()] = None,
     channel: Annotated[str, Query(max_length=16)] = "WEB",
-    warehouse_code: Annotated[str, Query(max_length=32)] = "HCM_HUB",
+    warehouse_code: Annotated[str, Query(max_length=32)] = "HUB-HCM",
     exclude_product_ids: Annotated[list[UUID] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=24)] = 8,
 ) -> RecResponse:

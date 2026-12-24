@@ -247,10 +247,14 @@ async def get_recommendations(
     cold_start = surface == "S1" and user_id is None
     effective_surface: RecSurface = "S4" if cold_start else surface
 
+    normalized_wh = warehouse_code.strip().upper() or "HUB-HCM"
+    if normalized_wh == "HCM_HUB":
+        normalized_wh = "HUB-HCM"
+
     async with pool.acquire() as conn:
         repo = AIInferenceRepo(conn)
         rows = await repo.fetch_recsys_fallback(
-            warehouse_code=warehouse_code.strip().upper(),
+            warehouse_code=normalized_wh,
             anchor_product_ids=anchors,
             exclude_product_ids=excludes,
             limit=limit,
@@ -284,7 +288,7 @@ async def get_recommendations(
         surface=surface,
         effective_surface=effective_surface,
         channel=channel.strip().upper(),
-        warehouse_code=warehouse_code.strip().upper(),
+        warehouse_code=normalized_wh,
         inference_mode="fallback_rule",
         model_version="m3_fallback_sql_v1",
         degraded_reason="numpy_bundle_not_mounted",
