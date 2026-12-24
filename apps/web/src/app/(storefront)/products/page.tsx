@@ -38,7 +38,7 @@ export default function ProductsPage() {
       <Suspense fallback={<p className="text-sm text-neutral-500">Đang tải bộ lọc…</p>}>
         <AiSearchPanel limit={12} />
       </Suspense>
-      <RecommendationsCarousel surface="S2" title="Phối cùng phong cách" />
+      <RecommendationsCarousel surface="S4" title="Gợi ý nổi bật" />
     </main>
   );
 }

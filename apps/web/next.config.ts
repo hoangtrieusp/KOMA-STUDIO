@@ -19,7 +19,7 @@ const csp = [
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${devScriptEval} https://cdn.payos.vn`,
   "style-src 'self' 'unsafe-inline'",
   `connect-src 'self' blob: data: ${supabaseOrigin} ${supabaseWsOrigin} ${apiOrigin} https://payos.vn https://api-merchant.payos.vn`,
-  `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io`,
+  `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io https://tile.openstreetmap.org https://*.tile.openstreetmap.org`,
   "frame-src 'self' https://pay.payos.vn https://next.payos.vn",
   "form-action 'self' https://sandbox.vnpayment.vn https://pay.vnpay.vn",
   "worker-src 'self' blob:",
