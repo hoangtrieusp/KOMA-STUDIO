@@ -67,9 +67,14 @@ def run_smoke(api_url: str, web_url: str, timeout: float, max_rss_mb: float) -> 
     try:
         status, data, err = _check_json(f"{api_base}/healthz", timeout)
         if status == 200 and isinstance(data, dict):
-            rss = float(data.get("rss_mb", 0.0))
-            ok = data.get("status") == "ok" and rss < max_rss_mb
-            _record(results, "API /healthz", ok, f"status={data.get('status')} rss_mb={rss:.1f}")
+            raw_rss = data.get("rss_mb")
+            if raw_rss is None:
+                ok = data.get("status") == "ok"
+                _record(results, "API /healthz", ok, f"status={data.get('status')} rss_mb=n/a")
+            else:
+                rss = float(raw_rss)
+                ok = data.get("status") == "ok" and rss < max_rss_mb
+                _record(results, "API /healthz", ok, f"status={data.get('status')} rss_mb={rss:.1f}")
         else:
             _record(results, "API /healthz", False, f"HTTP {status} {err}".strip())
     except Exception as exc:
