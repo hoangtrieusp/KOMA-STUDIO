@@ -1,7 +1,11 @@
+"""Pydantic schemas for the auth module."""
+
 from uuid import UUID
 
 from koma_contracts import UserRole, VndAmount
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+_EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 
 class ModulePingResponse(BaseModel):
@@ -10,9 +14,42 @@ class ModulePingResponse(BaseModel):
     sample_price_vnd: VndAmount = 15000
 
 
+class RegisterRequest(BaseModel):
+    email: str = Field(max_length=254, pattern=_EMAIL_PATTERN)
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str = Field(min_length=1, max_length=120)
+    # Luật 91/2025: consent là hành động chủ động, không được pre-tick.
+    consent_privacy: bool
+    consent_marketing: bool = False
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _normalize_email(cls, v: object) -> object:
+        return v.strip().lower() if isinstance(v, str) else v
+
+    @field_validator("full_name")
+    @classmethod
+    def _strip_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("full_name must not be blank")
+        return v
+
+    @field_validator("consent_privacy")
+    @classmethod
+    def _privacy_required(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("Privacy consent is required to create an account")
+        return v
+
+
 class LoginRequest(BaseModel):
     email: str = Field(..., min_length=3, max_length=320)
     password: str = Field(..., min_length=1, max_length=256)
+
+
+class AnonymizeRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
 
 
 class AuthUserResponse(BaseModel):
@@ -32,3 +69,7 @@ class LoginResponse(BaseModel):
 
 class LogoutResponse(BaseModel):
     ok: bool = True
+
+
+class MessageResponse(BaseModel):
+    message: str

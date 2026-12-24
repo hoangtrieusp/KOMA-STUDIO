@@ -1,1 +1,191 @@
-"""Database repository for catalog module (asyncpg :6543, statement_cache_size=0)."""
+"""Database repository for catalog module (asyncpg :6543, statement_cache_size=0).
+
+Read-only; no business rules here.
+"""
+
+from uuid import UUID
+
+import asyncpg
+
+_ESCAPE = " ESCAPE '\\'"
+
+_PRODUCT_SORT_SQL: dict[str, str] = {
+    "newest": "p.created_at DESC, p.id",
+    "price_asc": "v.min_sale ASC, p.id",
+    "price_desc": "v.min_sale DESC, p.id",
+    "name": "p.name ASC, p.id",
+}
+
+_PRIMARY_IMAGE_SQL = """
+    (SELECT i.image_key FROM public.product_images i
+      WHERE i.product_id = {pid}
+      ORDER BY i.is_primary DESC, i.sort_order
+      LIMIT 1)
+"""
+
+
+def like_pattern(q: str) -> str:
+    """Escape LIKE wildcards in user input and wrap for a contains-search."""
+    escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+async def list_products(
+    conn: asyncpg.Connection,
+    *,
+    q: str | None,
+    category: str | None,
+    color: str | None,
+    size: str | None,
+    min_price_vnd: int | None,
+    max_price_vnd: int | None,
+    sort: str,
+    limit: int,
+    offset: int,
+) -> list[asyncpg.Record]:
+    args: list[object] = []
+
+    def arg(value: object) -> str:
+        args.append(value)
+        return f"${len(args)}"
+
+    where = ["p.is_active"]
+    if q and q.strip():
+        ph = arg(like_pattern(q))
+        cols = ("p.name", "p.description", "p.spu_code")
+        parts = [f"extensions.unaccent({c}) ILIKE extensions.unaccent({ph}){_ESCAPE}" for c in cols]
+        where.append("(" + " OR ".join(parts) + ")")
+    if category:
+        ph = arg(category)
+        where.append(
+            f"(c.slug = {ph} OR c.parent_id = "
+            f"(SELECT id FROM public.categories WHERE slug = {ph}))"
+        )
+
+    variant_conds: list[str] = []
+    if color:
+        variant_conds.append(f"lower(x.color) = {arg(color.lower())}")
+    if size:
+        variant_conds.append(f"lower(x.size) = {arg(size.lower())}")
+    if min_price_vnd is not None:
+        variant_conds.append(f"x.sale_price >= {arg(min_price_vnd)}")
+    if max_price_vnd is not None:
+        variant_conds.append(f"x.sale_price <= {arg(max_price_vnd)}")
+    if variant_conds:
+        where.append(
+            "EXISTS (SELECT 1 FROM public.product_variants x "
+            "WHERE x.product_id = p.id AND x.is_active AND " + " AND ".join(variant_conds) + ")"
+        )
+
+    where_sql = " AND ".join(where)
+    order_sql = _PRODUCT_SORT_SQL.get(sort, _PRODUCT_SORT_SQL["newest"])
+    limit_ph = arg(limit)
+    offset_ph = arg(offset)
+    image_sql = _PRIMARY_IMAGE_SQL.format(pid="p.id")
+
+    sql = f"""
+    WITH v AS (
+        SELECT product_id,
+               MIN(sale_price) AS min_sale,
+               MIN(list_price) AS min_list,
+               array_agg(DISTINCT color ORDER BY color) AS colors,
+               array_agg(DISTINCT size ORDER BY size) AS sizes
+        FROM public.product_variants
+        WHERE is_active
+        GROUP BY product_id
+    )
+    SELECT p.id, p.slug, p.name,
+           c.slug AS category_slug, c.name AS category_name,
+           v.min_sale, v.min_list, v.colors, v.sizes,
+           {image_sql} AS image_key,
+           COUNT(*) OVER () AS total
+    FROM public.products p
+    JOIN public.categories c ON c.id = p.category_id
+    JOIN v ON v.product_id = p.id
+    WHERE {where_sql}
+    ORDER BY {order_sql}
+    LIMIT {limit_ph} OFFSET {offset_ph}
+    """
+    return await conn.fetch(sql, *args)
+
+
+async def get_product_by_slug(conn: asyncpg.Connection, slug: str) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        """
+        SELECT p.id, p.slug, p.spu_code, p.name, p.description,
+               c.slug AS category_slug, c.name AS category_name
+        FROM public.products p
+        JOIN public.categories c ON c.id = p.category_id
+        WHERE p.slug = $1 AND p.is_active
+        """,
+        slug,
+    )
+
+
+async def get_product_images(conn: asyncpg.Connection, product_id: UUID) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT image_key, is_primary
+        FROM public.product_images
+        WHERE product_id = $1
+        ORDER BY is_primary DESC, sort_order
+        """,
+        product_id,
+    )
+
+
+async def get_product_variants(conn: asyncpg.Connection, product_id: UUID) -> list[asyncpg.Record]:
+    # unit_cost is intentionally NOT selected: it must never leave the backend.
+    return await conn.fetch(
+        """
+        SELECT v.id, v.sku, v.ean13, v.color, v.size, v.list_price, v.sale_price,
+               COALESCE((
+                   SELECT SUM(b.available)
+                   FROM public.inventory_balances b
+                   JOIN public.warehouses w ON w.id = b.warehouse_id
+                   WHERE b.variant_id = v.id AND NOT w.is_virtual
+               ), 0)::int AS available
+        FROM public.product_variants v
+        WHERE v.product_id = $1 AND v.is_active
+        ORDER BY v.color, v.size
+        """,
+        product_id,
+    )
+
+
+async def list_categories(conn: asyncpg.Connection) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT c.id, c.slug, c.name, c.parent_id,
+               (SELECT COUNT(*) FROM public.products p
+                 WHERE p.category_id = c.id AND p.is_active)::int AS product_count
+        FROM public.categories c
+        ORDER BY c.name
+        """
+    )
+
+
+async def get_variant_by_ean(conn: asyncpg.Connection, ean13: str) -> asyncpg.Record | None:
+    image_sql = _PRIMARY_IMAGE_SQL.format(pid="p.id")
+    return await conn.fetchrow(
+        f"""
+        SELECT v.id, v.sku, v.ean13, v.color, v.size, v.list_price, v.sale_price,
+               p.id AS product_id, p.slug AS product_slug, p.name AS product_name,
+               {image_sql} AS image_key
+        FROM public.product_variants v
+        JOIN public.products p ON p.id = v.product_id
+        WHERE v.ean13 = $1 AND v.is_active AND p.is_active
+        """,
+        ean13,
+    )
+
+
+async def list_stores(conn: asyncpg.Connection) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT code, name, is_hub, address, latitude, longitude, opening_hours
+        FROM public.warehouses
+        WHERE NOT is_virtual
+        ORDER BY is_hub ASC, code ASC
+        """
+    )
