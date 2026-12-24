@@ -18,8 +18,10 @@ from pydantic import BaseModel, Field
 Image.MAX_IMAGE_PIXELS = 4_000_000
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 EMBEDDING_DIM = 768
-CLIP_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], dtype=np.float32).reshape(3, 1, 1)
-CLIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], dtype=np.float32).reshape(3, 1, 1)
+DEFAULT_IMAGE_SIZE = (384, 384)
+DEFAULT_TEXT_SEQ_LEN = 64
+SIGLIP_MEAN = np.array([0.5, 0.5, 0.5], dtype=np.float32).reshape(3, 1, 1)
+SIGLIP_STD = np.array([0.5, 0.5, 0.5], dtype=np.float32).reshape(3, 1, 1)
 
 _SEM = asyncio.Semaphore(2)
 _STARTED_AT = time.monotonic()
@@ -28,6 +30,8 @@ _STATE: dict[str, Any] = {
     "vision_sess": None,
     "text_sess": None,
     "tokenizer": None,
+    "image_size": DEFAULT_IMAGE_SIZE,
+    "text_seq_len": DEFAULT_TEXT_SEQ_LEN,
     "error": None,
 }
 
@@ -64,48 +68,75 @@ def _verify_bearer(authorization: str | None = Header(default=None)) -> None:
 
 
 def _load_models_sync() -> None:
+    local_dir = (os.environ.get("M1_LOCAL_DIR") or "").strip()
     repo_id = (os.environ.get("M1_HUB_REPO_ID") or "").strip()
-    if not repo_id:
-        _STATE["error"] = "M1_HUB_REPO_ID not set"
+    if not local_dir and not repo_id:
+        _STATE["error"] = "Neither M1_LOCAL_DIR nor M1_HUB_REPO_ID is set"
         return
 
     import onnxruntime as ort
-    from huggingface_hub import hf_hub_download
     from tokenizers import Tokenizer
 
-    revision = (os.environ.get("M1_HUB_REVISION") or "").strip() or None
-    token = (os.environ.get("HF_TOKEN") or "").strip() or None
+    if local_dir:
+        vision_path = os.path.join(local_dir, "wise_ft_a50_vision_fp32.onnx")
+        text_path = os.path.join(local_dir, "wise_ft_a50_text_fp32.onnx")
+        tok_path = os.path.join(local_dir, "tokenizer.json")
+        for p in (vision_path, text_path, tok_path):
+            if not os.path.isfile(p):
+                _STATE["error"] = f"Missing local M1 artifact: {p}"
+                return
+    else:
+        from huggingface_hub import hf_hub_download
 
-    vision_path = hf_hub_download(
-        repo_id=repo_id,
-        filename="wise_ft_a50_vision_fp32.onnx",
-        revision=revision,
-        token=token,
-    )
-    text_path = hf_hub_download(
-        repo_id=repo_id,
-        filename="wise_ft_a50_text_fp32.onnx",
-        revision=revision,
-        token=token,
-    )
-    tok_path = hf_hub_download(
-        repo_id=repo_id,
-        filename="tokenizer.json",
-        revision=revision,
-        token=token,
-    )
+        revision = (os.environ.get("M1_HUB_REVISION") or "").strip() or None
+        token = (os.environ.get("HF_TOKEN") or "").strip() or None
+
+        vision_path = hf_hub_download(
+            repo_id=repo_id,
+            filename="wise_ft_a50_vision_fp32.onnx",
+            revision=revision,
+            token=token,
+        )
+        text_path = hf_hub_download(
+            repo_id=repo_id,
+            filename="wise_ft_a50_text_fp32.onnx",
+            revision=revision,
+            token=token,
+        )
+        tok_path = hf_hub_download(
+            repo_id=repo_id,
+            filename="tokenizer.json",
+            revision=revision,
+            token=token,
+        )
 
     so = ort.SessionOptions()
     so.intra_op_num_threads = 2
     so.inter_op_num_threads = 1
     so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
 
-    _STATE["vision_sess"] = ort.InferenceSession(
+    vision_sess = ort.InferenceSession(
         vision_path, sess_options=so, providers=["CPUExecutionProvider"]
     )
-    _STATE["text_sess"] = ort.InferenceSession(
-        text_path, sess_options=so, providers=["CPUExecutionProvider"]
-    )
+    text_sess = ort.InferenceSession(text_path, sess_options=so, providers=["CPUExecutionProvider"])
+    vision_shape = vision_sess.get_inputs()[0].shape
+    if (
+        len(vision_shape) >= 4
+        and isinstance(vision_shape[2], int)
+        and isinstance(vision_shape[3], int)
+    ):
+        _STATE["image_size"] = (int(vision_shape[3]), int(vision_shape[2]))
+    else:
+        _STATE["image_size"] = DEFAULT_IMAGE_SIZE
+
+    text_shape = text_sess.get_inputs()[0].shape
+    if len(text_shape) >= 2 and isinstance(text_shape[1], int):
+        _STATE["text_seq_len"] = int(text_shape[1])
+    else:
+        _STATE["text_seq_len"] = DEFAULT_TEXT_SEQ_LEN
+
+    _STATE["vision_sess"] = vision_sess
+    _STATE["text_sess"] = text_sess
     _STATE["tokenizer"] = Tokenizer.from_file(tok_path)
     _STATE["models_loaded"] = True
     _STATE["error"] = None
@@ -140,15 +171,15 @@ async def health() -> dict[str, Any]:
     }
 
 
-def _preprocess_image(raw: bytes) -> np.ndarray:
+def _preprocess_image(raw: bytes, image_size: tuple[int, int] = DEFAULT_IMAGE_SIZE) -> np.ndarray:
     with Image.open(BytesIO(raw)) as img:
         if img.format not in ("JPEG", "PNG", "WEBP"):
             raise HTTPException(status_code=415, detail="Unsupported image format")
         rgb = ImageOps.exif_transpose(img).convert("RGB")
-        resized = ImageOps.fit(rgb, (224, 224), method=Image.Resampling.BICUBIC)
+        resized = ImageOps.fit(rgb, image_size, method=Image.Resampling.BICUBIC)
         arr = np.asarray(resized, dtype=np.float32) / 255.0
         chw = np.transpose(arr, (2, 0, 1))
-        norm = (chw - CLIP_MEAN) / CLIP_STD
+        norm = (chw - SIGLIP_MEAN) / SIGLIP_STD
         return np.expand_dims(norm, axis=0)
 
 
@@ -163,8 +194,9 @@ async def encode_text(payload: TextEncodeRequest) -> EmbeddingResponse:
     async with _SEM:
         tok = _STATE["tokenizer"]
         sess = _STATE["text_sess"]
+        seq_len = int(_STATE["text_seq_len"])
         enc = tok.encode(payload.text.strip())
-        ids = enc.ids[:77] + [0] * max(0, 77 - len(enc.ids))
+        ids = enc.ids[:seq_len] + [0] * max(0, seq_len - len(enc.ids))
         input_ids = np.array([ids], dtype=np.int64)
         input_name = sess.get_inputs()[0].name
         out = await asyncio.to_thread(sess.run, None, {input_name: input_ids})
@@ -192,7 +224,8 @@ async def encode_image(file: Annotated[UploadFile, File(...)]) -> EmbeddingRespo
 
     started = time.perf_counter()
     async with _SEM:
-        tensor = await asyncio.to_thread(_preprocess_image, raw)
+        image_size = tuple(_STATE["image_size"])
+        tensor = await asyncio.to_thread(_preprocess_image, raw, image_size)
         sess = _STATE["vision_sess"]
         input_name = sess.get_inputs()[0].name
         out = await asyncio.to_thread(sess.run, None, {input_name: tensor})

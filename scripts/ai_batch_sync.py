@@ -39,6 +39,9 @@ from app.modules.ai_inference.engines import (  # noqa: E402
 from app.modules.ai_inference.repo import AIInferenceRepo  # noqa: E402
 
 _MV_REFRESH_LOCK_KEY = 43098401
+_M1_EMBEDDINGS_PARQUET_PATH = (
+    _REPO_ROOT / "local_artifacts" / "models" / "m1_retrieval" / "catalog_embeddings.parquet"
+)
 _M2_PARQUET_PATH = (
     _REPO_ROOT
     / "local_artifacts"
@@ -335,6 +338,94 @@ async def run_m5_absa_backfill(
     }
 
 
+def _load_m1_product_embeddings(
+    parquet_path: Path | None = None,
+) -> dict[UUID, list[float]]:
+    """Load 768-dim L2-normalized M1 product embeddings from catalog_embeddings.parquet."""
+    path = parquet_path or _M1_EMBEDDINGS_PARQUET_PATH
+    if not path.exists():
+        return {}
+    try:
+        import math
+
+        import pyarrow.parquet as pq
+    except ImportError:
+        return {}
+
+    table = pq.read_table(
+        path,
+        columns=["product_id", "is_primary", "emb_wise50_hflip"],
+    )
+    by_product: dict[UUID, tuple[list[list[float]], list[list[float]]]] = {}
+    for row in table.to_pylist():
+        raw_pid = row.get("product_id")
+        raw_vec = row.get("emb_wise50_hflip")
+        if not raw_pid or not isinstance(raw_vec, list) or len(raw_vec) != 768:
+            continue
+        try:
+            pid = UUID(str(raw_pid))
+        except ValueError:
+            continue
+        vec = [float(x) for x in raw_vec]
+        primaries, others = by_product.setdefault(pid, ([], []))
+        if row.get("is_primary"):
+            primaries.append(vec)
+        else:
+            others.append(vec)
+
+    result: dict[UUID, list[float]] = {}
+    for pid, (primaries, others) in by_product.items():
+        chosen = primaries if primaries else others
+        if not chosen:
+            continue
+        n = float(len(chosen))
+        avg = [sum(v[i] for v in chosen) / n for i in range(768)]
+        norm = math.sqrt(sum(x * x for x in avg))
+        if norm <= 1e-12:
+            continue
+        result[pid] = [x / norm for x in avg]
+    return result
+
+
+async def run_m1_embeddings_sync(
+    conn: asyncpg.Connection,
+    *,
+    parquet_path: Path | None = None,
+    dry_run: bool = False,
+) -> dict[str, int | str]:
+    embeddings = _load_m1_product_embeddings(parquet_path=parquet_path)
+    if not embeddings:
+        raise RuntimeError(
+            f"No M1 product embeddings found at {parquet_path or _M1_EMBEDDINGS_PARQUET_PATH}"
+        )
+
+    if dry_run:
+        return {
+            "job": "m1_embeddings",
+            "model_version": "wise_ft_a50_hflip_768",
+            "staged_products": len(embeddings),
+        }
+
+    records: list[tuple[UUID, str]] = [
+        (pid, "[" + ",".join(f"{x:.6f}" for x in vec) + "]") for pid, vec in embeddings.items()
+    ]
+    async with conn.transaction():
+        await conn.executemany(
+            """
+            UPDATE public.products
+            SET embedding = $2::vector
+            WHERE id = $1
+            """,
+            records,
+        )
+
+    return {
+        "job": "m1_embeddings",
+        "model_version": "wise_ft_a50_hflip_768",
+        "updated_products": len(records),
+    }
+
+
 async def run_keepalive(conn: asyncpg.Connection) -> dict[str, Any]:
     db_now = await conn.fetchval("SELECT NOW()::text")
     hf_url = (os.environ.get("HF_SPACE_M1_URL") or "").strip().rstrip("/")
@@ -354,7 +445,9 @@ async def _main_async(args: argparse.Namespace) -> None:
     # statement_cache_size=0 prevents DuplicatePreparedStatementError on PgBouncer port 6543
     conn = await asyncpg.connect(dsn, statement_cache_size=0, timeout=20.0)
     try:
-        if args.job == "m2_forecast":
+        if args.job == "m1_embeddings":
+            result = await run_m1_embeddings_sync(conn, dry_run=args.dry_run)
+        elif args.job == "m2_forecast":
             result = await run_m2_forecast_batch(conn, dry_run=args.dry_run)
         elif args.job == "m5_backfill":
             result = await run_m5_absa_backfill(
@@ -371,7 +464,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="KOMA STUDIO AI Batch & Keepalive runner")
     parser.add_argument(
         "--job",
-        choices=["m2_forecast", "m5_backfill", "keepalive"],
+        choices=["m1_embeddings", "m2_forecast", "m5_backfill", "keepalive"],
         required=True,
     )
     parser.add_argument("--batch-size", type=int, default=200)
