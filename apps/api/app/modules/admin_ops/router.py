@@ -7,6 +7,18 @@ from koma_contracts import ErrorEnvelope, UserRole
 
 from app.core.deps import CurrentUser, get_db_pool, require_roles
 from app.modules.admin_ops.schemas import (
+    AdminMutationResponse,
+    AdminOrderListResponse,
+    AdminOrderStatusUpdateRequest,
+    AdminOrderStatusUpdateResponse,
+    AdminProductCreateRequest,
+    AdminProductListResponse,
+    AdminProductUpdateRequest,
+    AdminReturnListResponse,
+    AdminReturnReviewRequest,
+    AdminReturnReviewResponse,
+    AdminVariantCreateRequest,
+    AdminVariantUpdateRequest,
     AffiliateCreateRequest,
     AffiliateCreateResponse,
     AnomalyAlertListResponse,
@@ -19,13 +31,22 @@ from app.modules.admin_ops.schemas import (
     VoucherCreateResponse,
 )
 from app.modules.admin_ops.service import (
+    create_admin_product,
+    create_admin_variant,
     create_affiliate,
     create_voucher,
     get_ping_payload,
+    list_admin_orders,
+    list_admin_products,
+    list_admin_returns,
     list_anomaly_alerts,
     list_audit_events,
     list_qc_alerts,
+    review_admin_return,
     triage_anomaly_alert,
+    update_admin_order_status,
+    update_admin_product,
+    update_admin_variant,
 )
 
 router = APIRouter(prefix="/admin", tags=["admin_ops"])
@@ -159,3 +180,197 @@ async def create_affiliate_endpoint(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
 ) -> AffiliateCreateResponse:
     return await create_affiliate(pool, user=user, payload=payload)
+
+
+# --- Admin Orders & Returns ---
+@router.get(
+    "/orders",
+    operation_id="admin_orders_list",
+    response_model=AdminOrderListResponse,
+    responses={403: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+async def admin_orders_list_endpoint(
+    user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    status: Annotated[str | None, Query(max_length=40)] = None,
+    payment_status: Annotated[str | None, Query(max_length=40)] = None,
+    channel: Annotated[str | None, Query(max_length=20)] = None,
+    warehouse_id: Annotated[UUID | None, Query()] = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+) -> AdminOrderListResponse:
+    return await list_admin_orders(
+        pool,
+        user=user,
+        page=page,
+        page_size=page_size,
+        status=status,
+        payment_status=payment_status,
+        channel=channel,
+        warehouse_id=warehouse_id,
+        q=q,
+    )
+
+
+@router.patch(
+    "/orders/{order_id}/status",
+    operation_id="admin_order_status_update",
+    response_model=AdminOrderStatusUpdateResponse,
+    responses={
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        409: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def admin_order_status_endpoint(
+    order_id: UUID,
+    payload: AdminOrderStatusUpdateRequest,
+    user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> AdminOrderStatusUpdateResponse:
+    return await update_admin_order_status(pool, user=user, order_id=order_id, payload=payload)
+
+
+@router.get(
+    "/returns",
+    operation_id="admin_returns_list",
+    response_model=AdminReturnListResponse,
+    responses={403: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+async def admin_returns_list_endpoint(
+    user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    status: Annotated[str | None, Query(max_length=40)] = None,
+    warehouse_id: Annotated[UUID | None, Query()] = None,
+) -> AdminReturnListResponse:
+    return await list_admin_returns(
+        pool,
+        user=user,
+        page=page,
+        page_size=page_size,
+        status=status,
+        warehouse_id=warehouse_id,
+    )
+
+
+@router.patch(
+    "/returns/{return_id}/review",
+    operation_id="admin_return_review",
+    response_model=AdminReturnReviewResponse,
+    responses={
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        409: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def admin_return_review_endpoint(
+    return_id: UUID,
+    payload: AdminReturnReviewRequest,
+    user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> AdminReturnReviewResponse:
+    return await review_admin_return(pool, user=user, return_id=return_id, payload=payload)
+
+
+# --- Admin Products & Variants CRUD ---
+@router.get(
+    "/products",
+    operation_id="admin_products_list",
+    response_model=AdminProductListResponse,
+    responses={403: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+async def admin_products_list_endpoint(
+    _user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+) -> AdminProductListResponse:
+    return await list_admin_products(pool, page=page, page_size=page_size, q=q)
+
+
+@router.post(
+    "/products",
+    operation_id="admin_product_create",
+    response_model=AdminMutationResponse,
+    status_code=201,
+    responses={
+        403: {"model": ErrorEnvelope},
+        409: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def admin_product_create_endpoint(
+    payload: AdminProductCreateRequest,
+    user: Annotated[CurrentUser, Depends(_admin_only)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> AdminMutationResponse:
+    return await create_admin_product(pool, user=user, payload=payload)
+
+
+@router.patch(
+    "/products/{product_id}",
+    operation_id="admin_product_update",
+    response_model=AdminMutationResponse,
+    responses={
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def admin_product_update_endpoint(
+    product_id: UUID,
+    payload: AdminProductUpdateRequest,
+    user: Annotated[CurrentUser, Depends(_admin_only)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> AdminMutationResponse:
+    return await update_admin_product(pool, user=user, product_id=product_id, payload=payload)
+
+
+@router.post(
+    "/products/{product_id}/variants",
+    operation_id="admin_variant_create",
+    response_model=AdminMutationResponse,
+    status_code=201,
+    responses={
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        409: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def admin_variant_create_endpoint(
+    product_id: UUID,
+    payload: AdminVariantCreateRequest,
+    user: Annotated[CurrentUser, Depends(_admin_only)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> AdminMutationResponse:
+    return await create_admin_variant(pool, user=user, product_id=product_id, payload=payload)
+
+
+@router.patch(
+    "/variants/{variant_id}",
+    operation_id="admin_variant_update",
+    response_model=AdminMutationResponse,
+    responses={
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def admin_variant_update_endpoint(
+    variant_id: UUID,
+    payload: AdminVariantUpdateRequest,
+    user: Annotated[CurrentUser, Depends(_admin_only)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> AdminMutationResponse:
+    return await update_admin_variant(pool, user=user, variant_id=variant_id, payload=payload)

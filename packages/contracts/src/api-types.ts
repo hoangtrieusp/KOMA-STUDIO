@@ -72,6 +72,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Orders List Endpoint */
+        get: operations["admin_orders_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Admin Order Status Endpoint */
+        patch: operations["admin_order_status_update"];
+        trace?: never;
+    };
     "/api/v1/admin/ping": {
         parameters: {
             query?: never;
@@ -83,6 +117,58 @@ export interface paths {
         get: operations["admin_ops_ping"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Products List Endpoint */
+        get: operations["admin_products_list"];
+        put?: never;
+        /** Admin Product Create Endpoint */
+        post: operations["admin_product_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Admin Product Update Endpoint */
+        patch: operations["admin_product_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/products/{product_id}/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Variant Create Endpoint */
+        post: operations["admin_variant_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -104,6 +190,57 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Returns List Endpoint */
+        get: operations["admin_returns_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Admin Return Review Endpoint */
+        patch: operations["admin_return_review"];
+        trace?: never;
+    };
+    "/api/v1/admin/variants/{variant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Admin Variant Update Endpoint */
+        patch: operations["admin_variant_update"];
         trace?: never;
     };
     "/api/v1/admin/vouchers": {
@@ -871,6 +1008,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request Return */
+        post: operations["orders_request_return"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/cart": {
         parameters: {
             query?: never;
@@ -1390,6 +1544,381 @@ export interface components {
             status: string;
             /** Warehouse Id */
             warehouse_id?: string | null;
+        };
+        /** AdminMutationResponse */
+        AdminMutationResponse: {
+            /** Audit Event Hash */
+            audit_event_hash: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** AdminOrderItem */
+        AdminOrderItem: {
+            /** Channel */
+            channel: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Discount Amount Vnd
+             * Format: int64
+             */
+            discount_amount_vnd: number;
+            /** Fulfillment Method */
+            fulfillment_method: string;
+            /**
+             * Has Receipt Signature
+             * @default false
+             */
+            has_receipt_signature: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Order Code */
+            order_code: string;
+            /** Payment Status */
+            payment_status: string;
+            /** Shipping Address */
+            shipping_address?: string | null;
+            /**
+             * Shipping Fee Vnd
+             * Format: int64
+             */
+            shipping_fee_vnd: number;
+            /** Shipping Recipient */
+            shipping_recipient?: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Subtotal Vnd
+             * Format: int64
+             */
+            subtotal_vnd: number;
+            /**
+             * Total Vnd
+             * Format: int64
+             */
+            total_vnd: number;
+            /** Warehouse Code */
+            warehouse_code: string;
+            /**
+             * Warehouse Id
+             * Format: uuid
+             */
+            warehouse_id: string;
+        };
+        /** AdminOrderListResponse */
+        AdminOrderListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminOrderItem"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** AdminOrderStatusUpdateRequest */
+        AdminOrderStatusUpdateRequest: {
+            /**
+             * Mark Paid
+             * @default false
+             */
+            mark_paid: boolean;
+            /** Note */
+            note?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "DRAFT" | "PENDING_PAYMENT" | "CONFIRMED" | "PACKING" | "READY_FOR_PICKUP" | "SHIPPING" | "DELIVERED" | "COMPLETED" | "CANCELLED" | "RETURN_REQUESTED" | "RETURNED";
+        };
+        /** AdminOrderStatusUpdateResponse */
+        AdminOrderStatusUpdateResponse: {
+            /** Audit Event Hash */
+            audit_event_hash: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Order Code */
+            order_code: string;
+            /** Payment Status */
+            payment_status: string;
+            /** Status */
+            status: string;
+        };
+        /** AdminProductCreateRequest */
+        AdminProductCreateRequest: {
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Image Key */
+            image_key?: string | null;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Spu Code */
+            spu_code: string;
+        };
+        /** AdminProductItem */
+        AdminProductItem: {
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /** Category Name */
+            category_name?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Image Key */
+            image_key?: string | null;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Min Sale Price Vnd
+             * Format: int64
+             */
+            min_sale_price_vnd: number;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Spu Code */
+            spu_code: string;
+            /** Variant Count */
+            variant_count: number;
+            /** Variants */
+            variants?: components["schemas"]["AdminVariantItem"][];
+        };
+        /** AdminProductListResponse */
+        AdminProductListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminProductItem"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** AdminProductUpdateRequest */
+        AdminProductUpdateRequest: {
+            /** Category Id */
+            category_id?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Image Key */
+            image_key?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Name */
+            name?: string | null;
+        };
+        /** AdminReturnItem */
+        AdminReturnItem: {
+            /**
+             * Branch Warehouse Id
+             * Format: uuid
+             */
+            branch_warehouse_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Defective */
+            is_defective: boolean;
+            /** Order Code */
+            order_code: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Order Total Vnd
+             * Format: int64
+             */
+            order_total_vnd: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Refund Vnd
+             * Format: int64
+             */
+            refund_vnd: number;
+            /** Status */
+            status: string;
+            /** Type */
+            type: string;
+            /** Warehouse Code */
+            warehouse_code: string;
+        };
+        /** AdminReturnListResponse */
+        AdminReturnListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminReturnItem"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** AdminReturnReviewRequest */
+        AdminReturnReviewRequest: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPROVE" | "REJECT" | "COMPLETE";
+            /** Note */
+            note?: string | null;
+        };
+        /** AdminReturnReviewResponse */
+        AdminReturnReviewResponse: {
+            /** Audit Event Hash */
+            audit_event_hash: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Status */
+            order_status: string;
+            /** Payment Status */
+            payment_status: string;
+            /** Status */
+            status: string;
+        };
+        /** AdminVariantCreateRequest */
+        AdminVariantCreateRequest: {
+            /** Color */
+            color: string;
+            /** Ean13 */
+            ean13: string;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * List Price Vnd
+             * Format: int64
+             */
+            list_price_vnd: number;
+            /**
+             * Sale Price Vnd
+             * Format: int64
+             */
+            sale_price_vnd: number;
+            /** Size */
+            size: string;
+            /** Sku */
+            sku: string;
+            /**
+             * Unit Cost Vnd
+             * Format: int64
+             */
+            unit_cost_vnd: number;
+        };
+        /** AdminVariantItem */
+        AdminVariantItem: {
+            /** Color */
+            color: string;
+            /** Ean13 */
+            ean13: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * List Price Vnd
+             * Format: int64
+             */
+            list_price_vnd: number;
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /**
+             * Sale Price Vnd
+             * Format: int64
+             */
+            sale_price_vnd: number;
+            /** Size */
+            size: string;
+            /** Sku */
+            sku: string;
+            /**
+             * Unit Cost Vnd
+             * Format: int64
+             */
+            unit_cost_vnd: number;
+        };
+        /** AdminVariantUpdateRequest */
+        AdminVariantUpdateRequest: {
+            /** Is Active */
+            is_active?: boolean | null;
+            /** List Price Vnd */
+            list_price_vnd?: number | null;
+            /** Sale Price Vnd */
+            sale_price_vnd?: number | null;
+            /** Unit Cost Vnd */
+            unit_cost_vnd?: number | null;
         };
         /** AffiliateCreateRequest */
         AffiliateCreateRequest: {
@@ -3624,6 +4153,65 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** ReturnItemIn */
+        ReturnItemIn: {
+            /**
+             * Condition
+             * @default NEW
+             * @enum {string}
+             */
+            condition: "NEW" | "OPENED" | "DEFECTIVE";
+            /**
+             * Order Item Id
+             * Format: uuid
+             */
+            order_item_id: string;
+            /** Qty */
+            qty: number;
+        };
+        /** ReturnOrderRequest */
+        ReturnOrderRequest: {
+            /**
+             * Is Defective
+             * @default false
+             */
+            is_defective: boolean;
+            /** Items */
+            items: components["schemas"]["ReturnItemIn"][];
+            /** Reason */
+            reason: string;
+        };
+        /** ReturnOrderResponse */
+        ReturnOrderResponse: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Defective */
+            is_defective: boolean;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Refund Vnd
+             * Format: int64
+             */
+            refund_vnd: number;
+            /** Status */
+            status: string;
+            /** Type */
+            type: string;
+        };
         /** ReviewCreateRequest */
         ReviewCreateRequest: {
             /**
@@ -4726,6 +5314,132 @@ export interface operations {
             };
         };
     };
+    admin_orders_list: {
+        parameters: {
+            query?: {
+                channel?: string | null;
+                page?: number;
+                page_size?: number;
+                payment_status?: string | null;
+                q?: string | null;
+                status?: string | null;
+                warehouse_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrderListResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_order_status_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminOrderStatusUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrderStatusUpdateResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     admin_ops_ping: {
         parameters: {
             query?: never;
@@ -4742,6 +5456,250 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModulePingResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_products_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductListResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_product_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminProductCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMutationResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_product_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminProductUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMutationResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_variant_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminVariantCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMutationResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Service Unavailable */
@@ -4792,6 +5750,191 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_returns_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                status?: string | null;
+                warehouse_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnListResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_return_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminReturnReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnReviewResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_variant_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                variant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminVariantUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMutationResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Service Unavailable */
@@ -7387,6 +8530,86 @@ export interface operations {
             };
         };
     };
+    orders_request_return: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnOrderResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     orders_get_cart: {
         parameters: {
             query?: {
@@ -8797,6 +10020,8 @@ export const pathsApiV1AiRecommendationsGetParametersQuerySurfaceValues: Readonl
 export const pathsApiV1CatalogProductsGetParametersQuerySortValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/catalog/products"]["get"]["parameters"]["query"]["sort"]> = ["newest", "price_asc", "price_desc", "name"];
 export const absaPredictResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AbsaPredictResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
 export const adjustmentRequestReason_codeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdjustmentRequest"]["reason_code"]> = ["CYCLE_COUNT", "DAMAGE_QUARANTINE", "QUARANTINE_RELEASE", "QUARANTINE_WRITE_OFF", "SHRINKAGE", "FOUND_STOCK", "CORRECTION"];
+export const adminOrderStatusUpdateRequestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminOrderStatusUpdateRequest"]["status"]> = ["DRAFT", "PENDING_PAYMENT", "CONFIRMED", "PACKING", "READY_FOR_PICKUP", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED", "RETURN_REQUESTED", "RETURNED"];
+export const adminReturnReviewRequestDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminReturnReviewRequest"]["decision"]> = ["APPROVE", "REJECT", "COMPLETE"];
 export const alertTriageRequestExpected_statusAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AlertTriageRequest"]["expected_status"]> = ["OPEN", "REVIEWING", "CONFIRMED", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"];
 export const alertTriageRequestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AlertTriageRequest"]["status"]> = ["REVIEWING", "CONFIRMED", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"];
 export const anomalyTriageRequestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AnomalyTriageRequest"]["status"]> = ["CONFIRMED", "FALSE_POSITIVE"];
@@ -8834,6 +10059,7 @@ export const productForecastResponseSourceValues: ReadonlyArray<FlattenedDeepReq
 export const recResponseEffective_surfaceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["effective_surface"]> = ["S1", "S2", "S3", "S4"];
 export const recResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
 export const recResponseSurfaceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["surface"]> = ["S1", "S2", "S3", "S4"];
+export const returnItemInConditionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ReturnItemIn"]["condition"]> = ["NEW", "OPENED", "DEFECTIVE"];
 export const searchResponseSearch_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SearchResponse"]["search_mode"]> = ["vector_pgvector", "lexical_fallback", "trending_fallback"];
 export const shiftSummaryResponseScopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ShiftSummaryResponse"]["scope"]> = ["SELF", "BRANCH"];
 export const sortOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SortOrder"]> = ["asc", "desc"];

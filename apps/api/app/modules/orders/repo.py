@@ -279,13 +279,54 @@ async def get_order(
 async def get_order_items(conn: asyncpg.Connection, order_id: UUID) -> list[asyncpg.Record]:
     return await conn.fetch(
         """
-        SELECT oi.id, oi.variant_id, v.sku, p.name AS product_name, oi.qty, oi.unit_price
+        SELECT oi.id, oi.variant_id, v.sku, p.name AS product_name, oi.qty, oi.unit_price,
+               oi.voucher_discount_allocated
         FROM public.order_items oi
         JOIN public.product_variants v ON v.id = oi.variant_id
         JOIN public.products p ON p.id = v.product_id
         WHERE oi.order_id = $1
         ORDER BY oi.id
         """,
+        order_id,
+    )
+
+
+async def get_order_warehouse_id(conn: asyncpg.Connection, order_id: UUID) -> UUID | None:
+    return await conn.fetchval(
+        "SELECT warehouse_id FROM public.orders WHERE id = $1",
+        order_id,
+    )
+
+
+async def insert_return_request(
+    conn: asyncpg.Connection,
+    *,
+    order_id: UUID,
+    warehouse_id: UUID,
+    is_defective: bool,
+    refund_vnd: int,
+    reason: str,
+) -> asyncpg.Record:
+    row = await conn.fetchrow(
+        """
+        INSERT INTO public.returns_exchanges (
+            order_id, branch_warehouse_id, type, is_defective, refund_vnd, reason, status
+        ) VALUES ($1, $2, 'RETURN', $3, $4, $5, 'REQUESTED')
+        RETURNING id, order_id, type, status, is_defective, refund_vnd, reason, created_at
+        """,
+        order_id,
+        warehouse_id,
+        is_defective,
+        refund_vnd,
+        reason,
+    )
+    assert row is not None
+    return row
+
+
+async def mark_return_requested(conn: asyncpg.Connection, order_id: UUID) -> None:
+    await conn.execute(
+        "UPDATE public.orders SET status = 'RETURN_REQUESTED', updated_at = NOW() WHERE id = $1",
         order_id,
     )
 

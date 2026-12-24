@@ -7,6 +7,7 @@ import {
   FileCheck2,
   LogOut,
   Package,
+  RotateCcw,
   ShieldCheck,
   ShieldOff,
   UserRound,
@@ -30,6 +31,14 @@ interface OrderSummaryItem {
   payment_status: string;
   total_vnd: number;
   created_at: string;
+}
+
+interface OrderLineItem {
+  id: string;
+  sku: string;
+  product_name: string;
+  qty: number;
+  unit_price_vnd: number;
 }
 
 interface ReceiptVerifyResult {
@@ -56,6 +65,10 @@ const ORDER_STATUS_META: Record<string, { label: string; className: string }> = 
     className: "bg-emerald-50 text-emerald-800 border-emerald-200",
   },
   CANCELLED: { label: "Đã huỷ", className: "bg-neutral-100 text-neutral-600 border-neutral-200" },
+  RETURN_REQUESTED: {
+    label: "Đang yêu cầu trả hàng",
+    className: "bg-orange-50 text-orange-800 border-orange-200",
+  },
   RETURNED: { label: "Đã trả hàng", className: "bg-red-50 text-red-700 border-red-200" },
 };
 
@@ -68,6 +81,7 @@ const PAYMENT_STATUS_LABEL: Record<string, string> = {
 };
 
 const CANCELLABLE_STATUSES = new Set(["PENDING", "PENDING_PAYMENT", "CONFIRMED"]);
+const RETURNABLE_STATUSES = new Set(["DELIVERED", "COMPLETED"]);
 
 function formatOrderDate(iso: string): string {
   const date = new Date(iso);
@@ -284,6 +298,13 @@ function OrderHistorySection() {
   const [verifyMap, setVerifyMap] = useState<Record<string, string>>({});
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState("");
+  const [returningId, setReturningId] = useState<string | null>(null);
+  const [returnItems, setReturnItems] = useState<OrderLineItem[]>([]);
+  const [returnQtyMap, setReturnQtyMap] = useState<Record<string, number>>({});
+  const [returnReason, setReturnReason] = useState("");
+  const [returnDefective, setReturnDefective] = useState(false);
+  const [returnLoading, setReturnLoading] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
@@ -343,6 +364,7 @@ function OrderHistorySection() {
   async function handleCancelOrder(orderId: string) {
     const reason = cancelReason.trim() || "Khách hàng yêu cầu huỷ đơn";
     setActionBusyId(orderId);
+    setActionMessage(null);
     try {
       const res = await fetch(`/api/backend/api/v1/orders/${encodeURIComponent(orderId)}/cancel`, {
         method: "POST",
@@ -364,6 +386,94 @@ function OrderHistorySection() {
     }
   }
 
+  async function toggleReturnForm(orderId: string) {
+    if (returningId === orderId) {
+      setReturningId(null);
+      return;
+    }
+    setReturningId(orderId);
+    setCancellingId(null);
+    setError(null);
+    setActionMessage(null);
+    setReturnReason("");
+    setReturnDefective(false);
+    setReturnItems([]);
+    setReturnQtyMap({});
+    setReturnLoading(true);
+    try {
+      const res = await fetch(`/api/backend/api/v1/orders/${encodeURIComponent(orderId)}`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        setError("Không thể tải chi tiết sản phẩm của đơn hàng.");
+        setReturningId(null);
+        return;
+      }
+      const data = (await res.json()) as { items?: OrderLineItem[] };
+      const items = Array.isArray(data.items) ? data.items : [];
+      setReturnItems(items);
+      const initialQty: Record<string, number> = {};
+      for (const item of items) {
+        initialQty[item.id] = item.qty;
+      }
+      setReturnQtyMap(initialQty);
+    } catch {
+      setError("Không thể kết nối máy chủ để tải chi tiết đơn hàng.");
+      setReturningId(null);
+    } finally {
+      setReturnLoading(false);
+    }
+  }
+
+  async function handleSubmitReturn(orderId: string) {
+    const selectedItems = returnItems
+      .map((item) => ({
+        order_item_id: item.id,
+        qty: returnQtyMap[item.id] ?? 0,
+        condition: returnDefective ? ("DEFECTIVE" as const) : ("NEW" as const),
+      }))
+      .filter((item) => item.qty > 0);
+    if (selectedItems.length === 0) {
+      setError("Vui lòng chọn ít nhất 1 sản phẩm để trả hàng.");
+      return;
+    }
+    const reason = returnReason.trim();
+    if (!reason) {
+      setError("Vui lòng nhập lý do trả hàng.");
+      return;
+    }
+    setActionBusyId(orderId);
+    setError(null);
+    try {
+      const res = await fetch(`/api/backend/api/v1/orders/${encodeURIComponent(orderId)}/return`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          reason,
+          is_defective: returnDefective,
+          items: selectedItems,
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { detail?: string; message?: string } | null;
+        setError(body?.message ?? body?.detail ?? "Không thể gửi yêu cầu trả hàng lúc này.");
+        return;
+      }
+      const created = (await res.json()) as { refund_vnd: number };
+      setReturningId(null);
+      setActionMessage(
+        `Đã gửi yêu cầu trả hàng (dự kiến hoàn ${formatVnd(created.refund_vnd)}). CSKH sẽ phản hồi sớm.`,
+      );
+      await loadOrders();
+    } catch {
+      setError("Không thể kết nối máy chủ để gửi yêu cầu trả hàng.");
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
   return (
     <section className="rounded-xl border border-neutral-200 bg-white p-5">
       <div className="flex items-center justify-between gap-2">
@@ -377,6 +487,12 @@ function OrderHistorySection() {
       {error ? (
         <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
           {error}
+        </p>
+      ) : null}
+
+      {actionMessage ? (
+        <p role="status" className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          {actionMessage}
         </p>
       ) : null}
 
@@ -404,6 +520,7 @@ function OrderHistorySection() {
             };
             const payLabel = PAYMENT_STATUS_LABEL[order.payment_status] ?? order.payment_status;
             const canCancel = CANCELLABLE_STATUSES.has(order.status);
+            const canReturn = RETURNABLE_STATUSES.has(order.status);
             const verifyMsg = verifyMap[order.id];
 
             return (
@@ -451,13 +568,25 @@ function OrderHistorySection() {
                   {canCancel ? (
                     <button
                       type="button"
-                      onClick={() =>
-                        setCancellingId((prev) => (prev === order.id ? null : order.id))
-                      }
+                      onClick={() => {
+                        setReturningId(null);
+                        setCancellingId((prev) => (prev === order.id ? null : order.id));
+                      }}
                       className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-red-200 px-3 text-xs font-medium text-red-700 hover:bg-red-50"
                     >
                       <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                       Huỷ đơn
+                    </button>
+                  ) : null}
+
+                  {canReturn ? (
+                    <button
+                      type="button"
+                      onClick={() => void toggleReturnForm(order.id)}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-300 px-3 text-xs font-medium text-amber-800 hover:bg-amber-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Yêu cầu trả hàng
                     </button>
                   ) : null}
                 </div>
@@ -484,6 +613,77 @@ function OrderHistorySection() {
                     >
                       Xác nhận huỷ
                     </button>
+                  </div>
+                ) : null}
+
+                {returningId === order.id ? (
+                  <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+                    <p className="text-xs font-medium text-amber-900">
+                      Chọn sản phẩm và lý do trả hàng
+                    </p>
+                    {returnLoading ? (
+                      <p className="text-xs text-neutral-500">Đang tải danh sách sản phẩm…</p>
+                    ) : (
+                      <>
+                        <div className="space-y-2">
+                          {returnItems.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200/70 bg-white px-3 py-2 text-xs"
+                            >
+                              <div>
+                                <p className="font-medium text-neutral-900">{item.product_name}</p>
+                                <p className="text-neutral-500">
+                                  SKU: {item.sku} · Đã mua: {item.qty}
+                                </p>
+                              </div>
+                              <label className="flex items-center gap-1.5 text-neutral-700">
+                                SL trả:
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={item.qty}
+                                  value={returnQtyMap[item.id] ?? 0}
+                                  onChange={(e) => {
+                                    const raw = Number(e.target.value);
+                                    const clamped = Number.isFinite(raw)
+                                      ? Math.max(0, Math.min(item.qty, Math.floor(raw)))
+                                      : 0;
+                                    setReturnQtyMap((prev) => ({ ...prev, [item.id]: clamped }));
+                                  }}
+                                  className="w-16 rounded border border-neutral-300 px-2 py-1 text-right text-xs tabular-nums"
+                                />
+                              </label>
+                            </div>
+                          ))}
+                        </div>
+                        <input
+                          value={returnReason}
+                          onChange={(e) => setReturnReason(e.target.value)}
+                          placeholder="Lý do trả hàng (VD: mặc không vừa, lỗi đường may)"
+                          className="min-h-[38px] w-full rounded-md border border-amber-200 bg-white px-3 text-xs focus:border-amber-500 focus:outline-none"
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 text-xs text-neutral-700">
+                            <input
+                              type="checkbox"
+                              checked={returnDefective}
+                              onChange={(e) => setReturnDefective(e.target.checked)}
+                              className="h-3.5 w-3.5 rounded border-neutral-300"
+                            />
+                            Sản phẩm bị lỗi / hư hỏng
+                          </label>
+                          <button
+                            type="button"
+                            disabled={actionBusyId === order.id}
+                            onClick={() => void handleSubmitReturn(order.id)}
+                            className="min-h-[38px] rounded-md bg-amber-700 px-3.5 text-xs font-medium text-white hover:bg-amber-600 disabled:opacity-50"
+                          >
+                            {actionBusyId === order.id ? "Đang gửi…" : "Gửi yêu cầu trả hàng"}
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 ) : null}
               </li>

@@ -16,6 +16,22 @@ from app.core.deps import CurrentUser, enforce_branch_scope, raise_api_error
 from app.modules.admin_ops import repo
 from app.modules.admin_ops.schemas import (
     AdminAnomalyAlertItem,
+    AdminMutationResponse,
+    AdminOrderItem,
+    AdminOrderListResponse,
+    AdminOrderStatusUpdateRequest,
+    AdminOrderStatusUpdateResponse,
+    AdminProductCreateRequest,
+    AdminProductItem,
+    AdminProductListResponse,
+    AdminProductUpdateRequest,
+    AdminReturnItem,
+    AdminReturnListResponse,
+    AdminReturnReviewRequest,
+    AdminReturnReviewResponse,
+    AdminVariantCreateRequest,
+    AdminVariantItem,
+    AdminVariantUpdateRequest,
     AffiliateCreateRequest,
     AffiliateCreateResponse,
     AnomalyAlertListResponse,
@@ -326,3 +342,475 @@ async def create_affiliate(
         status=row["status"],
         audit_event_hash=event_hash,
     )
+
+
+# --- Admin Orders & Returns ---
+_ORDER_TRANSITIONS: dict[str, set[str]] = {
+    "DRAFT": {"PENDING_PAYMENT", "CONFIRMED", "CANCELLED"},
+    "PENDING_PAYMENT": {"CONFIRMED", "PACKING", "CANCELLED"},
+    "CONFIRMED": {"PACKING", "READY_FOR_PICKUP", "SHIPPING", "CANCELLED"},
+    "PACKING": {"READY_FOR_PICKUP", "SHIPPING", "CANCELLED"},
+    "READY_FOR_PICKUP": {"DELIVERED", "COMPLETED", "CANCELLED"},
+    "SHIPPING": {"DELIVERED", "COMPLETED", "RETURN_REQUESTED"},
+    "DELIVERED": {"COMPLETED", "RETURN_REQUESTED"},
+    "RETURN_REQUESTED": {"RETURNED", "COMPLETED"},
+}
+
+
+async def list_admin_orders(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    page: int,
+    page_size: int,
+    status: str | None,
+    payment_status: str | None,
+    channel: str | None,
+    warehouse_id: UUID | None,
+    q: str | None,
+) -> AdminOrderListResponse:
+    page = max(1, page)
+    page_size = min(max(1, page_size), MAX_PAGE_SIZE)
+    offset = (page - 1) * page_size
+    if warehouse_id is not None:
+        enforce_branch_scope(user, warehouse_id)
+    if user.role != UserRole.SUPER_ADMIN:
+        warehouse_id = _manager_branch(user)
+    search_like = f"%{q.strip()}%" if q and q.strip() else None
+
+    async with pool.acquire() as conn:
+        total = await repo.count_admin_orders(
+            conn, status, payment_status, channel, warehouse_id, search_like
+        )
+        rows = await repo.list_admin_orders(
+            conn, status, payment_status, channel, warehouse_id, search_like, page_size, offset
+        )
+    total_int = int(total or 0)
+    return AdminOrderListResponse(
+        items=[
+            AdminOrderItem(
+                id=r["id"],
+                order_code=r["order_code"],
+                channel=r["channel"],
+                fulfillment_method=r["fulfillment_method"],
+                warehouse_id=r["warehouse_id"],
+                warehouse_code=r["warehouse_code"],
+                status=r["status"],
+                payment_status=r["payment_status"],
+                subtotal_vnd=int(r["subtotal_vnd"]),
+                discount_amount_vnd=int(r["discount_amount"]),
+                shipping_fee_vnd=int(r["shipping_fee_vnd"]),
+                total_vnd=int(r["total_vnd"]),
+                shipping_recipient=r["shipping_recipient"],
+                shipping_address=r["shipping_address"],
+                has_receipt_signature=bool(r["receipt_signature"]),
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ],
+        page=page,
+        page_size=page_size,
+        total=total_int,
+        total_pages=math.ceil(total_int / page_size) if total_int else 0,
+    )
+
+
+async def update_admin_order_status(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    order_id: UUID,
+    payload: AdminOrderStatusUpdateRequest,
+) -> AdminOrderStatusUpdateResponse:
+    async with pool.acquire() as conn, conn.transaction():
+        order = await repo.lock_admin_order(conn, order_id)
+        if order is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, "Không tìm thấy đơn hàng.")
+        if user.role != UserRole.SUPER_ADMIN:
+            enforce_branch_scope(user, order["warehouse_id"])
+
+        current_status = str(order["status"])
+        if payload.status != current_status:
+            allowed = _ORDER_TRANSITIONS.get(current_status, set())
+            if payload.status not in allowed:
+                raise_api_error(
+                    409,
+                    ErrorCode.CONFLICT,
+                    f"Không thể chuyển trạng thái từ {current_status} sang {payload.status}.",
+                )
+
+        new_payment_status = str(order["payment_status"])
+        set_paid_at = False
+        if payload.mark_paid and new_payment_status in ("UNPAID", "UNPAID_COD", "PARTIALLY_PAID"):
+            new_payment_status = "PAID"
+            set_paid_at = True
+
+        updated = await repo.update_admin_order_status(
+            conn,
+            order_id,
+            status=payload.status,
+            payment_status=new_payment_status,
+            set_paid_at=set_paid_at,
+        )
+        if set_paid_at:
+            from app.modules.orders.service import sign_receipt
+
+            await sign_receipt(conn, order_id)
+
+        event_hash = await append_audit_event(
+            conn,
+            actor_id=user.user_id,
+            action="ORDER_STATUS_UPDATED",
+            entity_type="order",
+            entity_id=order_id,
+            payload={
+                "order_code": updated["order_code"],
+                "from_status": current_status,
+                "to_status": updated["status"],
+                "payment_status": updated["payment_status"],
+                "note": payload.note or "",
+            },
+        )
+    return AdminOrderStatusUpdateResponse(
+        id=updated["id"],
+        order_code=updated["order_code"],
+        status=updated["status"],
+        payment_status=updated["payment_status"],
+        audit_event_hash=event_hash,
+    )
+
+
+async def list_admin_returns(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    page: int,
+    page_size: int,
+    status: str | None,
+    warehouse_id: UUID | None,
+) -> AdminReturnListResponse:
+    page = max(1, page)
+    page_size = min(max(1, page_size), MAX_PAGE_SIZE)
+    offset = (page - 1) * page_size
+    if warehouse_id is not None:
+        enforce_branch_scope(user, warehouse_id)
+    if user.role != UserRole.SUPER_ADMIN:
+        warehouse_id = _manager_branch(user)
+
+    async with pool.acquire() as conn:
+        total = await repo.count_admin_returns(conn, status, warehouse_id)
+        rows = await repo.list_admin_returns(conn, status, warehouse_id, page_size, offset)
+    total_int = int(total or 0)
+    return AdminReturnListResponse(
+        items=[
+            AdminReturnItem(
+                id=r["id"],
+                order_id=r["order_id"],
+                order_code=r["order_code"],
+                order_total_vnd=int(r["order_total_vnd"]),
+                branch_warehouse_id=r["branch_warehouse_id"],
+                warehouse_code=r["warehouse_code"],
+                type=r["type"],
+                status=r["status"],
+                is_defective=bool(r["is_defective"]),
+                refund_vnd=int(r["refund_vnd"]),
+                reason=r["reason"],
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ],
+        page=page,
+        page_size=page_size,
+        total=total_int,
+        total_pages=math.ceil(total_int / page_size) if total_int else 0,
+    )
+
+
+async def review_admin_return(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    return_id: UUID,
+    payload: AdminReturnReviewRequest,
+) -> AdminReturnReviewResponse:
+    async with pool.acquire() as conn, conn.transaction():
+        ret = await repo.lock_admin_return(conn, return_id)
+        if ret is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, "Không tìm thấy yêu cầu trả hàng.")
+        if user.role != UserRole.SUPER_ADMIN:
+            enforce_branch_scope(user, ret["branch_warehouse_id"])
+
+        current_status = str(ret["status"])
+        new_order_status = str(ret["order_status"])
+        new_payment_status = str(ret["payment_status"])
+
+        if payload.decision == "APPROVE":
+            if current_status != "REQUESTED":
+                raise_api_error(409, ErrorCode.CONFLICT, "Chỉ duyệt được yêu cầu đang chờ.")
+            new_return_status = "APPROVED"
+        elif payload.decision == "REJECT":
+            if current_status not in ("REQUESTED", "APPROVED"):
+                raise_api_error(409, ErrorCode.CONFLICT, "Không thể từ chối yêu cầu này.")
+            new_return_status = "REJECTED"
+            if new_order_status == "RETURN_REQUESTED":
+                new_order_status = "COMPLETED"
+        else:
+            if current_status not in ("REQUESTED", "APPROVED", "RECEIVED"):
+                raise_api_error(409, ErrorCode.CONFLICT, "Không thể hoàn tất yêu cầu này.")
+            new_return_status = "COMPLETED"
+            new_order_status = "RETURNED"
+            if new_payment_status == "PAID":
+                refund = int(ret["refund_vnd"])
+                total = int(ret["order_total_vnd"])
+                new_payment_status = "REFUNDED" if refund >= total else "PARTIALLY_REFUNDED"
+
+        await repo.update_return_and_order(
+            conn,
+            return_id=return_id,
+            order_id=ret["order_id"],
+            reviewer_id=user.user_id,
+            new_return_status=new_return_status,
+            new_order_status=new_order_status,
+            new_payment_status=new_payment_status,
+        )
+        event_hash = await append_audit_event(
+            conn,
+            actor_id=user.user_id,
+            action=f"RETURN_{payload.decision}",
+            entity_type="return_exchange",
+            entity_id=return_id,
+            payload={
+                "order_id": str(ret["order_id"]),
+                "decision": payload.decision,
+                "refund_vnd": int(ret["refund_vnd"]),
+                "note": payload.note or "",
+            },
+        )
+    return AdminReturnReviewResponse(
+        id=return_id,
+        order_id=ret["order_id"],
+        status=new_return_status,
+        order_status=new_order_status,
+        payment_status=new_payment_status,
+        audit_event_hash=event_hash,
+    )
+
+
+# --- Admin Products & Variants CRUD ---
+async def list_admin_products(
+    pool: asyncpg.Pool, *, page: int, page_size: int, q: str | None
+) -> AdminProductListResponse:
+    page = max(1, page)
+    page_size = min(max(1, page_size), MAX_PAGE_SIZE)
+    offset = (page - 1) * page_size
+    search_like = f"%{q.strip()}%" if q and q.strip() else None
+
+    async with pool.acquire() as conn:
+        total = await repo.count_admin_products(conn, search_like)
+        rows = await repo.list_admin_products(conn, search_like, page_size, offset)
+        variant_rows = await repo.list_variants_for_products(conn, [r["id"] for r in rows])
+
+    variants_by_product: dict[UUID, list[AdminVariantItem]] = {}
+    for vr in variant_rows:
+        item = AdminVariantItem(
+            id=vr["id"],
+            product_id=vr["product_id"],
+            sku=vr["sku"],
+            ean13=vr["ean13"],
+            color=vr["color"],
+            size=vr["size"],
+            list_price_vnd=int(vr["list_price"]),
+            sale_price_vnd=int(vr["sale_price"]),
+            unit_cost_vnd=int(vr["unit_cost"]),
+            is_active=bool(vr["is_active"]),
+        )
+        variants_by_product.setdefault(vr["product_id"], []).append(item)
+
+    total_int = int(total or 0)
+    return AdminProductListResponse(
+        items=[
+            AdminProductItem(
+                id=r["id"],
+                spu_code=r["spu_code"],
+                slug=r["slug"],
+                name=r["name"],
+                description=r["description"] or "",
+                category_id=r["category_id"],
+                category_name=r["category_name"],
+                image_key=r["image_key"],
+                is_active=bool(r["is_active"]),
+                variant_count=int(r["variant_count"]),
+                min_sale_price_vnd=int(r["min_sale_price_vnd"]),
+                created_at=r["created_at"],
+                variants=variants_by_product.get(r["id"], []),
+            )
+            for r in rows
+        ],
+        page=page,
+        page_size=page_size,
+        total=total_int,
+        total_pages=math.ceil(total_int / page_size) if total_int else 0,
+    )
+
+
+async def create_admin_product(
+    pool: asyncpg.Pool, *, user: CurrentUser, payload: AdminProductCreateRequest
+) -> AdminMutationResponse:
+    async with pool.acquire() as conn, conn.transaction():
+        try:
+            row = await repo.insert_product(
+                conn,
+                category_id=payload.category_id,
+                spu_code=payload.spu_code.strip().upper(),
+                slug=payload.slug.strip().lower(),
+                name=payload.name.strip(),
+                description=payload.description.strip(),
+                is_active=payload.is_active,
+            )
+        except asyncpg.UniqueViolationError:
+            raise_api_error(409, ErrorCode.CONFLICT, "Mã SPU hoặc slug đã tồn tại.")
+        except asyncpg.ForeignKeyViolationError:
+            raise_api_error(422, ErrorCode.VALIDATION_ERROR, "Danh mục không tồn tại.")
+
+        if payload.image_key and payload.image_key.strip():
+            await repo.upsert_primary_image(conn, row["id"], payload.image_key.strip())
+
+        event_hash = await append_audit_event(
+            conn,
+            actor_id=user.user_id,
+            action="PRODUCT_CREATED",
+            entity_type="product",
+            entity_id=row["id"],
+            payload={"spu_code": row["spu_code"], "slug": row["slug"], "name": row["name"]},
+        )
+    return AdminMutationResponse(id=row["id"], audit_event_hash=event_hash)
+
+
+async def update_admin_product(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    product_id: UUID,
+    payload: AdminProductUpdateRequest,
+) -> AdminMutationResponse:
+    async with pool.acquire() as conn, conn.transaction():
+        try:
+            row = await repo.update_product(
+                conn,
+                product_id,
+                category_id=payload.category_id,
+                name=payload.name.strip() if payload.name is not None else None,
+                description=(
+                    payload.description.strip() if payload.description is not None else None
+                ),
+                is_active=payload.is_active,
+            )
+        except asyncpg.ForeignKeyViolationError:
+            raise_api_error(422, ErrorCode.VALIDATION_ERROR, "Danh mục không tồn tại.")
+        if row is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, "Không tìm thấy sản phẩm.")
+
+        if payload.image_key and payload.image_key.strip():
+            await repo.upsert_primary_image(conn, product_id, payload.image_key.strip())
+
+        event_hash = await append_audit_event(
+            conn,
+            actor_id=user.user_id,
+            action="PRODUCT_UPDATED",
+            entity_type="product",
+            entity_id=product_id,
+            payload={
+                "spu_code": row["spu_code"],
+                "name": row["name"],
+                "is_active": bool(row["is_active"]),
+            },
+        )
+    return AdminMutationResponse(id=product_id, audit_event_hash=event_hash)
+
+
+async def create_admin_variant(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    product_id: UUID,
+    payload: AdminVariantCreateRequest,
+) -> AdminMutationResponse:
+    async with pool.acquire() as conn, conn.transaction():
+        try:
+            row = await repo.insert_variant(
+                conn,
+                product_id=product_id,
+                sku=payload.sku.strip().upper(),
+                ean13=payload.ean13.strip(),
+                color=payload.color.strip(),
+                size=payload.size.strip().upper(),
+                list_price_vnd=payload.list_price_vnd,
+                sale_price_vnd=payload.sale_price_vnd,
+                unit_cost_vnd=payload.unit_cost_vnd,
+                is_active=payload.is_active,
+            )
+        except asyncpg.UniqueViolationError:
+            raise_api_error(409, ErrorCode.CONFLICT, "SKU hoặc mã vạch EAN-13 đã tồn tại.")
+        except asyncpg.ForeignKeyViolationError:
+            raise_api_error(404, ErrorCode.NOT_FOUND, "Sản phẩm không tồn tại.")
+
+        event_hash = await append_audit_event(
+            conn,
+            actor_id=user.user_id,
+            action="VARIANT_CREATED",
+            entity_type="product_variant",
+            entity_id=row["id"],
+            payload={"product_id": str(product_id), "sku": row["sku"]},
+        )
+    return AdminMutationResponse(id=row["id"], audit_event_hash=event_hash)
+
+
+async def update_admin_variant(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    variant_id: UUID,
+    payload: AdminVariantUpdateRequest,
+) -> AdminMutationResponse:
+    async with pool.acquire() as conn, conn.transaction():
+        cur = await repo.get_variant_by_id(conn, variant_id)
+        if cur is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, "Không tìm thấy biến thể sản phẩm.")
+        new_list = (
+            payload.list_price_vnd if payload.list_price_vnd is not None else int(cur["list_price"])
+        )
+        new_sale = (
+            payload.sale_price_vnd if payload.sale_price_vnd is not None else int(cur["sale_price"])
+        )
+        new_cost = (
+            payload.unit_cost_vnd if payload.unit_cost_vnd is not None else int(cur["unit_cost"])
+        )
+        new_active = payload.is_active if payload.is_active is not None else bool(cur["is_active"])
+        if not (0 < new_cost <= new_sale <= new_list):
+            raise_api_error(
+                422,
+                ErrorCode.VALIDATION_ERROR,
+                "Giá phải thoả mãn 0 < giá vốn <= giá bán <= giá niêm yết.",
+            )
+
+        updated = await repo.update_variant(
+            conn,
+            variant_id,
+            list_price_vnd=new_list,
+            sale_price_vnd=new_sale,
+            unit_cost_vnd=new_cost,
+            is_active=new_active,
+        )
+        event_hash = await append_audit_event(
+            conn,
+            actor_id=user.user_id,
+            action="VARIANT_UPDATED",
+            entity_type="product_variant",
+            entity_id=variant_id,
+            payload={
+                "sku": updated["sku"],
+                "sale_price_vnd": new_sale,
+                "is_active": new_active,
+            },
+        )
+    return AdminMutationResponse(id=variant_id, audit_event_hash=event_hash)
