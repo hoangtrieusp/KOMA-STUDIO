@@ -167,7 +167,8 @@ def test_ai_ping(monkeypatch: pytest.MonkeyPatch) -> None:
     class _LoadedRegistry:
         models_loaded = True
 
-    client.app.state.models = _LoadedRegistry()  # type: ignore[attr-defined]
+    app_any: Any = client.app
+    app_any.state.models = _LoadedRegistry()
     resp = client.get("/api/v1/ai/ping")
     assert resp.status_code == 200
     assert resp.json()["module"] == "ai_inference"

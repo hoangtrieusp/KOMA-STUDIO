@@ -270,6 +270,58 @@ class AIInferenceRepo:
             limit,
         )
 
+    async def fetch_products_by_ids_with_stock(
+        self,
+        *,
+        warehouse_code: str,
+        product_ids: list[UUID],
+    ) -> list[asyncpg.Record]:
+        if not product_ids:
+            return []
+        return await self._conn.fetch(
+            """
+            WITH stock_by_product AS (
+                SELECT
+                    pv.product_id,
+                    COALESCE(SUM(GREATEST(0, inv.available)), 0)::int AS available_qty
+                FROM public.product_variants pv
+                JOIN public.inventory_balances inv ON inv.variant_id = pv.id
+                JOIN public.warehouses w ON w.id = inv.warehouse_id
+                WHERE w.code = $1
+                  AND pv.product_id = ANY($2::uuid[])
+                GROUP BY pv.product_id
+            )
+            SELECT
+                p.id AS product_id,
+                p.name,
+                p.slug,
+                c.slug AS category_slug,
+                COALESCE(
+                    (
+                        SELECT MIN(COALESCE(pv.sale_price, pv.list_price))
+                        FROM public.product_variants pv
+                        WHERE pv.product_id = p.id AND pv.is_active = TRUE
+                    ),
+                    0
+                )::int AS price_vnd,
+                (
+                    SELECT pi.image_key
+                    FROM public.product_images pi
+                    WHERE pi.product_id = p.id
+                    ORDER BY pi.is_primary DESC, pi.sort_order ASC
+                    LIMIT 1
+                ) AS thumbnail_url,
+                COALESCE(st.available_qty, 0)::int AS available_qty
+            FROM public.products p
+            LEFT JOIN public.categories c ON c.id = p.category_id
+            LEFT JOIN stock_by_product st ON st.product_id = p.id
+            WHERE p.is_active = TRUE
+              AND p.id = ANY($2::uuid[])
+            """,
+            warehouse_code,
+            product_ids,
+        )
+
     async def fetch_m4_rolling_features(
         self,
         *,
