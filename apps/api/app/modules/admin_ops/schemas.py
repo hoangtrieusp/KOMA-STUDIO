@@ -141,3 +141,192 @@ class AffiliateCreateResponse(BaseModel):
     commission_rate_bps: int
     status: str
     audit_event_hash: str
+
+
+# --- Admin Orders & Returns ---
+OrderStatusLiteral = Literal[
+    "DRAFT",
+    "PENDING_PAYMENT",
+    "CONFIRMED",
+    "PACKING",
+    "READY_FOR_PICKUP",
+    "SHIPPING",
+    "DELIVERED",
+    "COMPLETED",
+    "CANCELLED",
+    "RETURN_REQUESTED",
+    "RETURNED",
+]
+
+PaymentStatusLiteral = Literal[
+    "UNPAID",
+    "UNPAID_COD",
+    "PARTIALLY_PAID",
+    "PAID",
+    "PARTIALLY_REFUNDED",
+    "REFUNDED",
+    "FAILED",
+]
+
+
+class AdminOrderItem(BaseModel):
+    id: UUID
+    order_code: str
+    channel: str
+    fulfillment_method: str
+    warehouse_id: UUID
+    warehouse_code: str
+    status: str
+    payment_status: str
+    subtotal_vnd: VndAmount
+    discount_amount_vnd: VndAmount
+    shipping_fee_vnd: VndAmount
+    total_vnd: VndAmount
+    shipping_recipient: str | None = None
+    shipping_address: str | None = None
+    has_receipt_signature: bool = False
+    created_at: datetime
+
+
+class AdminOrderListResponse(BaseModel):
+    items: list[AdminOrderItem]
+    page: int
+    page_size: int
+    total: int
+    total_pages: int
+
+
+class AdminOrderStatusUpdateRequest(BaseModel):
+    status: OrderStatusLiteral
+    mark_paid: bool = False
+    note: Text | None = Field(default=None, max_length=500)
+
+
+class AdminOrderStatusUpdateResponse(BaseModel):
+    id: UUID
+    order_code: str
+    status: str
+    payment_status: str
+    audit_event_hash: str
+
+
+class AdminReturnItem(BaseModel):
+    id: UUID
+    order_id: UUID
+    order_code: str
+    order_total_vnd: VndAmount
+    branch_warehouse_id: UUID
+    warehouse_code: str
+    type: str
+    status: str
+    is_defective: bool
+    refund_vnd: VndAmount
+    reason: str
+    created_at: datetime
+
+
+class AdminReturnListResponse(BaseModel):
+    items: list[AdminReturnItem]
+    page: int
+    page_size: int
+    total: int
+    total_pages: int
+
+
+class AdminReturnReviewRequest(BaseModel):
+    decision: Literal["APPROVE", "REJECT", "COMPLETE"]
+    note: Text | None = Field(default=None, max_length=500)
+
+
+class AdminReturnReviewResponse(BaseModel):
+    id: UUID
+    order_id: UUID
+    status: str
+    order_status: str
+    payment_status: str
+    audit_event_hash: str
+
+
+# --- Admin Products & Variants CRUD ---
+class AdminVariantItem(BaseModel):
+    id: UUID
+    product_id: UUID
+    sku: str
+    ean13: str
+    color: str
+    size: str
+    list_price_vnd: VndAmount
+    sale_price_vnd: VndAmount
+    unit_cost_vnd: VndAmount
+    is_active: bool
+
+
+class AdminProductItem(BaseModel):
+    id: UUID
+    spu_code: str
+    slug: str
+    name: str
+    description: str
+    category_id: UUID
+    category_name: str | None = None
+    image_key: str | None = None
+    is_active: bool
+    variant_count: int
+    min_sale_price_vnd: VndAmount
+    created_at: datetime
+    variants: list[AdminVariantItem] = Field(default_factory=list)
+
+
+class AdminProductListResponse(BaseModel):
+    items: list[AdminProductItem]
+    page: int
+    page_size: int
+    total: int
+    total_pages: int
+
+
+class AdminProductCreateRequest(BaseModel):
+    category_id: UUID
+    spu_code: Text = Field(min_length=2, max_length=64, pattern=CODE_PATTERN)
+    slug: str = Field(min_length=2, max_length=120, pattern=r"^[a-z0-9-]+$")
+    name: Text = Field(min_length=2, max_length=200)
+    description: Text = Field(default="", max_length=2000)
+    image_key: Text | None = Field(default=None, max_length=300)
+    is_active: bool = True
+
+
+class AdminProductUpdateRequest(BaseModel):
+    category_id: UUID | None = None
+    name: Text | None = Field(default=None, min_length=2, max_length=200)
+    description: Text | None = Field(default=None, max_length=2000)
+    image_key: Text | None = Field(default=None, max_length=300)
+    is_active: bool | None = None
+
+
+class AdminVariantCreateRequest(BaseModel):
+    sku: str = Field(min_length=2, max_length=64, pattern=CODE_PATTERN)
+    ean13: str = Field(pattern=r"^[0-9]{13}$")
+    color: Text = Field(min_length=1, max_length=50)
+    size: Text = Field(min_length=1, max_length=20)
+    list_price_vnd: VndAmount = Field(gt=0)
+    sale_price_vnd: VndAmount = Field(gt=0)
+    unit_cost_vnd: VndAmount = Field(gt=0)
+    is_active: bool = True
+
+    @model_validator(mode="after")
+    def _check_prices(self) -> "AdminVariantCreateRequest":
+        if not (self.unit_cost_vnd <= self.sale_price_vnd <= self.list_price_vnd):
+            raise ValueError("Prices must satisfy 0 < unit_cost <= sale_price <= list_price")
+        return self
+
+
+class AdminVariantUpdateRequest(BaseModel):
+    list_price_vnd: VndAmount | None = Field(default=None, gt=0)
+    sale_price_vnd: VndAmount | None = Field(default=None, gt=0)
+    unit_cost_vnd: VndAmount | None = Field(default=None, gt=0)
+    is_active: bool | None = None
+
+
+class AdminMutationResponse(BaseModel):
+    id: UUID
+    audit_event_hash: str

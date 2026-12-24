@@ -28,6 +28,8 @@ from app.modules.orders.schemas import (
     OrderListResponse,
     OrderSummary,
     ReceiptVerifyResponse,
+    ReturnOrderRequest,
+    ReturnOrderResponse,
     VoucherValidateRequest,
     VoucherValidateResponse,
 )
@@ -538,6 +540,70 @@ async def cancel_order(
         items = await repo.get_order_items(conn, order_id)
     assert o is not None
     return _detail(o, items)
+
+
+# ---------------------------------------------------------------------- return
+async def request_return(
+    pool: asyncpg.Pool, user: CurrentUser, order_id: UUID, body: ReturnOrderRequest
+) -> ReturnOrderResponse:
+    async with pool.acquire() as conn, conn.transaction():
+        o = await repo.get_order(conn, order_id, user.user_id, for_update=True)
+        if o is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, "Order not found")
+        if o["status"] not in ("DELIVERED", ORDER_COMPLETED):
+            raise_api_error(
+                409,
+                _CONFLICT,
+                "Only delivered or completed orders can request a return",
+            )
+        warehouse_id = await repo.get_order_warehouse_id(conn, order_id)
+        if warehouse_id is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, "Order warehouse not found")
+
+        order_items = {row["id"]: row for row in await repo.get_order_items(conn, order_id)}
+        seen: set[UUID] = set()
+        refund_vnd = 0
+        for req_item in body.items:
+            if req_item.order_item_id in seen:
+                raise_api_error(
+                    422, ErrorCode.VALIDATION_ERROR, "Duplicate order_item_id in return request"
+                )
+            seen.add(req_item.order_item_id)
+            oi = order_items.get(req_item.order_item_id)
+            if oi is None:
+                raise_api_error(
+                    422, ErrorCode.VALIDATION_ERROR, "Order item does not belong to this order"
+                )
+            ordered_qty = int(oi["qty"])
+            if req_item.qty > ordered_qty:
+                raise_api_error(
+                    422, ErrorCode.VALIDATION_ERROR, "Return quantity exceeds purchased quantity"
+                )
+            line_gross = int(oi["unit_price"]) * req_item.qty
+            alloc = int(oi["voucher_discount_allocated"] or 0)
+            prorated_disc = (alloc * req_item.qty) // ordered_qty if ordered_qty > 0 else 0
+            refund_vnd += max(0, line_gross - prorated_disc)
+
+        row = await repo.insert_return_request(
+            conn,
+            order_id=order_id,
+            warehouse_id=warehouse_id,
+            is_defective=body.is_defective,
+            refund_vnd=refund_vnd,
+            reason=body.reason.strip(),
+        )
+        await repo.mark_return_requested(conn, order_id)
+
+    return ReturnOrderResponse(
+        id=row["id"],
+        order_id=row["order_id"],
+        type=row["type"],
+        status=row["status"],
+        is_defective=bool(row["is_defective"]),
+        refund_vnd=int(row["refund_vnd"]),
+        reason=row["reason"],
+        created_at=row["created_at"],
+    )
 
 
 # --------------------------------------------------------------------- receipts

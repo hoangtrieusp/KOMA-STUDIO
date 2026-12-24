@@ -18,6 +18,8 @@ from app.modules.orders.schemas import (
     OrderDetail,
     OrderListResponse,
     ReceiptVerifyResponse,
+    ReturnOrderRequest,
+    ReturnOrderResponse,
     VoucherValidateRequest,
     VoucherValidateResponse,
 )
@@ -177,3 +179,19 @@ async def cancel_order(
     user: Annotated[CurrentUser, Depends(get_current_user)],
 ) -> OrderDetail:
     return await service.cancel_order(pool, user, order_id, body)
+
+
+@router.post(
+    "/{order_id}/return",
+    operation_id="orders_request_return",
+    response_model=ReturnOrderResponse,
+    status_code=201,
+    responses=_ERR,
+)
+async def request_return(
+    order_id: UUID,
+    body: ReturnOrderRequest,
+    pool: Pool,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+) -> ReturnOrderResponse:
+    return await service.request_return(pool, user, order_id, body)

@@ -171,3 +171,395 @@ async def insert_affiliate(
         user_id,
         commission_rate_bps,
     )
+
+
+# --- Admin Orders ---
+_ORDER_FILTER = """
+    WHERE ($1::text IS NULL OR o.status = $1::text)
+      AND ($2::text IS NULL OR o.payment_status = $2::text)
+      AND ($3::text IS NULL OR o.channel = $3::text)
+      AND ($4::uuid IS NULL OR o.warehouse_id = $4::uuid)
+      AND (
+          $5::text IS NULL
+          OR o.order_code ILIKE $5::text
+          OR COALESCE(o.shipping_recipient, '') ILIKE $5::text
+      )
+"""
+
+
+async def count_admin_orders(
+    conn: asyncpg.Connection,
+    status: str | None,
+    payment_status: str | None,
+    channel: str | None,
+    warehouse_id: UUID | None,
+    search_like: str | None,
+) -> int:
+    value = await conn.fetchval(
+        "SELECT count(*) FROM public.orders o" + _ORDER_FILTER,
+        status,
+        payment_status,
+        channel,
+        warehouse_id,
+        search_like,
+    )
+    return int(value or 0)
+
+
+async def list_admin_orders(
+    conn: asyncpg.Connection,
+    status: str | None,
+    payment_status: str | None,
+    channel: str | None,
+    warehouse_id: UUID | None,
+    search_like: str | None,
+    limit: int,
+    offset: int,
+) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT o.id, o.order_code, o.channel, o.fulfillment_method,
+               o.warehouse_id, w.code AS warehouse_code, o.status, o.payment_status,
+               o.subtotal_vnd, o.discount_amount, o.shipping_fee_vnd, o.total_vnd,
+               o.shipping_recipient, o.shipping_address, o.receipt_signature, o.created_at
+        FROM public.orders o
+        JOIN public.warehouses w ON w.id = o.warehouse_id
+        """
+        + _ORDER_FILTER
+        + "ORDER BY o.created_at DESC, o.id DESC LIMIT $6 OFFSET $7",
+        status,
+        payment_status,
+        channel,
+        warehouse_id,
+        search_like,
+        limit,
+        offset,
+    )
+
+
+async def lock_admin_order(conn: asyncpg.Connection, order_id: UUID) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        """
+        SELECT id, order_code, warehouse_id, status, payment_status, total_vnd, paid_at
+        FROM public.orders
+        WHERE id = $1
+        FOR UPDATE
+        """,
+        order_id,
+    )
+
+
+async def update_admin_order_status(
+    conn: asyncpg.Connection,
+    order_id: UUID,
+    *,
+    status: str,
+    payment_status: str,
+    set_paid_at: bool,
+) -> asyncpg.Record:
+    paid_expr = "COALESCE(paid_at, NOW())" if set_paid_at else "paid_at"
+    row = await conn.fetchrow(
+        f"""
+        UPDATE public.orders
+        SET status = $2,
+            payment_status = $3,
+            paid_at = {paid_expr},
+            updated_at = NOW()
+        WHERE id = $1
+        RETURNING id, order_code, status, payment_status
+        """,
+        order_id,
+        status,
+        payment_status,
+    )
+    assert row is not None
+    return row
+
+
+# --- Admin Returns ---
+_RETURN_FILTER = """
+    WHERE ($1::text IS NULL OR r.status = $1::text)
+      AND ($2::uuid IS NULL OR r.branch_warehouse_id = $2::uuid)
+"""
+
+
+async def count_admin_returns(
+    conn: asyncpg.Connection, status: str | None, warehouse_id: UUID | None
+) -> int:
+    value = await conn.fetchval(
+        "SELECT count(*) FROM public.returns_exchanges r" + _RETURN_FILTER,
+        status,
+        warehouse_id,
+    )
+    return int(value or 0)
+
+
+async def list_admin_returns(
+    conn: asyncpg.Connection,
+    status: str | None,
+    warehouse_id: UUID | None,
+    limit: int,
+    offset: int,
+) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT r.id, r.order_id, o.order_code, o.total_vnd AS order_total_vnd,
+               r.branch_warehouse_id, w.code AS warehouse_code, r.type, r.status,
+               r.is_defective, r.refund_vnd, r.reason, r.created_at
+        FROM public.returns_exchanges r
+        JOIN public.orders o ON o.id = r.order_id
+        JOIN public.warehouses w ON w.id = r.branch_warehouse_id
+        """
+        + _RETURN_FILTER
+        + "ORDER BY r.created_at DESC, r.id DESC LIMIT $3 OFFSET $4",
+        status,
+        warehouse_id,
+        limit,
+        offset,
+    )
+
+
+async def lock_admin_return(conn: asyncpg.Connection, return_id: UUID) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        """
+        SELECT r.id, r.order_id, r.branch_warehouse_id, r.status, r.refund_vnd,
+               o.status AS order_status, o.payment_status, o.total_vnd AS order_total_vnd
+        FROM public.returns_exchanges r
+        JOIN public.orders o ON o.id = r.order_id
+        WHERE r.id = $1
+        FOR UPDATE OF r, o
+        """,
+        return_id,
+    )
+
+
+async def update_return_and_order(
+    conn: asyncpg.Connection,
+    *,
+    return_id: UUID,
+    order_id: UUID,
+    reviewer_id: UUID,
+    new_return_status: str,
+    new_order_status: str,
+    new_payment_status: str,
+) -> None:
+    await conn.execute(
+        """
+        UPDATE public.returns_exchanges
+        SET status = $2, processed_by = $3, updated_at = NOW()
+        WHERE id = $1
+        """,
+        return_id,
+        new_return_status,
+        reviewer_id,
+    )
+    await conn.execute(
+        """
+        UPDATE public.orders
+        SET status = $2, payment_status = $3, updated_at = NOW()
+        WHERE id = $1
+        """,
+        order_id,
+        new_order_status,
+        new_payment_status,
+    )
+
+
+# --- Admin Products & Variants CRUD ---
+async def count_admin_products(conn: asyncpg.Connection, search_like: str | None) -> int:
+    value = await conn.fetchval(
+        """
+        SELECT count(*)
+        FROM public.products p
+        WHERE $1::text IS NULL OR p.name ILIKE $1 OR p.spu_code ILIKE $1 OR p.slug ILIKE $1
+        """,
+        search_like,
+    )
+    return int(value or 0)
+
+
+async def list_admin_products(
+    conn: asyncpg.Connection, search_like: str | None, limit: int, offset: int
+) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT p.id, p.spu_code, p.slug, p.name, p.description, p.category_id,
+               c.name AS category_name, p.is_active, p.created_at,
+               (SELECT pi.image_key FROM public.product_images pi
+                 WHERE pi.product_id = p.id
+                 ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS image_key,
+               (SELECT count(*)::int FROM public.product_variants pv
+                 WHERE pv.product_id = p.id) AS variant_count,
+               COALESCE((SELECT MIN(pv.sale_price) FROM public.product_variants pv
+                 WHERE pv.product_id = p.id AND pv.is_active), 0)::bigint AS min_sale_price_vnd
+        FROM public.products p
+        LEFT JOIN public.categories c ON c.id = p.category_id
+        WHERE $1::text IS NULL OR p.name ILIKE $1 OR p.spu_code ILIKE $1 OR p.slug ILIKE $1
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT $2 OFFSET $3
+        """,
+        search_like,
+        limit,
+        offset,
+    )
+
+
+async def list_variants_for_products(
+    conn: asyncpg.Connection, product_ids: list[UUID]
+) -> list[asyncpg.Record]:
+    if not product_ids:
+        return []
+    return await conn.fetch(
+        """
+        SELECT id, product_id, sku, ean13, color, size,
+               list_price, sale_price, unit_cost, is_active
+        FROM public.product_variants
+        WHERE product_id = ANY($1::uuid[])
+        ORDER BY created_at ASC, sku ASC
+        """,
+        product_ids,
+    )
+
+
+async def insert_product(
+    conn: asyncpg.Connection,
+    *,
+    category_id: UUID,
+    spu_code: str,
+    slug: str,
+    name: str,
+    description: str,
+    is_active: bool,
+) -> asyncpg.Record:
+    row = await conn.fetchrow(
+        """
+        INSERT INTO public.products (category_id, spu_code, slug, name, description, is_active)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING id, spu_code, slug, name
+        """,
+        category_id,
+        spu_code,
+        slug,
+        name,
+        description,
+        is_active,
+    )
+    assert row is not None
+    return row
+
+
+async def upsert_primary_image(conn: asyncpg.Connection, product_id: UUID, image_key: str) -> None:
+    await conn.execute(
+        "UPDATE public.product_images SET is_primary = FALSE WHERE product_id = $1",
+        product_id,
+    )
+    await conn.execute(
+        """
+        INSERT INTO public.product_images (product_id, image_key, sort_order, is_primary)
+        VALUES ($1, $2, 0, TRUE)
+        """,
+        product_id,
+        image_key,
+    )
+
+
+async def update_product(
+    conn: asyncpg.Connection,
+    product_id: UUID,
+    *,
+    category_id: UUID | None,
+    name: str | None,
+    description: str | None,
+    is_active: bool | None,
+) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        """
+        UPDATE public.products
+        SET category_id = COALESCE($2, category_id),
+            name = COALESCE($3, name),
+            description = COALESCE($4, description),
+            is_active = COALESCE($5, is_active)
+        WHERE id = $1
+        RETURNING id, spu_code, name, is_active
+        """,
+        product_id,
+        category_id,
+        name,
+        description,
+        is_active,
+    )
+
+
+async def insert_variant(
+    conn: asyncpg.Connection,
+    *,
+    product_id: UUID,
+    sku: str,
+    ean13: str,
+    color: str,
+    size: str,
+    list_price_vnd: int,
+    sale_price_vnd: int,
+    unit_cost_vnd: int,
+    is_active: bool,
+) -> asyncpg.Record:
+    row = await conn.fetchrow(
+        """
+        INSERT INTO public.product_variants (
+            product_id, sku, ean13, color, size, list_price, sale_price, unit_cost, is_active
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        RETURNING id, sku, product_id
+        """,
+        product_id,
+        sku,
+        ean13,
+        color,
+        size,
+        list_price_vnd,
+        sale_price_vnd,
+        unit_cost_vnd,
+        is_active,
+    )
+    assert row is not None
+    return row
+
+
+async def get_variant_by_id(conn: asyncpg.Connection, variant_id: UUID) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        """
+        SELECT id, product_id, sku, list_price, sale_price, unit_cost, is_active
+        FROM public.product_variants
+        WHERE id = $1
+        FOR UPDATE
+        """,
+        variant_id,
+    )
+
+
+async def update_variant(
+    conn: asyncpg.Connection,
+    variant_id: UUID,
+    *,
+    list_price_vnd: int,
+    sale_price_vnd: int,
+    unit_cost_vnd: int,
+    is_active: bool,
+) -> asyncpg.Record:
+    row = await conn.fetchrow(
+        """
+        UPDATE public.product_variants
+        SET list_price = $2,
+            sale_price = $3,
+            unit_cost = $4,
+            is_active = $5
+        WHERE id = $1
+        RETURNING id, sku, list_price, sale_price, unit_cost, is_active
+        """,
+        variant_id,
+        list_price_vnd,
+        sale_price_vnd,
+        unit_cost_vnd,
+        is_active,
+    )
+    assert row is not None
+    return row
