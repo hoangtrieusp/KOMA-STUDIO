@@ -2454,6 +2454,40 @@
         "title": "BalanceOut",
         "type": "object"
       },
+      "Body_admin_marketplace_orders_import": {
+        "properties": {
+          "channel": {
+            "default": "SHOPEE",
+            "enum": [
+              "SHOPEE",
+              "TIKTOK"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "warehouse_code": {
+            "default": "HUB-HCM",
+            "title": "Warehouse Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_admin_marketplace_orders_import",
+        "type": "object"
+      },
       "Body_ai_inference_visual_search": {
         "properties": {
           "file": {
@@ -4420,6 +4454,266 @@
           }
         },
         "title": "LogoutResponse",
+        "type": "object"
+      },
+      "MarketplaceChannelSummary": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "SHOPEE",
+              "TIKTOK"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "effective_fee_pct": {
+            "title": "Effective Fee Pct",
+            "type": "number"
+          },
+          "fee_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Fee Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "gross_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Gross Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "net_payout_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Net Payout Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "tax_withheld_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tax Withheld Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "total_orders": {
+            "title": "Total Orders",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel",
+          "total_orders",
+          "gross_vnd",
+          "fee_vnd",
+          "tax_withheld_vnd",
+          "net_payout_vnd",
+          "effective_fee_pct"
+        ],
+        "title": "MarketplaceChannelSummary",
+        "type": "object"
+      },
+      "MarketplaceImportError": {
+        "properties": {
+          "order_code": {
+            "title": "Order Code",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "row_number": {
+            "title": "Row Number",
+            "type": "integer"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_number",
+          "order_code",
+          "sku",
+          "reason"
+        ],
+        "title": "MarketplaceImportError",
+        "type": "object"
+      },
+      "MarketplaceOrderImportResponse": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "SHOPEE",
+              "TIKTOK"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/MarketplaceImportError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "failed_rows": {
+            "title": "Failed Rows",
+            "type": "integer"
+          },
+          "imported_orders": {
+            "title": "Imported Orders",
+            "type": "integer"
+          },
+          "skipped_duplicates": {
+            "title": "Skipped Duplicates",
+            "type": "integer"
+          },
+          "total_gross_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Total Gross Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "total_net_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Total Net Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "warehouse_code": {
+            "title": "Warehouse Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "warehouse_code",
+          "dry_run",
+          "imported_orders",
+          "skipped_duplicates",
+          "failed_rows",
+          "total_gross_vnd",
+          "total_net_vnd"
+        ],
+        "title": "MarketplaceOrderImportResponse",
+        "type": "object"
+      },
+      "MarketplacePayoutResponse": {
+        "properties": {
+          "channel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "SHOPEE",
+                  "TIKTOK"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "daily_rows": {
+            "items": {
+              "$ref": "#/components/schemas/MarketplacePayoutRow"
+            },
+            "title": "Daily Rows",
+            "type": "array"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/MarketplaceChannelSummary"
+            },
+            "title": "Summaries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "summaries",
+          "daily_rows"
+        ],
+        "title": "MarketplacePayoutResponse",
+        "type": "object"
+      },
+      "MarketplacePayoutRow": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "SHOPEE",
+              "TIKTOK"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "fee_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Fee Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "gross_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Gross Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "net_payout_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Net Payout Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "order_date": {
+            "title": "Order Date",
+            "type": "string"
+          },
+          "tax_withheld_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tax Withheld Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          }
+        },
+        "required": [
+          "order_date",
+          "channel",
+          "gross_vnd",
+          "fee_vnd",
+          "tax_withheld_vnd",
+          "net_payout_vnd"
+        ],
+        "title": "MarketplacePayoutRow",
         "type": "object"
       },
       "MerchandisingResponse": {
@@ -9129,6 +9423,262 @@
           }
         },
         "summary": "Audit Events Endpoint",
+        "tags": [
+          "admin_ops"
+        ]
+      }
+    },
+    "/api/v1/admin/marketplace/catalog-export": {
+      "get": {
+        "operationId": "admin_marketplace_catalog_export",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "default": "SHOPEE",
+              "enum": [
+                "SHOPEE",
+                "TIKTOK"
+              ],
+              "title": "Channel",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "xlsx",
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "warehouse_code",
+            "required": false,
+            "schema": {
+              "default": "HUB-HCM",
+              "maxLength": 32,
+              "title": "Warehouse Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Admin Marketplace Catalog Export Endpoint",
+        "tags": [
+          "admin_ops"
+        ]
+      }
+    },
+    "/api/v1/admin/marketplace/orders/import": {
+      "post": {
+        "operationId": "admin_marketplace_orders_import",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_admin_marketplace_orders_import"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceOrderImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Admin Marketplace Orders Import Endpoint",
+        "tags": [
+          "admin_ops"
+        ]
+      }
+    },
+    "/api/v1/admin/marketplace/payouts": {
+      "get": {
+        "operationId": "admin_marketplace_payouts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "SHOPEE",
+                    "TIKTOK"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channel"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplacePayoutResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Admin Marketplace Payouts Endpoint",
         "tags": [
           "admin_ops"
         ]

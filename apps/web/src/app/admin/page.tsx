@@ -14,6 +14,11 @@ const ADMIN_CARDS = [
     desc: "Thêm/ẩn sản phẩm, tạo SKU/EAN-13 và điều chỉnh giá bán, giá vốn.",
   },
   {
+    href: "/admin/marketplace",
+    title: "Sàn TMĐT (Shopee & TikTok)",
+    desc: "Đối soát dòng tiền Payout, xuất file đăng sản phẩm hàng loạt và nhập đơn Seller Center.",
+  },
+  {
     href: "/admin/analytics",
     title: "Báo cáo kinh doanh đa kênh",
     desc: "Doanh thu theo kênh và chi nhánh, dự báo nhập hàng 28 ngày và phễu chuyển đổi.",

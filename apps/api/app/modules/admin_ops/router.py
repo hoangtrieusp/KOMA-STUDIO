@@ -1,11 +1,16 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 import asyncpg
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from koma_contracts import ErrorEnvelope, UserRole
 
 from app.core.deps import CurrentUser, get_db_pool, require_roles
+from app.modules.admin_ops.marketplace import (
+    export_marketplace_catalog,
+    get_marketplace_payouts,
+    import_marketplace_orders_csv,
+)
 from app.modules.admin_ops.schemas import (
     AdminMutationResponse,
     AdminOrderListResponse,
@@ -25,6 +30,9 @@ from app.modules.admin_ops.schemas import (
     AnomalyTriageRequest,
     AnomalyTriageResponse,
     AuditEventListResponse,
+    MarketplaceChannel,
+    MarketplaceOrderImportResponse,
+    MarketplacePayoutResponse,
     ModulePingResponse,
     QcAlertListResponse,
     VoucherCreateRequest,
@@ -374,3 +382,76 @@ async def admin_variant_update_endpoint(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
 ) -> AdminMutationResponse:
     return await update_admin_variant(pool, user=user, variant_id=variant_id, payload=payload)
+
+
+@router.get(
+    "/marketplace/payouts",
+    operation_id="admin_marketplace_payouts",
+    response_model=MarketplacePayoutResponse,
+    responses={403: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+async def admin_marketplace_payouts_endpoint(
+    _user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    channel: Annotated[MarketplaceChannel | None, Query()] = None,
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> MarketplacePayoutResponse:
+    return await get_marketplace_payouts(pool, channel=channel, days=days)
+
+
+@router.get(
+    "/marketplace/catalog-export",
+    operation_id="admin_marketplace_catalog_export",
+    responses={403: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+async def admin_marketplace_catalog_export_endpoint(
+    _user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    channel: Annotated[MarketplaceChannel, Query()] = "SHOPEE",
+    fmt: Annotated[Literal["xlsx", "csv"], Query(alias="format")] = "xlsx",
+    warehouse_code: Annotated[str, Query(max_length=32)] = "HUB-HCM",
+) -> Response:
+    content, media_type, filename = await export_marketplace_catalog(
+        pool,
+        channel=channel,
+        fmt=fmt,
+        warehouse_code=warehouse_code,
+    )
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.post(
+    "/marketplace/orders/import",
+    operation_id="admin_marketplace_orders_import",
+    response_model=MarketplaceOrderImportResponse,
+    responses={
+        400: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def admin_marketplace_orders_import_endpoint(
+    user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    file: Annotated[UploadFile, File(...)],
+    channel: Annotated[MarketplaceChannel, Form()] = "SHOPEE",
+    warehouse_code: Annotated[str, Form()] = "HUB-HCM",
+    dry_run: Annotated[bool, Form()] = False,
+) -> MarketplaceOrderImportResponse:
+    raw_bytes = await file.read()
+    return await import_marketplace_orders_csv(
+        pool,
+        user=user,
+        channel=channel,
+        warehouse_code=warehouse_code,
+        csv_bytes=raw_bytes,
+        dry_run=dry_run,
+    )

@@ -330,3 +330,51 @@ class AdminVariantUpdateRequest(BaseModel):
 class AdminMutationResponse(BaseModel):
     id: UUID
     audit_event_hash: str
+
+
+MarketplaceChannel = Literal["SHOPEE", "TIKTOK"]
+
+
+class MarketplacePayoutRow(BaseModel):
+    order_date: str
+    channel: MarketplaceChannel
+    gross_vnd: VndAmount
+    fee_vnd: VndAmount
+    tax_withheld_vnd: VndAmount
+    net_payout_vnd: VndAmount
+
+
+class MarketplaceChannelSummary(BaseModel):
+    channel: MarketplaceChannel
+    total_orders: int
+    gross_vnd: VndAmount
+    fee_vnd: VndAmount
+    tax_withheld_vnd: VndAmount
+    net_payout_vnd: VndAmount
+    effective_fee_pct: float
+
+
+class MarketplacePayoutResponse(BaseModel):
+    days: int
+    channel: MarketplaceChannel | None = None
+    summaries: list[MarketplaceChannelSummary]
+    daily_rows: list[MarketplacePayoutRow]
+
+
+class MarketplaceImportError(BaseModel):
+    row_number: int
+    order_code: str
+    sku: str
+    reason: str
+
+
+class MarketplaceOrderImportResponse(BaseModel):
+    channel: MarketplaceChannel
+    warehouse_code: str
+    dry_run: bool
+    imported_orders: int
+    skipped_duplicates: int
+    failed_rows: int
+    total_gross_vnd: VndAmount
+    total_net_vnd: VndAmount
+    errors: list[MarketplaceImportError] = Field(default_factory=list)
