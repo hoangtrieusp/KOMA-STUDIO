@@ -518,7 +518,7 @@
       "version": "1.0.0"
     },
     "m5_absa_onnx_int8": {
-      "download_url": "https://huggingface.co/Ty-one/fashion-review-absa/resolve/main/artifacts/serving/fashion_absa_distilled_int8.onnx",
+      "download_url": "https://huggingface.co/Ty-one/fashion-review-absa/resolve/main/fashion_absa_distilled_int8.onnx",
       "kind": "onnx",
       "path": "models/m5_absa/fashion_absa_distilled_int8.onnx",
       "required_at_boot": true,
@@ -529,7 +529,7 @@
       "version": "1.0.0"
     },
     "m5_calibration": {
-      "download_url": "https://huggingface.co/Ty-one/fashion-review-absa/resolve/main/artifacts/serving/calibration.json",
+      "download_url": "https://huggingface.co/Ty-one/fashion-review-absa/resolve/main/calibration.json",
       "kind": "json",
       "path": "models/m5_absa/calibration.json",
       "required_at_boot": true,
@@ -540,7 +540,7 @@
       "version": "1.0.0"
     },
     "m5_tokenizer": {
-      "download_url": "https://huggingface.co/Ty-one/fashion-review-absa/resolve/main/artifacts/serving/tokenizer.json",
+      "download_url": "https://huggingface.co/Ty-one/fashion-review-absa/resolve/main/tokenizer.json",
       "kind": "json",
       "path": "models/m5_absa/tokenizer.json",
       "required_at_boot": true,
@@ -551,7 +551,7 @@
       "version": "1.0.0"
     },
     "m5_tokenizer_config": {
-      "download_url": "https://huggingface.co/Ty-one/fashion-review-absa/resolve/main/artifacts/serving/tokenizer_config.json",
+      "download_url": "https://huggingface.co/Ty-one/fashion-review-absa/resolve/main/tokenizer_config.json",
       "kind": "json",
       "path": "models/m5_absa/tokenizer_config.json",
       "required_at_boot": true,
@@ -562,7 +562,7 @@
       "version": "1.0.0"
     },
     "m5_vocab_prune_map": {
-      "download_url": "https://huggingface.co/Ty-one/fashion-review-absa/resolve/main/artifacts/serving/vocab_prune_map.json",
+      "download_url": "https://huggingface.co/Ty-one/fashion-review-absa/resolve/main/vocab_prune_map.json",
       "kind": "json",
       "path": "models/m5_absa/vocab_prune_map.json",
       "required_at_boot": true,
