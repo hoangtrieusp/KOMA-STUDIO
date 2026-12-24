@@ -15,6 +15,9 @@ from app.core.deps import raise_api_error
 from app.modules.ai_inference.engines import (
     MONDRIAN_THRESHOLDS,
     compute_28d_velocity_quantiles,
+    get_m3_engine,
+    get_m4_engine,
+    get_m5_engine,
     predict_absa_fallback_lexicon,
     score_fraud_fallback_rules,
 )
@@ -28,6 +31,7 @@ from app.modules.ai_inference.schemas import (
     FraudHead,
     FraudScoreRequest,
     FraudScoreResponse,
+    InferenceMode,
     ModulePingResponse,
     ProductForecastResponse,
     RecItem,
@@ -250,6 +254,66 @@ async def get_recommendations(
     normalized_wh = warehouse_code.strip().upper() or "HUB-HCM"
     if normalized_wh == "HCM_HUB":
         normalized_wh = "HUB-HCM"
+    norm_channel = channel.strip().upper()
+
+    m3_engine = get_m3_engine()
+    if m3_engine is not None:
+        ranked, m3_surface, m3_cold = m3_engine.recommend(
+            surface=surface,
+            user_id=user_id,
+            anchor_product_ids=anchors,
+            exclude_product_ids=excludes,
+            channel=norm_channel,
+            limit=max(limit * 3, 24),
+        )
+        if ranked:
+            async with pool.acquire() as conn:
+                repo = AIInferenceRepo(conn)
+                hydrated = await repo.fetch_products_by_ids_with_stock(
+                    warehouse_code=normalized_wh,
+                    product_ids=[pid for pid, _, _ in ranked],
+                )
+            by_id = {r["product_id"]: r for r in hydrated}
+            ordered_rows: list[tuple[asyncpg.Record, float, str]] = [
+                (by_id[pid], sc, rsn) for pid, sc, rsn in ranked if pid in by_id
+            ]
+            if ordered_rows:
+                ordered_rows.sort(key=lambda tup: 0 if int(tup[0]["available_qty"]) > 0 else 1)
+                top_rows = ordered_rows[:limit]
+                items = [
+                    RecItem(
+                        product_id=r["product_id"],
+                        name=str(r["name"]),
+                        slug=str(r["slug"]),
+                        category_slug=(
+                            str(r["category_slug"]) if r["category_slug"] is not None else None
+                        ),
+                        price_vnd=int(r["price_vnd"]),
+                        thumbnail_url=(
+                            str(r["thumbnail_url"])
+                            if "thumbnail_url" in r and r["thumbnail_url"] is not None
+                            else None
+                        ),
+                        available_qty=int(r["available_qty"]),
+                        in_stock=int(r["available_qty"]) > 0,
+                        rank=idx + 1,
+                        score=sc,
+                        reason_code=rsn,
+                    )
+                    for idx, (r, sc, rsn) in enumerate(top_rows)
+                ]
+                return RecResponse(
+                    surface=surface,
+                    effective_surface=m3_surface,
+                    channel=norm_channel,
+                    warehouse_code=normalized_wh,
+                    inference_mode="numpy_bundle",
+                    model_version=m3_engine.model_version,
+                    degraded_reason=None,
+                    cold_start_triggered=m3_cold,
+                    items=items,
+                    latency_ms=round((time.perf_counter() - started) * 1000.0, 2),
+                )
 
     async with pool.acquire() as conn:
         repo = AIInferenceRepo(conn)
@@ -287,7 +351,7 @@ async def get_recommendations(
     return RecResponse(
         surface=surface,
         effective_surface=effective_surface,
-        channel=channel.strip().upper(),
+        channel=norm_channel,
         warehouse_code=normalized_wh,
         inference_mode="fallback_rule",
         model_version="m3_fallback_sql_v1",
@@ -328,14 +392,30 @@ async def score_fraud_event(
                 discount_amount_vnd=payload.discount_amount_vnd,
             )
 
-    model_version = "fallback_rule_v1"
-    head_results = score_fraud_fallback_rules(
-        channel=payload.channel,
-        heads=heads,
-        subtotal_vnd=payload.subtotal_vnd,
-        discount_amount_vnd=payload.discount_amount_vnd,
-        rolling_features=rolling_features,
-    )
+    m4_engine = get_m4_engine()
+    if m4_engine is not None:
+        inference_mode: InferenceMode = "onnx"
+        model_version = m4_engine.model_version
+        degraded_reason: str | None = None
+        head_results = m4_engine.score(
+            channel=payload.channel,
+            heads=heads,
+            subtotal_vnd=payload.subtotal_vnd,
+            shipping_fee_vnd=payload.shipping_fee_vnd,
+            discount_amount_vnd=payload.discount_amount_vnd,
+            rolling_features=rolling_features,
+        )
+    else:
+        inference_mode = "fallback_rule"
+        model_version = "fallback_rule_v1"
+        degraded_reason = "onnx_session_not_mounted"
+        head_results = score_fraud_fallback_rules(
+            channel=payload.channel,
+            heads=heads,
+            subtotal_vnd=payload.subtotal_vnd,
+            discount_amount_vnd=payload.discount_amount_vnd,
+            rolling_features=rolling_features,
+        )
 
     if payload.persist_alerts:
         async with pool.acquire() as conn:
@@ -353,7 +433,7 @@ async def score_fraud_event(
                         explanation_json={
                             "reason_vi": item.reason_vi,
                             "top_features": [f.feature for f in item.top_features],
-                            "inference_mode": "fallback_rule",
+                            "inference_mode": inference_mode,
                         },
                     )
                     item.alert_id = alert_id
@@ -367,9 +447,9 @@ async def score_fraud_event(
         entity_type=payload.entity_type,
         entity_id=payload.entity_id,
         channel=payload.channel,
-        inference_mode="fallback_rule",
+        inference_mode=inference_mode,
         model_version=model_version,
-        degraded_reason="onnx_session_not_mounted",
+        degraded_reason=degraded_reason,
         conformal_threshold=MONDRIAN_THRESHOLDS[payload.channel],
         overall_is_anomaly=any_anomaly,
         recommended_action=action,
@@ -461,8 +541,17 @@ async def predict_review_absa(
             "review_id and product_id are required when persist=true",
         )
 
-    aspects, has_uncertainty = predict_absa_fallback_lexicon(payload.text)
-    model_version = "m5_lexicon_fallback_v1"
+    m5_engine = get_m5_engine()
+    if m5_engine is not None:
+        aspects, has_uncertainty = m5_engine.predict(payload.text)
+        inference_mode: InferenceMode = "onnx"
+        model_version = m5_engine.model_version
+        degraded_reason: str | None = None
+    else:
+        aspects, has_uncertainty = predict_absa_fallback_lexicon(payload.text)
+        inference_mode = "fallback_rule"
+        model_version = "m5_lexicon_fallback_v1"
+        degraded_reason = "onnx_session_not_mounted"
     qc_updated = False
 
     if payload.persist:
@@ -501,9 +590,9 @@ async def predict_review_absa(
     return AbsaPredictResponse(
         review_id=payload.review_id,
         product_id=payload.product_id,
-        inference_mode="fallback_rule",
+        inference_mode=inference_mode,
         model_version=model_version,
-        degraded_reason="onnx_session_not_mounted",
+        degraded_reason=degraded_reason,
         has_uncertainty=has_uncertainty,
         aspects=aspects,
         qc_summary_updated=qc_updated,

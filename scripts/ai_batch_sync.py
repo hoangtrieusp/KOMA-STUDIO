@@ -33,15 +33,72 @@ if str(_API_ROOT) not in sys.path:
 
 from app.modules.ai_inference.engines import (  # noqa: E402
     compute_28d_velocity_quantiles,
+    get_m5_engine,
     predict_absa_fallback_lexicon,
 )
 from app.modules.ai_inference.repo import AIInferenceRepo  # noqa: E402
 
 _MV_REFRESH_LOCK_KEY = 43098401
+_M2_PARQUET_PATH = (
+    _REPO_ROOT
+    / "local_artifacts"
+    / "models"
+    / "m2_forecast"
+    / "forecast_next_28d_20261212_20270108.parquet"
+)
+
+
+def _load_m2_parquet_spu_totals() -> dict[UUID, tuple[int, int, int, float]]:
+    """Aggregate 28-day hierarchical SPU quantiles from trained M2 forecast parquet."""
+    if not _M2_PARQUET_PATH.exists():
+        return {}
+    try:
+        import pyarrow.parquet as pq
+    except ImportError:
+        return {}
+    table = pq.read_table(
+        _M2_PARQUET_PATH,
+        columns=["unique_id", "level", "y_hat", "q10", "q50", "q90"],
+    )
+    sums: dict[UUID, list[float]] = {}
+    for row in table.to_pylist():
+        if row.get("level") != "SPU":
+            continue
+        uid_str = str(row.get("unique_id") or "")
+        raw_uuid = uid_str.split("::", 1)[1] if "::" in uid_str else uid_str
+        try:
+            pid = UUID(raw_uuid)
+        except ValueError:
+            continue
+        acc = sums.setdefault(pid, [0.0, 0.0, 0.0, 0.0])
+        acc[0] += max(0.0, float(row.get("q10") or 0.0))
+        acc[1] += max(0.0, float(row.get("q50") or 0.0))
+        acc[2] += max(0.0, float(row.get("q90") or 0.0))
+        acc[3] += max(0.0, float(row.get("y_hat") or 0.0))
+
+    result: dict[UUID, tuple[int, int, int, float]] = {}
+    for pid, (s_q10, s_q50, s_q90, s_yhat) in sums.items():
+        q10 = max(0, int(round(s_q10)))
+        q50 = max(q10, int(round(max(s_q50, s_yhat))))
+        q90 = max(q50, int(round(s_q90)))
+        result[pid] = (q10, q50, q90, round(s_yhat, 2))
+    return result
 
 
 def _resolve_dsn() -> str:
     dsn = (os.environ.get("DATABASE_URL_SESSION") or os.environ.get("DATABASE_URL") or "").strip()
+    if not dsn:
+        env_path = _API_ROOT / ".env"
+        if env_path.exists():
+            try:
+                from dotenv import load_dotenv
+
+                load_dotenv(env_path)
+            except ImportError:
+                pass
+            dsn = (
+                os.environ.get("DATABASE_URL_SESSION") or os.environ.get("DATABASE_URL") or ""
+            ).strip()
     if not dsn:
         raise RuntimeError("Missing DATABASE_URL_SESSION or DATABASE_URL environment variable")
     return dsn
@@ -50,7 +107,7 @@ def _resolve_dsn() -> str:
 async def run_m2_forecast_batch(
     conn: asyncpg.Connection,
     *,
-    model_version: str = "m2_velocity_batch_v1",
+    model_version: str | None = None,
     dry_run: bool = False,
 ) -> dict[str, int | str]:
     rows = await conn.fetch(
@@ -67,23 +124,59 @@ async def run_m2_forecast_batch(
         """
     )
 
+    parquet_totals = _load_m2_parquet_spu_totals()
+    effective_version = model_version or (
+        "m2_forecast:v1.0.0" if parquet_totals else "m2_velocity_batch_v1"
+    )
+
     run_id = uuid4()
     records: list[tuple[UUID, float, str, str]] = []
+    parquet_hits = 0
     for r in rows:
+        pid = r["product_id"]
         units_7d = int(r["units_sold_7d"])
-        q10, q50, q90 = compute_28d_velocity_quantiles(units_7d)
-        payload = json.dumps(
-            {"q10": q10, "q50": q50, "q90": q90, "horizon_days": 28, "units_sold_7d": units_7d},
-            ensure_ascii=False,
-        )
-        explanation = json.dumps(
-            {"method": "batch_velocity_28d_quantile", "units_sold_7d": units_7d},
-            ensure_ascii=False,
-        )
-        records.append((r["product_id"], float(q50), payload, explanation))
+        if pid in parquet_totals:
+            q10, q50, q90, y_hat_28d = parquet_totals[pid]
+            parquet_hits += 1
+            payload = json.dumps(
+                {
+                    "q10": q10,
+                    "q50": q50,
+                    "q90": q90,
+                    "y_hat_28d": y_hat_28d,
+                    "horizon_days": 28,
+                    "units_sold_7d": units_7d,
+                },
+                ensure_ascii=False,
+            )
+            explanation = json.dumps(
+                {
+                    "method": "m2_hierarchical_lgbm_krr_28d_parquet",
+                    "source_artifact": _M2_PARQUET_PATH.name,
+                    "units_sold_7d": units_7d,
+                },
+                ensure_ascii=False,
+            )
+        else:
+            q10, q50, q90 = compute_28d_velocity_quantiles(units_7d)
+            payload = json.dumps(
+                {"q10": q10, "q50": q50, "q90": q90, "horizon_days": 28, "units_sold_7d": units_7d},
+                ensure_ascii=False,
+            )
+            explanation = json.dumps(
+                {"method": "batch_velocity_28d_quantile", "units_sold_7d": units_7d},
+                ensure_ascii=False,
+            )
+        records.append((pid, float(q50), payload, explanation))
 
     if dry_run:
-        return {"job": "m2_forecast", "run_id": str(run_id), "staged_rows": len(records)}
+        return {
+            "job": "m2_forecast",
+            "run_id": str(run_id),
+            "model_version": effective_version,
+            "parquet_hits": parquet_hits,
+            "staged_rows": len(records),
+        }
 
     async with conn.transaction():
         prev_count = int(
@@ -116,7 +209,7 @@ async def run_m2_forecast_batch(
             VALUES ('m2_forecast', $1, $2, FALSE, $3, $4, NOW(), $5::jsonb, $6::jsonb)
             """,
             [
-                (pid, run_id, score, model_version, payload, expl)
+                (pid, run_id, score, effective_version, payload, expl)
                 for pid, score, payload, expl in records
             ],
         )
@@ -164,16 +257,26 @@ async def run_m2_forecast_batch(
         finally:
             await conn.execute("SELECT pg_advisory_unlock($1)", _MV_REFRESH_LOCK_KEY)
 
-    return {"job": "m2_forecast", "run_id": str(run_id), "written_rows": len(records)}
+    return {
+        "job": "m2_forecast",
+        "run_id": str(run_id),
+        "model_version": effective_version,
+        "parquet_hits": parquet_hits,
+        "written_rows": len(records),
+    }
 
 
 async def run_m5_absa_backfill(
     conn: asyncpg.Connection,
     *,
-    model_version: str = "m5_lexicon_fallback_v1",
+    model_version: str | None = None,
     batch_size: int = 200,
     dry_run: bool = False,
 ) -> dict[str, int | str]:
+    m5_engine = get_m5_engine()
+    effective_version = model_version or (
+        m5_engine.model_version if m5_engine is not None else "m5_lexicon_fallback_v1"
+    )
     pending = await conn.fetch(
         """
         SELECT r.id AS review_id, r.product_id, COALESCE(r.comment, '') AS comment
@@ -185,16 +288,24 @@ async def run_m5_absa_backfill(
         ORDER BY r.id
         LIMIT $2
         """,
-        model_version,
+        effective_version,
         batch_size,
     )
 
     if dry_run:
-        return {"job": "m5_backfill", "pending_batch": len(pending)}
+        return {
+            "job": "m5_backfill",
+            "model_version": effective_version,
+            "pending_batch": len(pending),
+        }
 
     processed = 0
     for row in pending:
-        aspects, has_uncertainty = predict_absa_fallback_lexicon(str(row["comment"]))
+        comment_text = str(row["comment"])
+        if m5_engine is not None:
+            aspects, has_uncertainty = m5_engine.predict(comment_text)
+        else:
+            aspects, has_uncertainty = predict_absa_fallback_lexicon(comment_text)
         class_ids = {str(a.aspect): a.class_id for a in aspects}
         calibrated_probs = {
             str(a.aspect): {str(k): v for k, v in a.polarity_probs.items()} for a in aspects
@@ -209,7 +320,7 @@ async def run_m5_absa_backfill(
             await repo.upsert_absa_and_recompute_qc(
                 review_id=row["review_id"],
                 product_id=row["product_id"],
-                model_version=model_version,
+                model_version=effective_version,
                 class_ids=class_ids,
                 calibrated_probs=calibrated_probs,
                 evidence_spans=evidence_spans,
@@ -217,7 +328,11 @@ async def run_m5_absa_backfill(
             )
         processed += 1
 
-    return {"job": "m5_backfill", "processed_reviews": processed}
+    return {
+        "job": "m5_backfill",
+        "model_version": effective_version,
+        "processed_reviews": processed,
+    }
 
 
 async def run_keepalive(conn: asyncpg.Connection) -> dict[str, Any]:
