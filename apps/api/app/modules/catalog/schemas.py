@@ -86,6 +86,7 @@ class VariantLookup(BaseModel):
 
 
 class StoreLocationItem(BaseModel):
+    id: UUID | None = None
     code: str
     name: str
     is_hub: bool

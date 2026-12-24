@@ -104,3 +104,17 @@ class AffiliateMeResponse(BaseModel):
     paid_commission_vnd: VndAmount = 0
     order_count: int = 0
     referral_link: str | None = None
+
+
+class NewsletterSubscribeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Text = Field(min_length=5, max_length=254)
+    marketing_opt_in: bool = False
+    source: Text = Field(default="storefront", max_length=64)
+
+
+class NewsletterSubscribeResponse(BaseModel):
+    id: UUID
+    email: str
+    subscribed: bool = True

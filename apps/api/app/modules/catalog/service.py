@@ -186,6 +186,7 @@ async def list_stores(
             distance = round(haversine_km(lat, lng, store_lat, store_lng), 2)
         stores.append(
             StoreLocationItem(
+                id=r.get("id") if isinstance(r, dict) else r["id"],
                 code=r["code"],
                 name=r["name"],
                 is_hub=r["is_hub"],

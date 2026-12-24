@@ -183,7 +183,7 @@ async def get_variant_by_ean(conn: asyncpg.Connection, ean13: str) -> asyncpg.Re
 async def list_stores(conn: asyncpg.Connection) -> list[asyncpg.Record]:
     return await conn.fetch(
         """
-        SELECT code, name, is_hub, address, latitude, longitude, opening_hours
+        SELECT id, code, name, is_hub, address, latitude, longitude, opening_hours
         FROM public.warehouses
         WHERE NOT is_virtual
         ORDER BY is_hub ASC, code ASC

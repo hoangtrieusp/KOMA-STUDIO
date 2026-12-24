@@ -17,6 +17,8 @@ from app.modules.reviews_cms.schemas import (
     AffiliateMeResponse,
     AspectSummaryResponse,
     ModulePingResponse,
+    NewsletterSubscribeRequest,
+    NewsletterSubscribeResponse,
     ReviewCreateRequest,
     ReviewCreateResponse,
     ReviewListResponse,
@@ -30,6 +32,7 @@ from app.modules.reviews_cms.service import (
     my_affiliate,
     product_aspect_summary,
     record_tracking_event,
+    subscribe_newsletter,
 )
 
 router = APIRouter(prefix="/reviews-cms", tags=["reviews_cms"])
@@ -154,3 +157,24 @@ async def affiliate_me_endpoint(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
 ) -> AffiliateMeResponse:
     return await my_affiliate(pool, user)
+
+
+@router.post(
+    "/newsletter/subscribe",
+    operation_id="reviews_subscribe_newsletter",
+    response_model=NewsletterSubscribeResponse,
+    status_code=201,
+    dependencies=[Depends(_write_rate_limit)],
+    responses={
+        409: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def subscribe_newsletter_endpoint(
+    payload: NewsletterSubscribeRequest,
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    ip_hmac: Annotated[str, Depends(get_client_ip_hmac)],
+) -> NewsletterSubscribeResponse:
+    return await subscribe_newsletter(pool, payload=payload, ip_hmac=ip_hmac)
