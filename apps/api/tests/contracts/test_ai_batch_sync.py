@@ -100,6 +100,23 @@ async def test_m5_backfill_upserts_absa_and_five_qc_aspects() -> None:
 
 
 @pytest.mark.asyncio
+async def test_m1_embeddings_sync_updates_products_vector(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = FakeBatchConnection()
+    unit_vec = [1.0] + [0.0] * 767
+    monkeypatch.setattr(
+        _MOD,
+        "_load_m1_product_embeddings",
+        lambda parquet_path=None: {PRODUCT_1: unit_vec, PRODUCT_2: unit_vec},
+    )
+    res = await _MOD.run_m1_embeddings_sync(conn)
+    assert res["updated_products"] == 2
+    assert conn.tx_count == 1
+    assert any(
+        "UPDATE public.products" in q and "embedding = $2::vector" in q for q in conn.executed_sql
+    )
+
+
+@pytest.mark.asyncio
 async def test_keepalive_runs_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("HF_SPACE_M1_URL", raising=False)
     conn = FakeBatchConnection()
