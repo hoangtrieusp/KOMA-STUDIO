@@ -102,11 +102,7 @@ def run_smoke(api_url: str, web_url: str, timeout: float, max_rss_mb: float) -> 
             codes = {str(it.get("code")) for it in items if isinstance(it, dict)}
             missing = sorted(EXPECTED_STORES - codes)
             ok = not missing
-            detail = (
-                f"found {sorted(codes)}"
-                if ok
-                else f"missing {missing} (got {sorted(codes)})"
-            )
+            detail = f"found {sorted(codes)}" if ok else f"missing {missing} (got {sorted(codes)})"
             _record(results, "Web BFF /catalog/stores", ok, detail)
         else:
             _record(results, "Web BFF /catalog/stores", False, f"HTTP {status} {err}".strip())
