@@ -109,7 +109,7 @@ export function RecommendationsCarousel({
               className="group block overflow-hidden rounded-xl border border-zinc-200 bg-white transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950"
             >
               <KomaImage
-                src=""
+                src={item.thumbnail_url ?? ""}
                 alt={item.name}
                 containerClassName="rounded-t-xl"
                 className="transition duration-300 group-hover:scale-105"

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { AttributionCapture } from "@/components/storefront/AttributionCapture";
+import { StorefrontHeader } from "@/components/storefront/StorefrontHeader";
 import { buildOrganizationJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -9,13 +10,6 @@ export const metadata: Metadata = {
   description:
     "Mua sắm thời trang đa kênh KOMA STUDIO: bộ sưu tập mới, nhận hàng tại cửa hàng (BOPIS), thanh toán QR/COD.",
 };
-
-const NAV_LINKS = [
-  { href: "/", label: "Trang chủ" },
-  { href: "/search", label: "Khám phá AI" },
-  { href: "/stores", label: "Cửa hàng" },
-  { href: "/account", label: "Tài khoản" },
-] as const;
 
 export default function StorefrontLayout({ children }: { children: ReactNode }) {
   const organization = buildOrganizationJsonLd();
@@ -30,27 +24,13 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
         <AttributionCapture />
       </Suspense>
 
-      <header className="sticky top-0 z-20 border-b border-neutral-200/80 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-4">
-          <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-xs font-bold text-white">
-              KM
-            </span>
-            KOMA STUDIO
-          </Link>
-          <nav aria-label="Điều hướng chính" className="flex items-center gap-1 sm:gap-4">
-            {NAV_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="rounded-md px-2 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 hover:text-neutral-900 sm:text-sm"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      </header>
+      <Suspense
+        fallback={
+          <header className="sticky top-0 z-30 h-16 border-b border-neutral-200/80 bg-white/95" />
+        }
+      >
+        <StorefrontHeader />
+      </Suspense>
 
       <div className="flex-1">{children}</div>
 
@@ -66,7 +46,12 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
             <p className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">
               Mua sắm
             </p>
-            <ul className="mt-2 space-y-1 text-xs text-neutral-600">
+            <ul className="mt-2 space-y-1.5 text-xs text-neutral-600">
+              <li>
+                <Link href="/products" className="hover:text-neutral-900 hover:underline">
+                  Bộ sưu tập sản phẩm
+                </Link>
+              </li>
               <li>
                 <Link href="/search" className="hover:text-neutral-900 hover:underline">
                   Tìm kiếm bằng AI
@@ -78,8 +63,18 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
                 </Link>
               </li>
               <li>
+                <Link href="/marketing" className="hover:text-neutral-900 hover:underline">
+                  Ưu đãi & Bản tin
+                </Link>
+              </li>
+              <li>
+                <Link href="/cart" className="hover:text-neutral-900 hover:underline">
+                  Giỏ hàng của bạn
+                </Link>
+              </li>
+              <li>
                 <Link href="/account" className="hover:text-neutral-900 hover:underline">
-                  Tài khoản của tôi
+                  Tài khoản & Lịch sử đơn hàng
                 </Link>
               </li>
             </ul>

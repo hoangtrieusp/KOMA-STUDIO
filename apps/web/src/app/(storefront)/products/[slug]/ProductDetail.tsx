@@ -1,11 +1,15 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { MessageSquareQuote, ShoppingBag, Sparkles } from "lucide-react";
+import { CheckCircle2, MessageSquareQuote, Minus, Plus, ShoppingBag, Sparkles } from "lucide-react";
 import type { components } from "@koma/contracts/api-types";
 import { browserApi } from "@/lib/api/browser-client";
 import { KomaImage } from "@/components/KomaImage";
+import { addToCart } from "@/lib/cart";
 import { formatVnd } from "@/lib/format";
+import komaImageLoader from "@/lib/image-loader";
 import { buildProductJsonLd } from "@/lib/seo";
 import { trackMarketingEvent } from "@/lib/tracking";
 import { RecommendationsCarousel } from "@/components/ai/RecommendationsCarousel";
@@ -13,17 +17,17 @@ import { ProductReviews } from "@/components/storefront/ProductReviews";
 
 type AbsaResponse = components["schemas"]["AbsaPredictResponse"];
 
-/**
- * Local shape of the catalog product-detail payload. The generated
- * `@koma/contracts` on this branch does not yet expose the catalog detail
- * endpoint, so the component reads it through the same-origin BFF and
- * degrades gracefully when the backend has not shipped it.
- */
+interface ProductImageView {
+  image_key: string;
+  is_primary: boolean;
+}
+
 interface VariantView {
   id: string;
   size: string;
   color: string;
   sku: string;
+  list_price_vnd?: number;
   sale_price_vnd: number;
   available: number;
 }
@@ -35,6 +39,7 @@ interface ProductView {
   description?: string | null;
   category_name?: string | null;
   image_key?: string | null;
+  images?: ProductImageView[];
   variants: VariantView[];
 }
 
@@ -58,17 +63,20 @@ const SENTIMENT_LABELS: Record<string, { label: string; className: string }> = {
 };
 
 export function ProductDetail({ slug }: ProductDetailProps) {
+  const router = useRouter();
   const [product, setProduct] = useState<ProductView | null>(null);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
+  const [activeImageKey, setActiveImageKey] = useState<string>("");
+  const [qty, setQty] = useState(1);
+  const [addedBanner, setAddedBanner] = useState<string | null>(null);
   const [absa, setAbsa] = useState<AbsaResponse | null>(null);
   const [absaLoading, setAbsaLoading] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    // setState calls happen only in async callbacks (never synchronously in the effect body).
     Promise.resolve()
       .then(() =>
         fetch(`/api/backend/api/v1/catalog/products/${encodeURIComponent(slug)}`, {
@@ -83,12 +91,22 @@ export function ProductDetail({ slug }: ProductDetailProps) {
       })
       .then((data) => {
         if (controller.signal.aborted) return;
+        const primaryImg =
+          data.images?.find((img) => img.is_primary)?.image_key ??
+          data.images?.[0]?.image_key ??
+          data.image_key ??
+          "";
+        const defaultVariant =
+          data.variants?.find((v) => v.available > 0) ?? data.variants?.[0] ?? null;
         setProduct(data);
-        setSelectedVariantId(data.variants?.[0]?.id ?? null);
+        setActiveImageKey(primaryImg);
+        setSelectedVariantId(defaultVariant?.id ?? null);
+        setQty(1);
+        setAddedBanner(null);
         setLoading(false);
         void trackMarketingEvent({
           event_type: "product_view",
-          variant_id: data.variants?.[0]?.id,
+          variant_id: defaultVariant?.id,
         });
       })
       .catch((err: unknown) => {
@@ -143,23 +161,68 @@ export function ProductDetail({ slug }: ProductDetailProps) {
             ý bên dưới.
           </p>
         </div>
-        <RecommendationsCarousel surface="S2" title="Có thể bạn sẽ thích" />
+        <RecommendationsCarousel surface="S4" title="Có thể bạn sẽ thích" />
       </div>
     );
   }
 
+  const galleryKeys =
+    product.images && product.images.length > 0
+      ? product.images.map((i) => i.image_key)
+      : product.image_key
+        ? [product.image_key]
+        : [];
+  const primaryImageKey = activeImageKey || galleryKeys[0] || "";
+
   const selectedVariant = product.variants.find((v) => v.id === selectedVariantId);
   const priceVnd = selectedVariant?.sale_price_vnd ?? product.variants[0]?.sale_price_vnd ?? 0;
+  const listPriceVnd = selectedVariant?.list_price_vnd ?? 0;
   const available = selectedVariant?.available ?? 0;
+  const maxQty = Math.max(1, Math.min(20, available));
+  const variantLabel = selectedVariant
+    ? [selectedVariant.size, selectedVariant.color].filter(Boolean).join(" · ") ||
+      selectedVariant.sku
+    : "";
+
+  const resolvedJsonLdImage = primaryImageKey
+    ? komaImageLoader({ src: primaryImageKey, width: 768 })
+    : "";
+
   const productJsonLd = buildProductJsonLd({
     name: product.name,
     slug: product.slug,
     description: product.description ?? product.name,
     priceVnd,
-    imageUrl: "",
+    imageUrl: resolvedJsonLdImage,
     sku: selectedVariant?.sku ?? product.variants[0]?.sku ?? product.slug,
     inStock: product.variants.some((v) => v.available > 0),
   });
+
+  function handleAddToCart(redirectToCheckout = false) {
+    if (!product || !selectedVariant || available <= 0) return;
+    const clampedQty = Math.max(1, Math.min(qty, maxQty));
+    addToCart(
+      {
+        variant_id: selectedVariant.id,
+        product_id: product.id,
+        slug: product.slug,
+        name: product.name,
+        variant_label: variantLabel,
+        price_vnd: selectedVariant.sale_price_vnd,
+        image_src: galleryKeys[0] || primaryImageKey || undefined,
+      },
+      clampedQty,
+    );
+    void trackMarketingEvent({
+      event_type: "add_to_cart",
+      variant_id: selectedVariant.id,
+    });
+    if (redirectToCheckout) {
+      router.push("/checkout");
+      return;
+    }
+    setAddedBanner(`Đã thêm ${clampedQty} × ${product.name} (${variantLabel}) vào giỏ hàng.`);
+  }
 
   return (
     <div className="space-y-10">
@@ -168,20 +231,50 @@ export function ProductDetail({ slug }: ProductDetailProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
       />
       <div className="grid gap-8 md:grid-cols-2">
-        <KomaImage
-          src={product.image_key ?? ""}
-          alt={product.name}
-          priority
-          sizes="(max-width: 768px) 100vw, 50vw"
-          containerClassName="rounded-xl"
-        />
+        <div className="space-y-3">
+          <KomaImage
+            src={primaryImageKey}
+            alt={product.name}
+            priority
+            sizes="(max-width: 768px) 100vw, 50vw"
+            containerClassName="rounded-xl border border-neutral-200"
+          />
+          {galleryKeys.length > 1 ? (
+            <div className="grid grid-cols-4 gap-2">
+              {galleryKeys.slice(0, 8).map((key, idx) => {
+                const isSelected = key === primaryImageKey;
+                return (
+                  <button
+                    key={`${key}-${idx}`}
+                    type="button"
+                    onClick={() => setActiveImageKey(key)}
+                    aria-label={`Xem ảnh ${idx + 1}`}
+                    aria-pressed={isSelected}
+                    className={`overflow-hidden rounded-lg border-2 transition ${
+                      isSelected ? "border-neutral-900" : "border-transparent hover:border-neutral-300"
+                    }`}
+                  >
+                    <KomaImage src={key} alt={`${product.name} - ảnh ${idx + 1}`} sizes="120px" />
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
 
         <div className="space-y-4">
           <p className="text-[11px] font-semibold tracking-[0.18em] text-neutral-500 uppercase">
             {product.category_name ?? "KOMA STUDIO"}
           </p>
           <h1 className="text-2xl font-semibold tracking-tight">{product.name}</h1>
-          <p className="text-xl font-semibold tabular-nums">{formatVnd(priceVnd)}</p>
+          <div className="flex items-baseline gap-3">
+            <p className="text-xl font-semibold tabular-nums">{formatVnd(priceVnd)}</p>
+            {listPriceVnd > priceVnd ? (
+              <p className="text-sm text-neutral-400 line-through tabular-nums">
+                {formatVnd(listPriceVnd)}
+              </p>
+            ) : null}
+          </div>
           {product.description ? (
             <p className="text-sm leading-relaxed text-neutral-600">{product.description}</p>
           ) : null}
@@ -195,9 +288,13 @@ export function ProductDetail({ slug }: ProductDetailProps) {
                   <button
                     key={variant.id}
                     type="button"
-                    onClick={() => setSelectedVariantId(variant.id)}
+                    onClick={() => {
+                      setSelectedVariantId(variant.id);
+                      setQty(1);
+                      setAddedBanner(null);
+                    }}
                     aria-pressed={isActive}
-                    className={`min-h-[40px] rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    className={`min-h-[44px] rounded-lg border px-3.5 text-xs font-medium transition-colors ${
                       isActive
                         ? "border-neutral-900 bg-neutral-900 text-white"
                         : "border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-100"
@@ -209,35 +306,80 @@ export function ProductDetail({ slug }: ProductDetailProps) {
               })}
             </div>
             <p className="mt-2 text-xs text-neutral-500">
-              {available > 0 ? `Còn ${available} sản phẩm` : "Tạm hết hàng"}
+              {available > 0 ? `Còn ${available} sản phẩm sẵn sàng giao` : "Tạm hết hàng"}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-3 pt-2">
+          {available > 0 ? (
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-medium text-neutral-600">Số lượng</span>
+              <div className="inline-flex items-center rounded-lg border border-neutral-300 bg-white">
+                <button
+                  type="button"
+                  aria-label="Giảm số lượng"
+                  disabled={qty <= 1}
+                  onClick={() => setQty((q) => Math.max(1, q - 1))}
+                  className="flex h-10 w-10 items-center justify-center hover:bg-neutral-100 disabled:opacity-40"
+                >
+                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <span className="w-10 text-center text-sm font-medium tabular-nums">{qty}</span>
+                <button
+                  type="button"
+                  aria-label="Tăng số lượng"
+                  disabled={qty >= maxQty}
+                  onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
+                  className="flex h-10 w-10 items-center justify-center hover:bg-neutral-100 disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap gap-3 pt-1">
             <button
               type="button"
               disabled={!selectedVariant || available <= 0}
-              onClick={() =>
-                void trackMarketingEvent({
-                  event_type: "add_to_cart",
-                  variant_id: selectedVariant?.id,
-                })
-              }
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-40"
+              onClick={() => handleAddToCart(false)}
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-40 sm:flex-none"
             >
               <ShoppingBag className="h-4 w-4" aria-hidden="true" />
               Thêm vào giỏ
             </button>
             <button
               type="button"
+              disabled={!selectedVariant || available <= 0}
+              onClick={() => handleAddToCart(true)}
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-lg border border-neutral-900 bg-white px-5 text-sm font-medium text-neutral-900 hover:bg-neutral-100 disabled:opacity-40 sm:flex-none"
+            >
+              Mua ngay
+            </button>
+            <button
+              type="button"
               onClick={() => void handleSummarizeReviews()}
               disabled={absaLoading}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-neutral-300 px-5 text-sm font-medium hover:bg-neutral-100 disabled:opacity-40"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-lg border border-neutral-300 px-4 text-sm font-medium hover:bg-neutral-100 disabled:opacity-40"
             >
               <Sparkles className="h-4 w-4 text-indigo-600" aria-hidden="true" />
-              {absaLoading ? "Đang tóm tắt…" : "Tóm tắt đánh giá bằng AI"}
+              {absaLoading ? "Đang tóm tắt…" : "Tóm tắt đánh giá AI"}
             </button>
           </div>
+
+          {addedBanner ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900"
+            >
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                {addedBanner}
+              </span>
+              <Link href="/cart" className="font-semibold underline hover:text-emerald-700">
+                Xem giỏ hàng →
+              </Link>
+            </div>
+          ) : null}
 
           {absa ? (
             <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-4">
@@ -249,7 +391,10 @@ export function ProductDetail({ slug }: ProductDetailProps) {
                 {absa.aspects.map((aspect) => {
                   const tone = SENTIMENT_LABELS[aspect.sentiment] ?? SENTIMENT_LABELS.NONE;
                   return (
-                    <li key={`${aspect.aspect}-${aspect.class_id}`} className="flex items-center justify-between gap-2">
+                    <li
+                      key={`${aspect.aspect}-${aspect.class_id}`}
+                      className="flex items-center justify-between gap-2"
+                    >
                       <span className="text-indigo-900/80">
                         {ASPECT_LABELS[aspect.aspect] ?? aspect.aspect}
                       </span>

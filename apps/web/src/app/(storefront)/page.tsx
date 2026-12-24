@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, MapPin, QrCode, Sparkles, Truck } from "lucide-react";
 import { RecommendationsCarousel } from "@/components/ai/RecommendationsCarousel";
+import { HeroShowcase } from "@/components/storefront/HeroShowcase";
 
 export const metadata: Metadata = {
   title: "KOMA STUDIO — Thời trang & Phụ kiện Omnichannel AI",
@@ -37,7 +38,7 @@ export default function StorefrontHomePage() {
   return (
     <main>
       <section className="border-b border-neutral-200 bg-white">
-        <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-14 sm:py-20 md:grid-cols-[1.2fr_1fr] md:items-center">
+        <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-12 sm:py-16 md:grid-cols-[1.1fr_1fr] md:items-center">
           <div>
             <p className="text-[11px] font-semibold tracking-[0.2em] text-[var(--color-koma-accent)] uppercase">
               Bộ sưu tập mới · 2026
@@ -53,24 +54,29 @@ export default function StorefrontHomePage() {
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
-                href="/search"
+                href="/products"
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white transition-colors hover:bg-neutral-700"
               >
-                Khám phá bằng AI
+                Xem bộ sưu tập
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
-                href="/stores"
-                className="inline-flex min-h-[44px] items-center rounded-lg border border-neutral-300 px-5 text-sm font-medium text-neutral-800 transition-colors hover:bg-neutral-100"
+                href="/search"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-neutral-300 px-5 text-sm font-medium text-neutral-800 transition-colors hover:bg-neutral-100"
               >
-                Tìm cửa hàng gần bạn
+                <Sparkles className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                Tìm kiếm bằng AI
+              </Link>
+              <Link
+                href="/stores"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-neutral-200 px-4 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100"
+              >
+                Cửa hàng gần bạn
               </Link>
             </div>
           </div>
-          <div
-            aria-hidden="true"
-            className="aspect-[4/5] rounded-2xl bg-gradient-to-br from-neutral-200 via-neutral-100 to-[#f3e9e2] md:aspect-[3/4]"
-          />
+
+          <HeroShowcase />
         </div>
       </section>
 

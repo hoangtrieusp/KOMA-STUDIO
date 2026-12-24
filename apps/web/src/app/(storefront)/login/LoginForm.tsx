@@ -1,0 +1,136 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { type FormEvent, useState } from "react";
+import { readCart } from "@/lib/cart";
+
+function getSafeNextPath(raw: string | null): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/account";
+  return raw;
+}
+
+export function LoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = getSafeNextPath(searchParams.get("next"));
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+
+    if (!email.trim() || !password) {
+      setError("Vui lòng nhập đầy đủ email và mật khẩu.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+
+      const payload = (await res.json().catch(() => null)) as { message?: string } | null;
+      if (!res.ok) {
+        setError(payload?.message ?? "Email hoặc mật khẩu không chính xác.");
+        return;
+      }
+
+      const localLines = readCart();
+      if (localLines.length > 0) {
+        await fetch("/api/backend/api/v1/orders/cart/items", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            items: localLines.map((l) => ({ variant_id: l.variant_id, qty: l.qty })),
+          }),
+        }).catch(() => undefined);
+      }
+
+      router.push(nextPath);
+      router.refresh();
+    } catch {
+      setError("Không thể kết nối máy chủ. Vui lòng thử lại sau.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm sm:p-8">
+      <h1 className="text-xl font-semibold tracking-tight">Đăng nhập tài khoản</h1>
+      <p className="mt-1 text-sm text-neutral-600">
+        Theo dõi đơn hàng, tải hoá đơn có chữ ký số và nhận ưu đãi thành viên KOMA STUDIO.
+      </p>
+
+      <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <label className="block text-xs font-medium text-neutral-700">
+          Email
+          <input
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            placeholder="ban@example.com"
+            className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+          />
+        </label>
+
+        <label className="block text-xs font-medium text-neutral-700">
+          Mật khẩu
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            placeholder="••••••••"
+            className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+          />
+        </label>
+
+        {error ? (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
+            {error}
+          </p>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white transition-colors hover:bg-neutral-700 disabled:opacity-50"
+        >
+          {submitting ? "Đang đăng nhập…" : "Đăng nhập"}
+        </button>
+      </form>
+
+      <div className="mt-6 space-y-2 border-t border-neutral-200 pt-4 text-center text-xs text-neutral-600">
+        <p>
+          Chưa có tài khoản?{" "}
+          <Link
+            href={nextPath !== "/account" ? `/register?next=${encodeURIComponent(nextPath)}` : "/register"}
+            className="font-semibold text-neutral-900 underline"
+          >
+            Đăng ký ngay
+          </Link>
+        </p>
+        <p className="text-[11px] text-neutral-400">
+          Nhân viên cửa hàng / Quản trị viên?{" "}
+          <Link href="/admin/login" className="underline hover:text-neutral-700">
+            Đăng nhập cổng quản trị
+          </Link>
+        </p>
+      </div>
+    </div>
+  );
+}
