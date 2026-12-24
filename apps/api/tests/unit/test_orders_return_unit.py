@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -71,7 +71,7 @@ async def test_request_return_order_not_found() -> None:
         items=[ReturnItemIn(order_item_id=ITEM_ID, qty=1)],
     )
     with pytest.raises(HTTPException) as exc:
-        await service.request_return(pool, _user(), ORDER_ID, body)
+        await service.request_return(cast(Any, pool), _user(), ORDER_ID, body)
     assert exc.value.status_code == 404
 
 
@@ -88,7 +88,7 @@ async def test_request_return_rejects_undelivered_order() -> None:
         items=[ReturnItemIn(order_item_id=ITEM_ID, qty=1)],
     )
     with pytest.raises(HTTPException) as exc:
-        await service.request_return(pool, _user(), ORDER_ID, body)
+        await service.request_return(cast(Any, pool), _user(), ORDER_ID, body)
     assert exc.value.status_code == 409
 
 
@@ -112,7 +112,7 @@ async def test_request_return_rejects_duplicate_item() -> None:
         ],
     )
     with pytest.raises(HTTPException) as exc:
-        await service.request_return(pool, _user(), ORDER_ID, body)
+        await service.request_return(cast(Any, pool), _user(), ORDER_ID, body)
     assert exc.value.status_code == 422
 
 
@@ -133,7 +133,7 @@ async def test_request_return_rejects_unknown_item() -> None:
         items=[ReturnItemIn(order_item_id=uuid4(), qty=1)],
     )
     with pytest.raises(HTTPException) as exc:
-        await service.request_return(pool, _user(), ORDER_ID, body)
+        await service.request_return(cast(Any, pool), _user(), ORDER_ID, body)
     assert exc.value.status_code == 422
 
 
@@ -154,7 +154,7 @@ async def test_request_return_rejects_qty_above_ordered() -> None:
         items=[ReturnItemIn(order_item_id=ITEM_ID, qty=3)],
     )
     with pytest.raises(HTTPException) as exc:
-        await service.request_return(pool, _user(), ORDER_ID, body)
+        await service.request_return(cast(Any, pool), _user(), ORDER_ID, body)
     assert exc.value.status_code == 422
 
 
@@ -195,7 +195,7 @@ async def test_request_return_prorates_discount_and_marks_order() -> None:
         is_defective=True,
         items=[ReturnItemIn(order_item_id=ITEM_ID, qty=1, condition="DEFECTIVE")],
     )
-    res = await service.request_return(pool, _user(), ORDER_ID, body)
+    res = await service.request_return(cast(Any, pool), _user(), ORDER_ID, body)
 
     # 1 * 300_000 - (100_000 * 1 // 2) = 250_000
     assert captured_refund == [250_000]
