@@ -506,7 +506,7 @@ MODEL_ARTIFACT_SPECS: tuple[ArtifactSpec, ...] = (
         "fashion-review-absa/artifacts/serving/fashion_absa_distilled_int8.onnx",
         "models/m5_absa/fashion_absa_distilled_int8.onnx",
         "Ty-one/fashion-review-absa",
-        "artifacts/serving/fashion_absa_distilled_int8.onnx",
+        "fashion_absa_distilled_int8.onnx",
         "onnx",
         True,
     ),
@@ -516,7 +516,7 @@ MODEL_ARTIFACT_SPECS: tuple[ArtifactSpec, ...] = (
         "fashion-review-absa/artifacts/serving/tokenizer.json",
         "models/m5_absa/tokenizer.json",
         "Ty-one/fashion-review-absa",
-        "artifacts/serving/tokenizer.json",
+        "tokenizer.json",
         "json",
         True,
     ),
@@ -526,7 +526,7 @@ MODEL_ARTIFACT_SPECS: tuple[ArtifactSpec, ...] = (
         "fashion-review-absa/artifacts/serving/tokenizer_config.json",
         "models/m5_absa/tokenizer_config.json",
         "Ty-one/fashion-review-absa",
-        "artifacts/serving/tokenizer_config.json",
+        "tokenizer_config.json",
         "json",
         True,
     ),
@@ -536,7 +536,7 @@ MODEL_ARTIFACT_SPECS: tuple[ArtifactSpec, ...] = (
         "fashion-review-absa/artifacts/serving/calibration.json",
         "models/m5_absa/calibration.json",
         "Ty-one/fashion-review-absa",
-        "artifacts/serving/calibration.json",
+        "calibration.json",
         "json",
         True,
     ),
@@ -546,7 +546,7 @@ MODEL_ARTIFACT_SPECS: tuple[ArtifactSpec, ...] = (
         "fashion-review-absa/artifacts/serving/vocab_prune_map.json",
         "models/m5_absa/vocab_prune_map.json",
         "Ty-one/fashion-review-absa",
-        "artifacts/serving/vocab_prune_map.json",
+        "vocab_prune_map.json",
         "json",
         True,
     ),
@@ -668,13 +668,12 @@ def download_from_hf(
     manifest_path: Path,
     *,
     slots: list[str] | None = None,
+    skip_missing_optional: bool = False,
 ) -> int:
     manifest = ArtifactsManifest.model_validate(
         json.loads(manifest_path.read_text(encoding="utf-8"))
     )
-    wanted_slots = (
-        {_SLOT_ALIASES.get(s.lower(), s.lower()) for s in slots} if slots else None
-    )
+    wanted_slots = {_SLOT_ALIASES.get(s.lower(), s.lower()) for s in slots} if slots else None
     hf_token = os.environ.get("HF_TOKEN")
     downloaded = 0
     skipped = 0
@@ -702,22 +701,27 @@ def download_from_hf(
                 shutil.copyfileobj(resp, out)
         except urllib.error.URLError as exc:
             tmp.unlink(missing_ok=True)
+            if (
+                skip_missing_optional
+                and not entry.required_at_boot
+                and isinstance(exc, urllib.error.HTTPError)
+                and exc.code == 404
+            ):
+                print(f"SKIP_OPTIONAL_404: {key} ({entry.download_url})")
+                skipped += 1
+                continue
             print(f"ERROR downloading {key} from {entry.download_url}: {exc}")
             return 1
         actual_sha = sha256_file(tmp)
         if actual_sha != entry.sha256:
             tmp.unlink(missing_ok=True)
-            print(
-                f"CHECKSUM_MISMATCH for {key}: expected {entry.sha256}, got {actual_sha}"
-            )
+            print(f"CHECKSUM_MISMATCH for {key}: expected {entry.sha256}, got {actual_sha}")
             return 1
         tmp.replace(dest)
         downloaded += 1
         print(f"DOWNLOADED: {key} -> {entry.path}")
 
-    print(
-        f"MODELS_HF_SYNC_OK: downloaded={downloaded}, up_to_date={skipped}"
-    )
+    print(f"MODELS_HF_SYNC_OK: downloaded={downloaded}, up_to_date={skipped}")
     return 0
 
 
@@ -750,9 +754,7 @@ def verify_models(artifacts_dir: Path, manifest_path: Path) -> int:
         if missing:
             print(f"MODELS_VERIFY_MISSING ({len(missing)}): {', '.join(missing[:8])}")
         if mismatched:
-            print(
-                f"MODELS_VERIFY_MISMATCH ({len(mismatched)}): {', '.join(mismatched[:8])}"
-            )
+            print(f"MODELS_VERIFY_MISMATCH ({len(mismatched)}): {', '.join(mismatched[:8])}")
         return 1
 
     print(
@@ -792,6 +794,11 @@ def main() -> int:
         help="Optional subset of model slots (m1 m2 m3 m4 m5).",
     )
     parser.add_argument(
+        "--skip-missing-optional",
+        action="store_true",
+        help="Skip non-boot artifacts that return HTTP 404 from Hugging Face Hub.",
+    )
+    parser.add_argument(
         "--artifacts-dir",
         type=Path,
         default=DEFAULT_ARTIFACTS_DIR,
@@ -812,7 +819,12 @@ def main() -> int:
             update_manifest=args.update_manifest,
         )
     if args.from_hf:
-        return download_from_hf(args.artifacts_dir, args.manifest, slots=args.models)
+        return download_from_hf(
+            args.artifacts_dir,
+            args.manifest,
+            slots=args.models,
+            skip_missing_optional=args.skip_missing_optional,
+        )
     if args.verify:
         return verify_models(args.artifacts_dir, args.manifest)
 

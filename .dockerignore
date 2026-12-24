@@ -29,7 +29,8 @@ apps/web
 apps/api/tests
 tests
 docs
-scripts
+scripts/*
+!scripts/fetch_models.py
 supabase
 .agent
 .agents

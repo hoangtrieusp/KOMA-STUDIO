@@ -91,23 +91,38 @@ def _load_models_sync() -> None:
         revision = (os.environ.get("M1_HUB_REVISION") or "").strip() or None
         token = (os.environ.get("HF_TOKEN") or "").strip() or None
 
-        vision_path = hf_hub_download(
-            repo_id=repo_id,
-            filename="wise_ft_a50_vision_fp32.onnx",
-            revision=revision,
-            token=token,
+        def _download_first(candidates: tuple[str, ...]) -> str:
+            last_exc: Exception | None = None
+            for filename in candidates:
+                try:
+                    return hf_hub_download(
+                        repo_id=repo_id,
+                        filename=filename,
+                        revision=revision,
+                        token=token,
+                    )
+                except Exception as exc:
+                    last_exc = exc
+            assert last_exc is not None
+            raise last_exc
+
+        vision_path = _download_first(
+            (
+                "artifacts/onnx/wise_ft_a50_vision_fp32.onnx",
+                "wise_ft_a50_vision_fp32.onnx",
+            )
         )
-        text_path = hf_hub_download(
-            repo_id=repo_id,
-            filename="wise_ft_a50_text_fp32.onnx",
-            revision=revision,
-            token=token,
+        text_path = _download_first(
+            (
+                "artifacts/onnx/wise_ft_a50_text_fp32.onnx",
+                "wise_ft_a50_text_fp32.onnx",
+            )
         )
-        tok_path = hf_hub_download(
-            repo_id=repo_id,
-            filename="tokenizer.json",
-            revision=revision,
-            token=token,
+        tok_path = _download_first(
+            (
+                "artifacts/tokenizer/tokenizer.json",
+                "tokenizer.json",
+            )
         )
 
     so = ort.SessionOptions()

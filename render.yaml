@@ -12,6 +12,7 @@ services:
       paths:
         - apps/api/**
         - packages/contracts/**
+        - scripts/fetch_models.py
         - pyproject.toml
         - uv.lock
         - render.yaml

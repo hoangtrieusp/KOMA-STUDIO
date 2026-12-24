@@ -86,6 +86,9 @@ jobs:
       - name: Install Python workspace dependencies
         if: steps.secrets_check.outputs.configured == 'true'
         run: uv sync --frozen --all-packages
+      - name: Fetch M2 forecast model artifacts
+        if: steps.secrets_check.outputs.configured == 'true'
+        run: uv run python scripts/fetch_models.py --from-hf --models m2 --skip-missing-optional
       - name: Run M2 atomic batch forecast & MV refresh
         if: steps.secrets_check.outputs.configured == 'true'
         env:
