@@ -37,7 +37,7 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
           points.length > 0 ? [points[0].latitude, points[0].longitude] : VIETNAM_CENTER,
           points.length > 0 ? 13 : 5,
         );
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         }).addTo(map);

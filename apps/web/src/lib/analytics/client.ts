@@ -12,8 +12,17 @@ import { AnalyticsApiError, parseProblemResponse } from "./problem";
 
 const DEFAULT_TIMEOUT_MS = 45_000;
 
-function getPublicApiBase(): string {
-  return (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").trim().replace(/\/+$/, "");
+function getAnalyticsApiBase(): string {
+  if (typeof window !== "undefined") {
+    return "/api/backend";
+  }
+  return (
+    process.env.INTERNAL_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://127.0.0.1:8000"
+  )
+    .trim()
+    .replace(/\/+$/, "");
 }
 
 function buildCombinedSignal(
@@ -54,13 +63,14 @@ export async function fetchAnalyticsJson<T>(
   options?: { signal?: AbortSignal; timeoutMs?: number },
 ): Promise<T> {
   const qs = params.toString();
-  const url = `${getPublicApiBase()}/api/v1/analytics${path}${qs ? `?${qs}` : ""}`;
+  const url = `${getAnalyticsApiBase()}/api/v1/analytics${path}${qs ? `?${qs}` : ""}`;
   const { signal, cleanup } = buildCombinedSignal(options?.signal, options?.timeoutMs);
 
   try {
     const res = await fetch(url, {
       method: "GET",
       headers: { Accept: "application/json, application/problem+json" },
+      credentials: "include",
       cache: "no-store",
       signal,
     });
