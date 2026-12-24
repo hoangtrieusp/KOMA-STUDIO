@@ -6,7 +6,7 @@ Kiến trúc triển khai chính thức của **KOMA STUDIO** (nền tảng thư
 
 | Thứ tự | Tầng hạ tầng | Vai trò & Cấu hình chốt | Lưu ý sống còn |
 | :--- | :--- | :--- | :--- |
-| **1** | **Supabase Free** (`ap-southeast-1`) | PostgreSQL 17.12 (`001..011`), `pgvector`, `pg_cron`, Storage `koma-products` (`2,211` WebP) | Luôn dùng **Supavisor IPv4**: `:6543` (Transaction) cho `apps/api`, `:5432` (Session) cho `scripts/db_ops.py`. Không dùng direct host `db.<ref>.supabase.co` (IPv6-only). |
+| **1** | **Supabase Free** (`ap-southeast-1`) | PostgreSQL 17.12 (`001..016`), `pgvector`, `pg_cron`, Storage `koma-products` (`2,211` WebP) | Luôn dùng **Supavisor IPv4**: `:6543` (Transaction) cho `apps/api`, `:5432` (Session) cho `scripts/db_ops.py`. Không dùng direct host `db.<ref>.supabase.co` (IPv6-only). |
 | **2** | **Hugging Face Spaces Free** (`16 GB` RAM, Docker) | Host riêng **Model 1 (`m1_retrieval`)** ONNX vision/text encoder | Bảo vệ bằng header `X-M1-Shared-Secret`; trả vector `768d` để `apps/api` truy vấn `pgvector` HNSW trên Supabase. |
 | **3** | **Render Free** (`512 MB` RAM, Singapore) | `apps/api/Dockerfile` (`--workers 1`, `libmimalloc2.0`, `PORT=10000`, `max_rss_mb=380`) + M3/M4/M5 ONNX | Health check trỏ `/healthz`; `JWT_SECRET` phải khác `ADMIN_SECRET` (`>= 32` ký tự); `CORS_ORIGINS` đặt đúng domain Vercel (cấm `*`). |
 | **4** | **Vercel Hobby** (Root Directory: `apps/web`) | Next.js 16.5 Storefront + Web POS + Admin + Same-Origin BFF `/api/backend/*` | Trình duyệt chỉ gọi `/api/backend/*`, server Vercel proxy sang Render qua `INTERNAL_API_BASE_URL` để không bị chặn third-party cookie. |
@@ -49,6 +49,10 @@ Kiến trúc triển khai chính thức của **KOMA STUDIO** (nền tảng thư
 3. **Merge `main`**: Tự động kích hoạt deploy Production trên Render (`apps/api`) và Vercel (`apps/web`).
 
 ## 4. Checklist Smoke Test ngay sau khi Deploy Production
+Chạy nhanh toàn bộ kiểm tra chỉ-đọc bằng lệnh:
+```bash
+npm run smoke:prod -- --api-url https://<service>.onrender.com --web-url https://<domain-vercel>
+```
 1. `GET https://<render>/healthz` trả `200`, `GET https://<render>/readyz` báo `db_connected: true`, `schema_ready: true`, `rss_mb < 380`.
 2. `GET https://<vercel>/api/backend/api/v1/catalog/stores` trả `200` đủ 4 chi nhánh (`HUB-HCM`, `HCM-Q1`, `HCM-TD`, `HN-CG`) kèm tọa độ.
 3. Mở `https://<vercel>/stores`, `/robots.txt`, `/sitemap.xml` trả `200`; mở `/pos` kiểm tra `/wasm/zxing_reader.wasm` tải `200` và 0 lỗi CSP trong DevTools Console.
