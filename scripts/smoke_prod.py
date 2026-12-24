@@ -74,7 +74,9 @@ def run_smoke(api_url: str, web_url: str, timeout: float, max_rss_mb: float) -> 
             else:
                 rss = float(raw_rss)
                 ok = data.get("status") == "ok" and rss < max_rss_mb
-                _record(results, "API /healthz", ok, f"status={data.get('status')} rss_mb={rss:.1f}")
+                _record(
+                    results, "API /healthz", ok, f"status={data.get('status')} rss_mb={rss:.1f}"
+                )
         else:
             _record(results, "API /healthz", False, f"HTTP {status} {err}".strip())
     except Exception as exc:
