@@ -72,6 +72,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/marketplace/catalog-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Marketplace Catalog Export Endpoint */
+        get: operations["admin_marketplace_catalog_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/marketplace/orders/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Marketplace Orders Import Endpoint */
+        post: operations["admin_marketplace_orders_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/marketplace/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Marketplace Payouts Endpoint */
+        get: operations["admin_marketplace_payouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders": {
         parameters: {
             query?: never;
@@ -2405,6 +2456,30 @@ export interface components {
              */
             warehouse_id: string;
         };
+        /** Body_admin_marketplace_orders_import */
+        Body_admin_marketplace_orders_import: {
+            /**
+             * Channel
+             * @default SHOPEE
+             * @enum {string}
+             */
+            channel: "SHOPEE" | "TIKTOK";
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Warehouse Code
+             * @default HUB-HCM
+             */
+            warehouse_code: string;
+        };
         /** Body_ai_inference_visual_search */
         Body_ai_inference_visual_search: {
             /**
@@ -3205,6 +3280,120 @@ export interface components {
              * @default true
              */
             ok: boolean;
+        };
+        /** MarketplaceChannelSummary */
+        MarketplaceChannelSummary: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "SHOPEE" | "TIKTOK";
+            /** Effective Fee Pct */
+            effective_fee_pct: number;
+            /**
+             * Fee Vnd
+             * Format: int64
+             */
+            fee_vnd: number;
+            /**
+             * Gross Vnd
+             * Format: int64
+             */
+            gross_vnd: number;
+            /**
+             * Net Payout Vnd
+             * Format: int64
+             */
+            net_payout_vnd: number;
+            /**
+             * Tax Withheld Vnd
+             * Format: int64
+             */
+            tax_withheld_vnd: number;
+            /** Total Orders */
+            total_orders: number;
+        };
+        /** MarketplaceImportError */
+        MarketplaceImportError: {
+            /** Order Code */
+            order_code: string;
+            /** Reason */
+            reason: string;
+            /** Row Number */
+            row_number: number;
+            /** Sku */
+            sku: string;
+        };
+        /** MarketplaceOrderImportResponse */
+        MarketplaceOrderImportResponse: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "SHOPEE" | "TIKTOK";
+            /** Dry Run */
+            dry_run: boolean;
+            /** Errors */
+            errors?: components["schemas"]["MarketplaceImportError"][];
+            /** Failed Rows */
+            failed_rows: number;
+            /** Imported Orders */
+            imported_orders: number;
+            /** Skipped Duplicates */
+            skipped_duplicates: number;
+            /**
+             * Total Gross Vnd
+             * Format: int64
+             */
+            total_gross_vnd: number;
+            /**
+             * Total Net Vnd
+             * Format: int64
+             */
+            total_net_vnd: number;
+            /** Warehouse Code */
+            warehouse_code: string;
+        };
+        /** MarketplacePayoutResponse */
+        MarketplacePayoutResponse: {
+            /** Channel */
+            channel?: ("SHOPEE" | "TIKTOK") | null;
+            /** Daily Rows */
+            daily_rows: components["schemas"]["MarketplacePayoutRow"][];
+            /** Days */
+            days: number;
+            /** Summaries */
+            summaries: components["schemas"]["MarketplaceChannelSummary"][];
+        };
+        /** MarketplacePayoutRow */
+        MarketplacePayoutRow: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "SHOPEE" | "TIKTOK";
+            /**
+             * Fee Vnd
+             * Format: int64
+             */
+            fee_vnd: number;
+            /**
+             * Gross Vnd
+             * Format: int64
+             */
+            gross_vnd: number;
+            /**
+             * Net Payout Vnd
+             * Format: int64
+             */
+            net_payout_vnd: number;
+            /** Order Date */
+            order_date: string;
+            /**
+             * Tax Withheld Vnd
+             * Format: int64
+             */
+            tax_withheld_vnd: number;
         };
         /** MerchandisingResponse */
         MerchandisingResponse: {
@@ -5283,6 +5472,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEventListResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_marketplace_catalog_export: {
+        parameters: {
+            query?: {
+                channel?: "SHOPEE" | "TIKTOK";
+                format?: "xlsx" | "csv";
+                warehouse_code?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_marketplace_orders_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_admin_marketplace_orders_import"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceOrderImportResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_marketplace_payouts: {
+        parameters: {
+            query?: {
+                channel?: ("SHOPEE" | "TIKTOK") | null;
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplacePayoutResponse"];
                 };
             };
             /** @description Forbidden */
@@ -10016,6 +10375,9 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
+export const pathsApiV1AdminMarketplaceCatalogExportGetParametersQueryChannelValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/catalog-export"]["get"]["parameters"]["query"]["channel"]> = ["SHOPEE", "TIKTOK"];
+export const pathsApiV1AdminMarketplaceCatalogExportGetParametersQueryFormatValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/catalog-export"]["get"]["parameters"]["query"]["format"]> = ["xlsx", "csv"];
+export const pathsApiV1AdminMarketplacePayoutsGetParametersQueryChannelAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/payouts"]["get"]["parameters"]["query"]["channel"]> = ["SHOPEE", "TIKTOK"];
 export const pathsApiV1AiRecommendationsGetParametersQuerySurfaceValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/ai/recommendations"]["get"]["parameters"]["query"]["surface"]> = ["S1", "S2", "S3", "S4"];
 export const pathsApiV1CatalogProductsGetParametersQuerySortValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/catalog/products"]["get"]["parameters"]["query"]["sort"]> = ["newest", "price_asc", "price_desc", "name"];
 export const absaPredictResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AbsaPredictResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
@@ -10029,6 +10391,7 @@ export const artifactEntryKindValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const artifactsManifestStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArtifactsManifest"]["stage"]> = ["PRE_DATA_EMPTY", "DATA_READY", "AI_READY"];
 export const aspectPredictionAspectValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AspectPrediction"]["aspect"]> = ["chat_lieu", "kieu_dang", "kich_co", "gia_ca", "dich_vu"];
 export const aspectPredictionSentimentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AspectPrediction"]["sentiment"]> = ["NONE", "NEG", "NEU", "POS"];
+export const body_admin_marketplace_orders_importChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Body_admin_marketplace_orders_import"]["channel"]> = ["SHOPEE", "TIKTOK"];
 export const checkoutRequestFulfillmentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckoutRequest"]["fulfillment"]> = ["DELIVERY", "BOPIS"];
 export const checkoutRequestPayment_methodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckoutRequest"]["payment_method"]> = ["PAYOS", "COD"];
 export const createLinkResponseModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CreateLinkResponse"]["mode"]> = ["MOCK_GATEWAY", "PAYOS"];
@@ -10044,6 +10407,10 @@ export const fraudScoreResponseInference_modeValues: ReadonlyArray<FlattenedDeep
 export const fraudScoreResponseRecommended_actionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudScoreResponse"]["recommended_action"]> = ["ALLOW", "STEP_UP_VERIFY", "HOLD_MANUAL_REVIEW"];
 export const fulfillmentMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FulfillmentMethod"]> = ["DELIVERY", "BOPIS", "POS_TAKEAWAY"];
 export const komaSseEventChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KomaSseEvent"]["channel"]> = ["koma_stock", "koma_orders", "koma_alerts"];
+export const marketplaceChannelSummaryChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MarketplaceChannelSummary"]["channel"]> = ["SHOPEE", "TIKTOK"];
+export const marketplaceOrderImportResponseChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MarketplaceOrderImportResponse"]["channel"]> = ["SHOPEE", "TIKTOK"];
+export const marketplacePayoutResponseChannelAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MarketplacePayoutResponse"]["channel"]> = ["SHOPEE", "TIKTOK"];
+export const marketplacePayoutRowChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MarketplacePayoutRow"]["channel"]> = ["SHOPEE", "TIKTOK"];
 export const orderChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderChannel"]> = ["WEB", "POS", "SHOPEE", "TIKTOK"];
 export const orderPaymentStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderPaymentStatus"]> = ["UNPAID", "UNPAID_COD", "PARTIALLY_PAID", "PAID", "PARTIALLY_REFUNDED", "REFUNDED", "FAILED"];
 export const orderStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderStatus"]> = ["DRAFT", "PENDING_PAYMENT", "CONFIRMED", "PACKING", "READY_FOR_PICKUP", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED", "RETURN_REQUESTED", "RETURNED"];
