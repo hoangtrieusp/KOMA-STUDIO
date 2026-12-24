@@ -31,6 +31,7 @@
     "web:typecheck": "npm --workspace=apps/web run typecheck",
     "web:lint": "npm --workspace=apps/web run lint",
     "web:build": "npm --workspace=apps/web run build",
+    "smoke:prod": "uv run python scripts/smoke_prod.py",
     "guard:all": "node scripts/dev-ops.mjs guard-all"
   }
 }
