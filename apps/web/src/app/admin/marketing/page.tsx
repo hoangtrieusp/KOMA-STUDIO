@@ -7,7 +7,7 @@ import { AffiliateForm } from "./AffiliateForm";
 import { PostPurchaseLogPanel } from "./PostPurchaseLogPanel";
 
 export const metadata: Metadata = {
-  title: "Khuyến mãi & đối tác | KOMA STUDIO",
+  title: "Khuyến mãi và đối tác | KOMA STUDIO",
   robots: { index: false, follow: false },
 };
 
@@ -29,9 +29,9 @@ export default async function AdminMarketingPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8">
       <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight">Khuyến mãi & đối tác</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Khuyến mãi và đối tác</h1>
         <p className="mt-1 text-sm text-stone-600">
-          Tạo mã giảm giá và hồ sơ đối tác affiliate. Mọi thao tác được ghi vào audit hash-chain.
+          Tạo mã giảm giá và hồ sơ cộng tác viên. Mọi thao tác được ghi vào nhật ký kiểm toán.
         </p>
       </header>
       <div className="grid gap-6 lg:grid-cols-2">
