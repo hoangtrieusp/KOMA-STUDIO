@@ -1769,3 +1769,137 @@ class AnalyticsBIRepo:
             warehouse_code,
             limit,
         )
+
+    async def fetch_ropo_summary(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+    ) -> asyncpg.Record | None:
+        return await self._conn.fetchrow(
+            """
+            WITH scoped_orders AS (
+                SELECT
+                    o.id,
+                    o.user_id,
+                    o.channel,
+                    o.fulfillment_method,
+                    o.total_vnd,
+                    o.created_at
+                FROM public.orders o
+                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
+                  AND (
+                      $1::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+                  )
+                  AND (
+                      $2::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+                  )
+            ),
+            ropo_orders AS (
+                SELECT DISTINCT so.id, so.total_vnd
+                FROM scoped_orders so
+                INNER JOIN public.user_events ue
+                    ON ue.user_id = so.user_id
+                   AND UPPER(ue.event_type) IN (
+                       'VIEW_PRODUCT', 'PRODUCT_VIEW', 'ADD_TO_CART', 'PAGE_VIEW'
+                   )
+                   AND ue.created_at <= so.created_at
+                   AND ue.created_at >= so.created_at - INTERVAL '30 days'
+                WHERE so.user_id IS NOT NULL
+                  AND so.fulfillment_method IN ('BOPIS', 'POS_TAKEAWAY')
+            ),
+            online_researchers AS (
+                SELECT COUNT(
+                    DISTINCT COALESCE(ue.user_id::text, ue.session_id)
+                )::bigint AS researcher_cnt
+                FROM public.user_events ue
+                WHERE UPPER(ue.event_type) IN (
+                    'VIEW_PRODUCT', 'PRODUCT_VIEW', 'ADD_TO_CART', 'PAGE_VIEW'
+                )
+                  AND (
+                      $1::date IS NULL
+                      OR (ue.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+                  )
+                  AND (
+                      $2::date IS NULL
+                      OR (ue.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+                  )
+            )
+            SELECT
+                COUNT(*) FILTER (WHERE channel = 'WEB')::bigint AS web_orders,
+                COUNT(*) FILTER (WHERE fulfillment_method = 'BOPIS')::bigint AS bopis_orders,
+                COALESCE(
+                    SUM(total_vnd) FILTER (WHERE fulfillment_method = 'BOPIS'),
+                    0
+                )::bigint AS bopis_revenue_vnd,
+                (SELECT COUNT(*)::bigint FROM ropo_orders) AS ropo_assisted_orders,
+                (
+                    SELECT COALESCE(SUM(total_vnd), 0)::bigint FROM ropo_orders
+                ) AS ropo_assisted_revenue_vnd,
+                (SELECT researcher_cnt FROM online_researchers) AS online_researchers
+            FROM scoped_orders
+            """,
+            start_date,
+            end_date,
+        )
+
+    async def fetch_ropo_branch_breakdown(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            WITH scoped_orders AS (
+                SELECT
+                    o.id,
+                    o.user_id,
+                    o.warehouse_id,
+                    o.fulfillment_method,
+                    o.total_vnd,
+                    o.created_at
+                FROM public.orders o
+                WHERE o.status NOT IN ('CANCELLED', 'RETURNED')
+                  AND o.fulfillment_method IN ('BOPIS', 'POS_TAKEAWAY')
+                  AND (
+                      $1::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+                  )
+                  AND (
+                      $2::date IS NULL
+                      OR (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+                  )
+            ),
+            ropo_ids AS (
+                SELECT DISTINCT so.id
+                FROM scoped_orders so
+                INNER JOIN public.user_events ue
+                    ON ue.user_id = so.user_id
+                   AND UPPER(ue.event_type) IN (
+                       'VIEW_PRODUCT', 'PRODUCT_VIEW', 'ADD_TO_CART', 'PAGE_VIEW'
+                   )
+                   AND ue.created_at <= so.created_at
+                   AND ue.created_at >= so.created_at - INTERVAL '30 days'
+                WHERE so.user_id IS NOT NULL
+            )
+            SELECT
+                w.code AS warehouse_code,
+                w.name AS warehouse_name,
+                COUNT(*) FILTER (WHERE so.fulfillment_method = 'BOPIS')::bigint AS bopis_orders,
+                COALESCE(
+                    SUM(so.total_vnd) FILTER (WHERE so.fulfillment_method = 'BOPIS'),
+                    0
+                )::bigint AS bopis_revenue_vnd,
+                COUNT(*) FILTER (WHERE ri.id IS NOT NULL)::bigint AS ropo_assisted_orders
+            FROM scoped_orders so
+            INNER JOIN public.warehouses w ON w.id = so.warehouse_id
+            LEFT JOIN ropo_ids ri ON ri.id = so.id
+            GROUP BY w.code, w.name
+            ORDER BY bopis_orders DESC, w.code ASC
+            """,
+            start_date,
+            end_date,
+        )

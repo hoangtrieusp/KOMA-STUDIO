@@ -317,6 +317,28 @@ class AffiliatePartnerItem(BaseModel):
     commission_vnd: int = 0
 
 
+class RopoBranchBreakdownItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    warehouse_code: str
+    warehouse_name: str
+    bopis_orders: int
+    bopis_revenue_vnd: int
+    ropo_assisted_orders: int
+
+
+class RopoSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bopis_orders: int = 0
+    bopis_revenue_vnd: int = 0
+    bopis_share_of_web_pct: float = 0.0
+    ropo_assisted_orders: int = 0
+    ropo_assisted_revenue_vnd: int = 0
+    ropo_conversion_rate_pct: float = 0.0
+    branch_breakdown: list[RopoBranchBreakdownItem] = Field(default_factory=list)
+
+
 class FunnelResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -328,6 +350,7 @@ class FunnelResponse(BaseModel):
     utm_breakdown: list[UtmBreakdownItem]
     daily_funnel: list[DailyFunnelPoint]
     affiliate_partners: list[AffiliatePartnerItem]
+    ropo_summary: RopoSummary | None = None
 
 
 class WarehouseHealthItem(BaseModel):

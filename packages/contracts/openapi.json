@@ -4196,6 +4196,16 @@
             ],
             "title": "End Date"
           },
+          "ropo_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RopoSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "start_date": {
             "anyOf": [
               {
@@ -6361,6 +6371,147 @@
         "title": "PosScanResponse",
         "type": "object"
       },
+      "PostPurchaseNotificationItem": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "EMAIL",
+              "SMS"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "message_preview": {
+            "title": "Message Preview",
+            "type": "string"
+          },
+          "order_code": {
+            "title": "Order Code",
+            "type": "string"
+          },
+          "recipient_masked": {
+            "title": "Recipient Masked",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "SENT_BREVO",
+              "SIMULATED_SMS",
+              "SIMULATED_EMAIL",
+              "FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "ORDER_CONFIRMED",
+              "BOPIS_READY",
+              "POST_DELIVERY_CARE",
+              "VOUCHER_FOLLOWUP"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_code",
+          "channel",
+          "trigger",
+          "recipient_masked",
+          "status",
+          "message_preview",
+          "created_at"
+        ],
+        "title": "PostPurchaseNotificationItem",
+        "type": "object"
+      },
+      "PostPurchaseNotificationListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PostPurchaseNotificationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PostPurchaseNotificationListResponse",
+        "type": "object"
+      },
+      "PostPurchaseNotificationSendRequest": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "EMAIL",
+              "SMS"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "order_code": {
+            "maxLength": 64,
+            "minLength": 3,
+            "title": "Order Code",
+            "type": "string"
+          },
+          "recipient": {
+            "maxLength": 254,
+            "minLength": 5,
+            "title": "Recipient",
+            "type": "string"
+          },
+          "trigger": {
+            "default": "POST_DELIVERY_CARE",
+            "enum": [
+              "ORDER_CONFIRMED",
+              "BOPIS_READY",
+              "POST_DELIVERY_CARE",
+              "VOUCHER_FOLLOWUP"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_code",
+          "channel",
+          "recipient"
+        ],
+        "title": "PostPurchaseNotificationSendRequest",
+        "type": "object"
+      },
       "ProductDetail": {
         "properties": {
           "category_name": {
@@ -7385,6 +7536,84 @@
         "title": "ReviewListResponse",
         "type": "object"
       },
+      "RopoBranchBreakdownItem": {
+        "additionalProperties": false,
+        "properties": {
+          "bopis_orders": {
+            "title": "Bopis Orders",
+            "type": "integer"
+          },
+          "bopis_revenue_vnd": {
+            "title": "Bopis Revenue Vnd",
+            "type": "integer"
+          },
+          "ropo_assisted_orders": {
+            "title": "Ropo Assisted Orders",
+            "type": "integer"
+          },
+          "warehouse_code": {
+            "title": "Warehouse Code",
+            "type": "string"
+          },
+          "warehouse_name": {
+            "title": "Warehouse Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouse_code",
+          "warehouse_name",
+          "bopis_orders",
+          "bopis_revenue_vnd",
+          "ropo_assisted_orders"
+        ],
+        "title": "RopoBranchBreakdownItem",
+        "type": "object"
+      },
+      "RopoSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "bopis_orders": {
+            "default": 0,
+            "title": "Bopis Orders",
+            "type": "integer"
+          },
+          "bopis_revenue_vnd": {
+            "default": 0,
+            "title": "Bopis Revenue Vnd",
+            "type": "integer"
+          },
+          "bopis_share_of_web_pct": {
+            "default": 0.0,
+            "title": "Bopis Share Of Web Pct",
+            "type": "number"
+          },
+          "branch_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/RopoBranchBreakdownItem"
+            },
+            "title": "Branch Breakdown",
+            "type": "array"
+          },
+          "ropo_assisted_orders": {
+            "default": 0,
+            "title": "Ropo Assisted Orders",
+            "type": "integer"
+          },
+          "ropo_assisted_revenue_vnd": {
+            "default": 0,
+            "title": "Ropo Assisted Revenue Vnd",
+            "type": "integer"
+          },
+          "ropo_conversion_rate_pct": {
+            "default": 0.0,
+            "title": "Ropo Conversion Rate Pct",
+            "type": "number"
+          }
+        },
+        "title": "RopoSummary",
+        "type": "object"
+      },
       "RoundingMeta": {
         "additionalProperties": false,
         "properties": {
@@ -8245,7 +8474,13 @@
               "click",
               "add_to_cart",
               "begin_checkout",
-              "purchase"
+              "purchase",
+              "PAGE_VIEW",
+              "VIEW_PRODUCT",
+              "CLICK",
+              "ADD_TO_CART",
+              "CHECKOUT",
+              "PURCHASE"
             ],
             "title": "Event Type",
             "type": "string"
@@ -9653,6 +9888,142 @@
           }
         },
         "summary": "Audit Events Endpoint",
+        "tags": [
+          "admin_ops"
+        ]
+      }
+    },
+    "/api/v1/admin/marketing/notifications": {
+      "get": {
+        "operationId": "admin_post_purchase_notifications_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostPurchaseNotificationListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Admin Post Purchase Notifications List Endpoint",
+        "tags": [
+          "admin_ops"
+        ]
+      }
+    },
+    "/api/v1/admin/marketing/notifications/send": {
+      "post": {
+        "operationId": "admin_post_purchase_notification_send",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostPurchaseNotificationSendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostPurchaseNotificationItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Admin Post Purchase Notification Send Endpoint",
         "tags": [
           "admin_ops"
         ]

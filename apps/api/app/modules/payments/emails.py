@@ -16,6 +16,35 @@ def _setting(name: str) -> str:
     return raw.get_secret_value() if hasattr(raw, "get_secret_value") else str(raw)
 
 
+async def send_post_purchase_email(
+    *,
+    to_email: str,
+    subject: str,
+    text_content: str,
+) -> bool:
+    """Send a post-purchase care email via Brevo HTTP API. Best effort: never raises."""
+    api_key, sender = _setting("brevo_api_key"), _setting("brevo_sender_email")
+    if not api_key or not sender:
+        logger.info("Brevo not configured; skipped post-purchase email to %s", to_email)
+        return False
+    body = {
+        "sender": {"email": sender, "name": _setting("brevo_sender_name") or "KOMA STUDIO"},
+        "to": [{"email": to_email}],
+        "subject": subject,
+        "textContent": text_content,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            res = await client.post(
+                "https://api.brevo.com/v3/smtp/email", json=body, headers={"api-key": api_key}
+            )
+            res.raise_for_status()
+    except Exception as exc:
+        logger.warning("Post-purchase email failed: %s", type(exc).__name__)
+        return False
+    return True
+
+
 async def send_order_confirmation(*, to_email: str, order_code: str, total_vnd: int) -> bool:
     api_key, sender = _setting("brevo_api_key"), _setting("brevo_sender_email")
     if not api_key or not sender:

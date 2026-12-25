@@ -72,6 +72,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/marketing/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Post Purchase Notifications List Endpoint */
+        get: operations["admin_post_purchase_notifications_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/marketing/notifications/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Post Purchase Notification Send Endpoint */
+        post: operations["admin_post_purchase_notification_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/marketplace/catalog-export": {
         parameters: {
             query?: never;
@@ -3223,6 +3257,7 @@ export interface components {
             daily_funnel: components["schemas"]["DailyFunnelPoint"][];
             /** End Date */
             end_date?: string | null;
+            ropo_summary?: components["schemas"]["RopoSummary"] | null;
             /** Start Date */
             start_date?: string | null;
             totals: components["schemas"]["FunnelTotals"];
@@ -4167,6 +4202,67 @@ export interface components {
              */
             warehouse_id: string;
         };
+        /** PostPurchaseNotificationItem */
+        PostPurchaseNotificationItem: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "EMAIL" | "SMS";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Message Preview */
+            message_preview: string;
+            /** Order Code */
+            order_code: string;
+            /** Recipient Masked */
+            recipient_masked: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "SENT_BREVO" | "SIMULATED_SMS" | "SIMULATED_EMAIL" | "FAILED";
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "ORDER_CONFIRMED" | "BOPIS_READY" | "POST_DELIVERY_CARE" | "VOUCHER_FOLLOWUP";
+        };
+        /** PostPurchaseNotificationListResponse */
+        PostPurchaseNotificationListResponse: {
+            /** Items */
+            items: components["schemas"]["PostPurchaseNotificationItem"][];
+            /** Total */
+            total: number;
+        };
+        /** PostPurchaseNotificationSendRequest */
+        PostPurchaseNotificationSendRequest: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "EMAIL" | "SMS";
+            /** Message */
+            message?: string | null;
+            /** Order Code */
+            order_code: string;
+            /** Recipient */
+            recipient: string;
+            /**
+             * Trigger
+             * @default POST_DELIVERY_CARE
+             * @enum {string}
+             */
+            trigger: "ORDER_CONFIRMED" | "BOPIS_READY" | "POST_DELIVERY_CARE" | "VOUCHER_FOLLOWUP";
+        };
         /** ProductDetail */
         ProductDetail: {
             /** Category Name */
@@ -4601,6 +4697,54 @@ export interface components {
             /** Total Pages */
             total_pages: number;
         };
+        /** RopoBranchBreakdownItem */
+        RopoBranchBreakdownItem: {
+            /** Bopis Orders */
+            bopis_orders: number;
+            /** Bopis Revenue Vnd */
+            bopis_revenue_vnd: number;
+            /** Ropo Assisted Orders */
+            ropo_assisted_orders: number;
+            /** Warehouse Code */
+            warehouse_code: string;
+            /** Warehouse Name */
+            warehouse_name: string;
+        };
+        /** RopoSummary */
+        RopoSummary: {
+            /**
+             * Bopis Orders
+             * @default 0
+             */
+            bopis_orders: number;
+            /**
+             * Bopis Revenue Vnd
+             * @default 0
+             */
+            bopis_revenue_vnd: number;
+            /**
+             * Bopis Share Of Web Pct
+             * @default 0
+             */
+            bopis_share_of_web_pct: number;
+            /** Branch Breakdown */
+            branch_breakdown?: components["schemas"]["RopoBranchBreakdownItem"][];
+            /**
+             * Ropo Assisted Orders
+             * @default 0
+             */
+            ropo_assisted_orders: number;
+            /**
+             * Ropo Assisted Revenue Vnd
+             * @default 0
+             */
+            ropo_assisted_revenue_vnd: number;
+            /**
+             * Ropo Conversion Rate Pct
+             * @default 0
+             */
+            ropo_conversion_rate_pct: number;
+        };
         /** RoundingMeta */
         RoundingMeta: {
             /**
@@ -4974,7 +5118,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "page_view" | "product_view" | "click" | "add_to_cart" | "begin_checkout" | "purchase";
+            event_type: "page_view" | "product_view" | "click" | "add_to_cart" | "begin_checkout" | "purchase" | "PAGE_VIEW" | "VIEW_PRODUCT" | "CLICK" | "ADD_TO_CART" | "CHECKOUT" | "PURCHASE";
             /** Rec Request Id */
             rec_request_id?: string | null;
             /** Ref Code */
@@ -5623,6 +5767,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_post_purchase_notifications_list: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostPurchaseNotificationListResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_post_purchase_notification_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostPurchaseNotificationSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostPurchaseNotificationItem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Service Unavailable */
@@ -10694,6 +10947,11 @@ export const posExchangeRequestPayment_methodValues: ReadonlyArray<FlattenedDeep
 export const posExchangeResponseTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PosExchangeResponse"]["type"]> = ["RETURN", "EXCHANGE"];
 export const posOrderRequestPayment_methodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PosOrderRequest"]["payment_method"]> = ["CASH", "POS_QR"];
 export const posOrderResponsePayment_methodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PosOrderResponse"]["payment_method"]> = ["CASH", "POS_QR"];
+export const postPurchaseNotificationItemChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PostPurchaseNotificationItem"]["channel"]> = ["EMAIL", "SMS"];
+export const postPurchaseNotificationItemStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PostPurchaseNotificationItem"]["status"]> = ["SENT_BREVO", "SIMULATED_SMS", "SIMULATED_EMAIL", "FAILED"];
+export const postPurchaseNotificationItemTriggerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PostPurchaseNotificationItem"]["trigger"]> = ["ORDER_CONFIRMED", "BOPIS_READY", "POST_DELIVERY_CARE", "VOUCHER_FOLLOWUP"];
+export const postPurchaseNotificationSendRequestChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PostPurchaseNotificationSendRequest"]["channel"]> = ["EMAIL", "SMS"];
+export const postPurchaseNotificationSendRequestTriggerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PostPurchaseNotificationSendRequest"]["trigger"]> = ["ORDER_CONFIRMED", "BOPIS_READY", "POST_DELIVERY_CARE", "VOUCHER_FOLLOWUP"];
 export const productForecastResponseSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ProductForecastResponse"]["source"]> = ["m2_batch_insight", "velocity_7d_fallback"];
 export const recResponseEffective_surfaceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["effective_surface"]> = ["S1", "S2", "S3", "S4"];
 export const recResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
@@ -10705,7 +10963,7 @@ export const sortOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["s
 export const stockUpdatedPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StockUpdatedPayload"]["event_type"]> = ["stock_updated"];
 export const systemAlertPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SystemAlertPayload"]["event_type"]> = ["system_alert"];
 export const systemAlertPayloadSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SystemAlertPayload"]["severity"]> = ["info", "warning", "critical"];
-export const trackingEventRequestEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrackingEventRequest"]["event_type"]> = ["page_view", "product_view", "click", "add_to_cart", "begin_checkout", "purchase"];
+export const trackingEventRequestEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrackingEventRequest"]["event_type"]> = ["page_view", "product_view", "click", "add_to_cart", "begin_checkout", "purchase", "PAGE_VIEW", "VIEW_PRODUCT", "CLICK", "ADD_TO_CART", "CHECKOUT", "PURCHASE"];
 export const userRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UserRole"]> = ["CUSTOMER", "POS_STAFF", "STORE_MANAGER", "SUPER_ADMIN"];
 export const voucherCreateRequestDiscount_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VoucherCreateRequest"]["discount_type"]> = ["PERCENT", "FIXED"];
 export const warehouseCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WarehouseCode"]> = ["HUB-HCM", "HCM-Q1", "HCM-TD", "HN-CG", "IN-TRANSIT", "HCM-Q1-QUARANTINE", "HCM-TD-QUARANTINE", "HN-CG-QUARANTINE", "HUB-HCM-QUARANTINE"];

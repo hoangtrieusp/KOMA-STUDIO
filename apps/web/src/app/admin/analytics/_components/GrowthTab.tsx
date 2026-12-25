@@ -321,6 +321,94 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
           </table>
         </div>
       </section>
+
+      {data.ropo_summary ? (
+        <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-stone-900">
+                Chỉ số ROPO — Xem Online, Nhận &amp; Mua Tại Cửa Hàng
+              </h2>
+              <p className="mt-0.5 text-xs text-stone-500">
+                Đo lường đơn Click &amp; Collect (BOPIS) và khách xem sản phẩm trực tuyến rồi hoàn tất nhận/mua tại cửa hàng trong 30 ngày
+              </p>
+            </div>
+            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 ring-1 ring-amber-200">
+              Omnichannel ROPO
+            </span>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
+              <p className="text-xs font-medium text-stone-500">Đơn Click &amp; Collect (BOPIS)</p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+                {formatInt(data.ropo_summary.bopis_orders ?? 0)}
+              </p>
+              <p className="mt-1 text-xs text-stone-600">
+                Doanh thu: <strong>{formatVnd(data.ropo_summary.bopis_revenue_vnd ?? 0)}</strong> ·{" "}
+                {formatPct(data.ropo_summary.bopis_share_of_web_pct ?? 0, 1)} đơn Web
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
+              <p className="text-xs font-medium text-stone-500">Đơn ROPO (xem Web → mua/nhận CH)</p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700">
+                {formatInt(data.ropo_summary.ropo_assisted_orders ?? 0)}
+              </p>
+              <p className="mt-1 text-xs text-stone-600">
+                Doanh thu ROPO:{" "}
+                <strong>{formatVnd(data.ropo_summary.ropo_assisted_revenue_vnd ?? 0)}</strong>
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
+              <p className="text-xs font-medium text-stone-500">Tỷ lệ chuyển đổi ROPO</p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-stone-900">
+                {formatPct(data.ropo_summary.ropo_conversion_rate_pct ?? 0, 2)}
+              </p>
+              <p className="mt-1 text-xs text-stone-600">
+                Trên tổng khách/phiên xem sản phẩm trực tuyến trong kỳ
+              </p>
+            </div>
+          </div>
+
+          {(data.ropo_summary.branch_breakdown?.length ?? 0) > 0 ? (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-stone-200 text-xs text-stone-500">
+                    <th className="py-2 pr-3 font-medium">Chi nhánh nhận / mua</th>
+                    <th className="px-3 py-2 text-right font-medium">Đơn Click &amp; Collect</th>
+                    <th className="px-3 py-2 text-right font-medium">Doanh thu BOPIS</th>
+                    <th className="py-2 pl-3 text-right font-medium">Đơn ROPO hỗ trợ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {(data.ropo_summary.branch_breakdown ?? []).map((b) => (
+                    <tr key={b.warehouse_code} className="hover:bg-stone-50">
+                      <td className="py-2.5 pr-3 font-medium text-stone-900">
+                        {b.warehouse_name}{" "}
+                        <span className="ml-1 text-xs font-normal text-stone-500">
+                          ({b.warehouse_code})
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-stone-800">
+                        {formatInt(b.bopis_orders)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-stone-800">
+                        {formatVnd(b.bopis_revenue_vnd)}
+                      </td>
+                      <td className="py-2.5 pl-3 text-right font-mono font-semibold tabular-nums text-emerald-700">
+                        {formatInt(b.ropo_assisted_orders)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   );
 }

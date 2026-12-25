@@ -40,6 +40,9 @@ from app.modules.admin_ops.schemas import (
     AuditEventItem,
     AuditEventListResponse,
     ModulePingResponse,
+    PostPurchaseNotificationItem,
+    PostPurchaseNotificationListResponse,
+    PostPurchaseNotificationSendRequest,
     QcAlertItem,
     QcAlertListResponse,
     VoucherCreateRequest,
@@ -814,3 +817,171 @@ async def update_admin_variant(
             },
         )
     return AdminMutationResponse(id=variant_id, audit_event_hash=event_hash)
+
+
+_POST_PURCHASE_TEMPLATES: dict[str, tuple[str, str]] = {
+    "ORDER_CONFIRMED": (
+        "KOMA STUDIO — Xác nhận đơn hàng {order_code}",
+        "Cảm ơn bạn đã đặt hàng {order_code} tại KOMA STUDIO. Đơn của bạn đang được chuẩn bị.",
+    ),
+    "BOPIS_READY": (
+        "KOMA STUDIO — Đơn {order_code} đã sẵn sàng nhận tại cửa hàng",
+        "Đơn Click & Collect {order_code} đã sẵn sàng. Vui lòng ghé cửa hàng KOMA để nhận hàng.",
+    ),
+    "POST_DELIVERY_CARE": (
+        "KOMA STUDIO — Chăm sóc sau mua đơn {order_code}",
+        "Hy vọng bạn hài lòng với đơn {order_code}. Đánh giá sản phẩm để nhận ưu đãi lần mua tới!",
+    ),
+    "VOUCHER_FOLLOWUP": (
+        "KOMA STUDIO — Quà tặng tri ân sau đơn {order_code}",
+        "KOMA STUDIO gửi tặng mã giảm giá dùng chung Online & Cửa hàng cho lần mua tiếp theo.",
+    ),
+}
+
+
+def _mask_recipient(recipient: str) -> str:
+    val = recipient.strip()
+    if "@" in val:
+        local, domain = val.split("@", 1)
+        prefix = local[:2] if len(local) >= 2 else local[:1]
+        return f"{prefix}***@{domain}"
+    if len(val) >= 6:
+        return f"{val[:3]}****{val[-3:]}"
+    return "***"
+
+
+async def list_post_purchase_notifications(
+    pool: asyncpg.Pool,
+    *,
+    limit: int = 25,
+) -> PostPurchaseNotificationListResponse:
+    safe_limit = max(1, min(limit, MAX_PAGE_SIZE))
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, payload, created_at
+            FROM public.audit_events
+            WHERE action = 'POST_PURCHASE_NOTIFICATION_SENT'
+            ORDER BY created_at DESC
+            LIMIT $1
+            """,
+            safe_limit,
+        )
+        total = await conn.fetchval(
+            "SELECT COUNT(*)::int FROM public.audit_events "
+            "WHERE action = 'POST_PURCHASE_NOTIFICATION_SENT'"
+        )
+    items: list[PostPurchaseNotificationItem] = []
+    for r in rows:
+        raw_payload = r["payload"]
+        data = json.loads(raw_payload) if isinstance(raw_payload, str) else dict(raw_payload or {})
+        raw_ch = data.get("channel")
+        channel_val: Any = raw_ch if raw_ch in ("EMAIL", "SMS") else "EMAIL"
+        raw_tr = data.get("trigger")
+        trigger_val: Any = (
+            raw_tr
+            if raw_tr
+            in ("ORDER_CONFIRMED", "BOPIS_READY", "POST_DELIVERY_CARE", "VOUCHER_FOLLOWUP")
+            else "POST_DELIVERY_CARE"
+        )
+        raw_st = data.get("status")
+        status_val: Any = (
+            raw_st
+            if raw_st in ("SENT_BREVO", "SIMULATED_SMS", "SIMULATED_EMAIL", "FAILED")
+            else "SIMULATED_EMAIL"
+        )
+        items.append(
+            PostPurchaseNotificationItem(
+                id=r["id"],
+                order_code=str(data.get("order_code") or ""),
+                channel=channel_val,
+                trigger=trigger_val,
+                recipient_masked=str(data.get("recipient_masked") or "***"),
+                status=status_val,
+                message_preview=str(data.get("message_preview") or ""),
+                created_at=r["created_at"],
+            )
+        )
+    return PostPurchaseNotificationListResponse(items=items, total=int(total or len(items)))
+
+
+async def send_post_purchase_notification(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    payload: PostPurchaseNotificationSendRequest,
+) -> PostPurchaseNotificationItem:
+    from app.modules.payments.emails import send_post_purchase_email
+
+    order_code = payload.order_code.strip()
+    recipient = payload.recipient.strip()
+    subject_tpl, body_tpl = _POST_PURCHASE_TEMPLATES[payload.trigger]
+    subject = subject_tpl.format(order_code=order_code)
+    message_text = (payload.message or "").strip() or body_tpl.format(order_code=order_code)
+    masked = _mask_recipient(recipient)
+
+    async with pool.acquire() as conn:
+        order_row = await conn.fetchrow(
+            "SELECT id, order_code FROM public.orders WHERE order_code = $1",
+            order_code,
+        )
+        if order_row is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, f"Không tìm thấy đơn hàng {order_code}.")
+        order_id: UUID = order_row["id"]
+
+        if payload.channel == "EMAIL":
+            if "@" not in recipient or "." not in recipient.split("@", 1)[-1]:
+                raise_api_error(422, ErrorCode.VALIDATION_ERROR, "Địa chỉ email không hợp lệ.")
+            sent_live = await send_post_purchase_email(
+                to_email=recipient,
+                subject=subject,
+                text_content=message_text,
+            )
+            status_val: Any = "SENT_BREVO" if sent_live else "SIMULATED_EMAIL"
+        else:
+            status_val = "SIMULATED_SMS"
+
+        audit_payload = {
+            "order_code": order_code,
+            "channel": payload.channel,
+            "trigger": payload.trigger,
+            "recipient_masked": masked,
+            "status": status_val,
+            "message_preview": message_text[:240],
+        }
+        async with conn.transaction():
+            await append_audit_event(
+                conn,
+                actor_id=user.user_id,
+                action="POST_PURCHASE_NOTIFICATION_SENT",
+                entity_type="order",
+                entity_id=order_id,
+                payload=audit_payload,
+            )
+            created_row = await conn.fetchrow(
+                """
+                SELECT id, created_at
+                FROM public.audit_events
+                WHERE action = 'POST_PURCHASE_NOTIFICATION_SENT' AND entity_id = $1
+                ORDER BY created_at DESC
+                LIMIT 1
+                """,
+                order_id,
+            )
+
+    event_id = created_row["id"] if created_row is not None else order_id
+    created_at = (
+        created_row["created_at"]
+        if created_row is not None and created_row["created_at"] is not None
+        else datetime.now(UTC)
+    )
+    return PostPurchaseNotificationItem(
+        id=event_id,
+        order_code=order_code,
+        channel=payload.channel,
+        trigger=payload.trigger,
+        recipient_masked=masked,
+        status=status_val,
+        message_preview=message_text[:240],
+        created_at=created_at,
+    )
