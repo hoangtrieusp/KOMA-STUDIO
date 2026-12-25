@@ -2498,6 +2498,12 @@ export interface components {
             branch_id?: string | null;
             /** Email */
             email: string;
+            /** Full Name */
+            full_name?: string | null;
+            /** Last Shipping Address */
+            last_shipping_address?: string | null;
+            /** Last Shipping Recipient */
+            last_shipping_recipient?: string | null;
             role: components["schemas"]["UserRole"];
             /**
              * User Id

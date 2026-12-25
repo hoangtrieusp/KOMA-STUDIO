@@ -96,14 +96,39 @@ def _to_public(row: asyncpg.Record) -> AuthUserResponse:
         warehouse_code = row["warehouse_code"]
     except KeyError:
         warehouse_code = None
+    try:
+        full_name = row["full_name"]
+    except KeyError:
+        full_name = None
 
     return AuthUserResponse(
         user_id=row["id"],
         email=row["email"],
+        full_name=full_name,
         role=UserRole(row["role"]),
         branch_id=row["branch_id"],
         warehouse_code=warehouse_code,
     )
+
+
+async def get_last_shipping_info(
+    pool: asyncpg.Pool | None, user_id: object
+) -> tuple[str | None, str | None]:
+    if pool is None:
+        return None, None
+    try:
+        async with pool.acquire() as conn:
+            row = await repo.get_last_shipping_info(conn, user_id)  # type: ignore[arg-type]
+        if row is None:
+            return None, None
+        recipient = row["shipping_recipient"]
+        address = row["shipping_address"]
+        return (
+            str(recipient).strip() if recipient else None,
+            str(address).strip() if address else None,
+        )
+    except Exception:
+        return None, None
 
 
 async def _hash(plain: str) -> str:

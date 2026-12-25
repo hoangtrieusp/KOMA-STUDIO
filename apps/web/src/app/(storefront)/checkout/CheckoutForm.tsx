@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { type FormEvent, type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
-import { CheckCircle2, MapPin, QrCode, Truck } from "lucide-react";
+import { CheckCircle2, Lock, MapPin, Pencil, QrCode, Truck, UserCheck } from "lucide-react";
 import { browserApi } from "@/lib/api/browser-client";
 import {
   cartSubtotal,
@@ -14,6 +14,11 @@ import {
 import { type AppliedVoucher, VoucherBox } from "@/components/storefront/VoucherBox";
 import { formatStoreName } from "@/lib/store-display";
 import { formatVnd } from "@/lib/format";
+import {
+  parseBackendShippingAddress,
+  readSavedShippingProfile,
+  writeSavedShippingProfile,
+} from "@/lib/shipping-profile";
 import { getStoredAttribution, trackMarketingEvent } from "@/lib/tracking";
 import { PROVINCE_WARD_SUGGESTIONS, VN_PROVINCES } from "@/lib/vietnam-address";
 import { readStoredVoucher, writeStoredVoucher } from "@/lib/voucher-storage";
@@ -27,6 +32,15 @@ type StoreItem = {
   supports_bopis: boolean;
   address?: string | null;
 };
+
+interface AuthUserInfo {
+  user_id: string;
+  email: string;
+  full_name?: string | null;
+  role?: string;
+  last_shipping_recipient?: string | null;
+  last_shipping_address?: string | null;
+}
 
 const FREE_SHIPPING_THRESHOLD_VND = 500_000;
 const FLAT_SHIPPING_FEE_VND = 30_000;
@@ -60,6 +74,10 @@ export function CheckoutForm() {
   const [needsLogin, setNeedsLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<CheckoutResult | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [recipientLocked, setRecipientLocked] = useState(false);
+  const [nameLocked, setNameLocked] = useState(false);
 
   useEffect(() => {
     void trackMarketingEvent({ event_type: "begin_checkout" });
@@ -76,6 +94,67 @@ export function CheckoutForm() {
       .catch(() => {
         // Store list is optional for home delivery.
       });
+
+    let active = true;
+    fetch("/api/auth/me?optional=1", { credentials: "include", cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = (await res.json()) as Partial<AuthUserInfo> & { authenticated?: boolean };
+        if (data.authenticated === false || !data.user_id || !data.email) return null;
+        return data as AuthUserInfo;
+      })
+      .then((user) => {
+        if (!active) return;
+        setAuthUser(user);
+        if (!user) return;
+
+        const saved = readSavedShippingProfile(user.user_id);
+        const fromOrder = parseBackendShippingAddress(user.last_shipping_address);
+
+        const prefillName = (
+          saved?.receiverName ||
+          user.last_shipping_recipient ||
+          user.full_name ||
+          ""
+        ).trim();
+        const prefillPhone = (saved?.phone || fromOrder.phone || "").trim();
+        const prefillProvince = saved?.province || fromOrder.province || "TP. Hồ Chí Minh";
+        const prefillWard = (saved?.ward || fromOrder.ward || "").trim();
+        const prefillStreet = (saved?.streetAddress || fromOrder.streetAddress || "").trim();
+        const prefillNote = (saved?.note || fromOrder.note || "").trim();
+
+        if (prefillName) setReceiverName(prefillName);
+        if (prefillPhone) setPhone(prefillPhone);
+        if (prefillProvince) setProvince(prefillProvince);
+        if (prefillWard) setWard(prefillWard);
+        if (prefillStreet) setStreetAddress(prefillStreet);
+        if (prefillNote) setNote(prefillNote);
+
+        const cleanPrefillPhone = prefillPhone.replace(/[\s.-]/g, "");
+        const hasFullDeliveryProfile = Boolean(
+          prefillName &&
+            VN_PHONE_RE.test(cleanPrefillPhone) &&
+            prefillProvince &&
+            prefillWard &&
+            prefillStreet,
+        );
+        if (hasFullDeliveryProfile) {
+          setRecipientLocked(true);
+          setNameLocked(true);
+        } else if (prefillName) {
+          setNameLocked(true);
+        }
+      })
+      .catch(() => {
+        // Ignore auth check failures; submit flow still guards authentication.
+      })
+      .finally(() => {
+        if (active) setAuthChecked(true);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const subtotal = cartSubtotal(lines);
@@ -213,6 +292,16 @@ export function CheckoutForm() {
       }
 
       void trackMarketingEvent({ event_type: "purchase" });
+      if (authUser?.user_id) {
+        writeSavedShippingProfile(authUser.user_id, {
+          receiverName: receiverName.trim(),
+          phone: cleanPhone,
+          province,
+          ward: ward.trim(),
+          streetAddress: streetAddress.trim(),
+          note: note.trim(),
+        });
+      }
       clearCart();
       writeStoredVoucher(null);
       setSuccess({
@@ -354,9 +443,56 @@ export function CheckoutForm() {
     );
   }
 
+  const canLockRecipient = Boolean(
+    receiverName.trim() &&
+      VN_PHONE_RE.test(phone.replace(/[\s.-]/g, "")) &&
+      (fulfillment === "BOPIS" || (province && ward.trim() && streetAddress.trim())),
+  );
+
   return (
     <form onSubmit={handleSubmit} className="grid gap-6 md:grid-cols-[1fr_340px]">
       <div className="space-y-6">
+        {authUser ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs">
+            <div className="flex items-center gap-2 text-emerald-950">
+              <UserCheck className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+              <span>
+                Tài khoản đặt hàng:{" "}
+                <strong className="font-semibold">
+                  {authUser.full_name || authUser.email}
+                </strong>
+                {authUser.full_name ? (
+                  <span className="text-emerald-800"> · {authUser.email}</span>
+                ) : null}
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-emerald-800">
+              <Lock className="h-3 w-3" aria-hidden="true" />
+              Đã xác thực
+            </span>
+          </div>
+        ) : authChecked ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+            <span>
+              Bạn chưa đăng nhập. Đăng nhập để tự động điền thông tin tài khoản và theo dõi đơn hàng.
+            </span>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/login?next=/checkout"
+                className="inline-flex min-h-[34px] items-center rounded-lg bg-neutral-900 px-3 font-medium text-white hover:bg-neutral-700"
+              >
+                Đăng nhập
+              </Link>
+              <Link
+                href="/register?next=/checkout"
+                className="inline-flex min-h-[34px] items-center rounded-lg border border-amber-300 bg-white px-3 font-medium text-amber-950 hover:bg-amber-100"
+              >
+                Đăng ký
+              </Link>
+            </div>
+          </div>
+        ) : null}
+
         <fieldset className="rounded-xl border border-neutral-200 bg-white p-5">
           <legend className="px-1 text-sm font-semibold">Hình thức nhận hàng</legend>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -395,92 +531,180 @@ export function CheckoutForm() {
 
         <fieldset className="rounded-xl border border-neutral-200 bg-white p-5">
           <legend className="px-1 text-sm font-semibold">Thông tin người nhận</legend>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="text-xs font-medium text-neutral-600">
-              Họ và tên
-              <input
-                value={receiverName}
-                onChange={(e) => setReceiverName(e.target.value)}
-                required
-                placeholder="Nguyễn Văn An"
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
-              />
-            </label>
-            <label className="text-xs font-medium text-neutral-600">
-              Số điện thoại
-              <input
-                type="tel"
-                inputMode="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                required
-                placeholder="0901234567"
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
-              />
-            </label>
-          </div>
-          {fulfillment === "DELIVERY" ? (
-            <div className="mt-3 space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-xs font-medium text-neutral-600">
-                  Tỉnh / Thành phố (địa giới 2 cấp)
-                  <select
-                    value={province}
-                    onChange={(e) => {
-                      setProvince(e.target.value);
-                      setWard("");
+
+          {recipientLocked && canLockRecipient ? (
+            <div className="mt-3 rounded-lg border border-neutral-200 bg-neutral-50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-800">
+                  <Lock className="h-3.5 w-3.5 text-neutral-500" aria-hidden="true" />
+                  Thông tin nhận hàng đã lưu
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecipientLocked(false);
+                    setNameLocked(false);
+                  }}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-800 hover:bg-neutral-100"
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  Thay đổi
+                </button>
+              </div>
+              <dl className="mt-3 space-y-1.5 text-xs text-neutral-700">
+                <div className="flex flex-wrap gap-x-2">
+                  <dt className="text-neutral-500">Người nhận:</dt>
+                  <dd className="font-medium text-neutral-900">
+                    {receiverName} · {phone}
+                  </dd>
+                </div>
+                {fulfillment === "DELIVERY" ? (
+                  <div className="flex flex-wrap gap-x-2">
+                    <dt className="text-neutral-500">Địa chỉ:</dt>
+                    <dd className="font-medium text-neutral-900">
+                      {[streetAddress, ward, province].filter(Boolean).join(", ")}
+                    </dd>
+                  </div>
+                ) : null}
+                {note.trim() ? (
+                  <div className="flex flex-wrap gap-x-2">
+                    <dt className="text-neutral-500">Ghi chú:</dt>
+                    <dd>{note}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </div>
+          ) : (
+            <>
+              {authUser && canLockRecipient ? (
+                <div className="mt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecipientLocked(true);
+                      setNameLocked(true);
                     }}
-                    required
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-neutral-200 px-2.5 text-[11px] font-medium text-neutral-600 hover:bg-neutral-100"
                   >
-                    {VN_PROVINCES.map((prov) => (
-                      <option key={prov} value={prov}>
-                        {prov}
-                      </option>
-                    ))}
-                  </select>
+                    <Lock className="h-3 w-3" aria-hidden="true" />
+                    Khoá lại thông tin
+                  </button>
+                </div>
+              ) : null}
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-medium text-neutral-600">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1">
+                      Họ và tên
+                      {nameLocked ? (
+                        <Lock className="h-3 w-3 text-neutral-400" aria-hidden="true" />
+                      ) : null}
+                    </span>
+                    {nameLocked ? (
+                      <button
+                        type="button"
+                        onClick={() => setNameLocked(false)}
+                        className="text-[11px] font-medium text-neutral-700 underline underline-offset-2 hover:text-neutral-950"
+                      >
+                        Đổi người nhận
+                      </button>
+                    ) : null}
+                  </span>
+                  <input
+                    value={receiverName}
+                    onChange={(e) => setReceiverName(e.target.value)}
+                    readOnly={nameLocked}
+                    required
+                    placeholder="Nguyễn Văn An"
+                    className={`mt-1 min-h-[44px] w-full rounded-lg border px-3 text-sm focus:outline-none ${
+                      nameLocked
+                        ? "cursor-not-allowed border-neutral-200 bg-neutral-100 text-neutral-700"
+                        : "border-neutral-300 focus:border-neutral-900"
+                    }`}
+                  />
                 </label>
                 <label className="text-xs font-medium text-neutral-600">
-                  Phường / Xã (chọn gợi ý hoặc nhập trực tiếp)
+                  Số điện thoại
                   <input
-                    list="vn-ward-suggestions"
-                    value={ward}
-                    onChange={(e) => setWard(e.target.value)}
+                    type="tel"
+                    inputMode="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
                     required
-                    maxLength={80}
-                    placeholder="VD: Phường Tăng Nhơn Phú"
+                    placeholder="0901234567"
                     className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
                   />
-                  <datalist id="vn-ward-suggestions">
-                    {(PROVINCE_WARD_SUGGESTIONS[province] ?? []).map((suggestedWard) => (
-                      <option key={suggestedWard} value={suggestedWard} />
-                    ))}
-                  </datalist>
                 </label>
               </div>
-              <label className="block text-xs font-medium text-neutral-600">
-                Số nhà, tên đường
+              {fulfillment === "DELIVERY" ? (
+                <div className="mt-3 space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="text-xs font-medium text-neutral-600">
+                      Tỉnh / Thành phố (địa giới 2 cấp)
+                      <select
+                        value={province}
+                        onChange={(e) => {
+                          setProvince(e.target.value);
+                          setWard("");
+                        }}
+                        required
+                        className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                      >
+                        {VN_PROVINCES.map((prov) => (
+                          <option key={prov} value={prov}>
+                            {prov}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="text-xs font-medium text-neutral-600">
+                      Phường / Xã (chọn gợi ý hoặc nhập trực tiếp)
+                      <input
+                        list="vn-ward-suggestions"
+                        value={ward}
+                        onChange={(e) => setWard(e.target.value)}
+                        required
+                        maxLength={80}
+                        placeholder="VD: Phường Tăng Nhơn Phú"
+                        className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                      />
+                      <datalist id="vn-ward-suggestions">
+                        {(PROVINCE_WARD_SUGGESTIONS[province] ?? []).map((suggestedWard) => (
+                          <option key={suggestedWard} value={suggestedWard} />
+                        ))}
+                      </datalist>
+                    </label>
+                  </div>
+                  <label className="block text-xs font-medium text-neutral-600">
+                    Số nhà, tên đường
+                    <input
+                      value={streetAddress}
+                      onChange={(e) => setStreetAddress(e.target.value)}
+                      required
+                      maxLength={120}
+                      placeholder="VD: 123 Lê Văn Việt"
+                      className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                    />
+                  </label>
+                </div>
+              ) : null}
+              <label className="mt-3 block text-xs font-medium text-neutral-600">
+                Ghi chú giao hàng (tuỳ chọn)
                 <input
-                  value={streetAddress}
-                  onChange={(e) => setStreetAddress(e.target.value)}
-                  required
-                  maxLength={120}
-                  placeholder="VD: 123 Lê Văn Việt"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={80}
+                  placeholder="Giao giờ hành chính, gọi trước khi đến…"
                   className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
                 />
               </label>
-            </div>
-          ) : null}
-          <label className="mt-3 block text-xs font-medium text-neutral-600">
-            Ghi chú giao hàng (tuỳ chọn)
-            <input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              maxLength={80}
-              placeholder="Giao giờ hành chính, gọi trước khi đến…"
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
-            />
-          </label>
+              {authUser ? (
+                <p className="mt-2.5 text-[11px] text-neutral-500">
+                  Thông tin nhận hàng sẽ tự động lưu cho tài khoản của bạn sau khi đặt đơn.
+                </p>
+              ) : null}
+            </>
+          )}
         </fieldset>
 
         <fieldset className="rounded-xl border border-neutral-200 bg-white p-5">

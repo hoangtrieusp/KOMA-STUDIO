@@ -65,9 +65,12 @@ class AnonymizeRequest(BaseModel):
 class AuthUserResponse(BaseModel):
     user_id: UUID
     email: str
+    full_name: str | None = None
     role: UserRole
     branch_id: UUID | None = None
     warehouse_code: str | None = None
+    last_shipping_recipient: str | None = None
+    last_shipping_address: str | None = None
 
 
 class LoginResponse(BaseModel):

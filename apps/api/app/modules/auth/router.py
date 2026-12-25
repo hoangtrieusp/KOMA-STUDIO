@@ -209,14 +209,21 @@ async def logout(
     response_model=AuthUserResponse,
     responses={401: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )
-async def me(response: Response, user: Me) -> AuthUserResponse:
+async def me(request: Request, response: Response, user: Me) -> AuthUserResponse:
     response.headers["Cache-Control"] = "no-store"
+    pool = getattr(request.app.state, "pool", None) or getattr(
+        request.app.state, "db_pool", None
+    )
+    last_recipient, last_address = await service.get_last_shipping_info(pool, user.user_id)
     return AuthUserResponse(
         user_id=user.user_id,
         email=user.email,
+        full_name=getattr(user, "full_name", None),
         role=user.role,
         branch_id=user.branch_id,
         warehouse_code=getattr(user, "warehouse_code", None),
+        last_shipping_recipient=last_recipient,
+        last_shipping_address=last_address,
     )
 
 
