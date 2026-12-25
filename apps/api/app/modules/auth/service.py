@@ -25,7 +25,9 @@ from app.modules.auth import repo
 from app.modules.auth.schemas import (
     AnonymizeRequest,
     AuthUserResponse,
+    ChangePasswordRequest,
     ModulePingResponse,
+    ProfileUpdateRequest,
     RegisterRequest,
 )
 
@@ -279,3 +281,44 @@ async def anonymize_account(
         await repo.anonymize_user(conn, user.user_id)
         await repo.revoke_all_refresh_tokens(conn, user.user_id)
         await repo.bump_token_version(conn, user.user_id)
+
+
+async def update_profile(
+    pool: asyncpg.Pool, user: CurrentUser, payload: ProfileUpdateRequest
+) -> AuthUserResponse:
+    async with pool.acquire() as conn:
+        row = await repo.update_user_full_name(conn, user.user_id, payload.full_name)
+    if row is None:
+        raise_api_error(404, ErrorCode.NOT_FOUND, "Tài khoản không tồn tại hoặc đã bị ẩn danh hoá.")
+    last_recipient, last_address = await get_last_shipping_info(pool, user.user_id)
+    public = _to_public(row)
+    return public.model_copy(
+        update={
+            "last_shipping_recipient": last_recipient,
+            "last_shipping_address": last_address,
+        }
+    )
+
+
+async def change_password(
+    pool: asyncpg.Pool, user: CurrentUser, payload: ChangePasswordRequest
+) -> AuthSession:
+    async with pool.acquire() as conn:
+        row = await repo.get_user_by_id(conn, user.user_id)
+
+    if (
+        row is None
+        or row["is_anonymized"]
+        or not await _verify(payload.current_password, str(row["password_hash"]))
+    ):
+        raise_api_error(401, ErrorCode.UNAUTHORIZED, "Mật khẩu hiện tại không chính xác.")
+
+    new_hash = await _hash(payload.new_password)
+    async with pool.acquire() as conn, conn.transaction():
+        await repo.update_user_password(conn, user.user_id, new_hash)
+        await repo.revoke_all_refresh_tokens(conn, user.user_id)
+        await repo.bump_token_version(conn, user.user_id)
+        updated_row = await repo.get_user_by_id(conn, user.user_id)
+        if updated_row is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, "Tài khoản không tồn tại.")
+        return await _issue_session(conn, updated_row)

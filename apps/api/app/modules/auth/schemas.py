@@ -3,10 +3,18 @@
 from uuid import UUID
 
 from koma_contracts import UserRole, VndAmount
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 _EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 _SPECIAL_CHARS = frozenset("!@#$%^&*()_+-=[]{};':\",./<>?\\|`~")
+
+
+def _validate_password_strength(v: str) -> str:
+    if not any(c.isupper() for c in v):
+        raise ValueError("Mật khẩu phải chứa ít nhất một chữ cái viết hoa")
+    if not any(c in _SPECIAL_CHARS for c in v):
+        raise ValueError("Mật khẩu phải chứa ít nhất một ký tự đặc biệt")
+    return v
 
 
 class ModulePingResponse(BaseModel):
@@ -46,16 +54,40 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def _password_strength(cls, v: str) -> str:
-        if not any(c.isupper() for c in v):
-            raise ValueError("Mật khẩu phải chứa ít nhất một chữ cái viết hoa")
-        if not any(c in _SPECIAL_CHARS for c in v):
-            raise ValueError("Mật khẩu phải chứa ít nhất một ký tự đặc biệt")
-        return v
+        return _validate_password_strength(v)
 
 
 class LoginRequest(BaseModel):
     email: str = Field(..., min_length=3, max_length=320)
     password: str = Field(..., min_length=1, max_length=256)
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: str = Field(min_length=1, max_length=120)
+
+    @field_validator("full_name")
+    @classmethod
+    def _strip_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Họ tên không được để trống")
+        return v
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _password_strength(cls, v: str) -> str:
+        return _validate_password_strength(v)
+
+    @model_validator(mode="after")
+    def _must_differ(self) -> "ChangePasswordRequest":
+        if self.new_password == self.current_password:
+            raise ValueError("Mật khẩu mới phải khác mật khẩu hiện tại")
+        return self
 
 
 class AnonymizeRequest(BaseModel):

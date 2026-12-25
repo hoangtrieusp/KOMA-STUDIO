@@ -137,6 +137,37 @@ async def anonymize_user(conn: asyncpg.Connection, user_id: UUID) -> None:
     await conn.execute("SELECT public.anonymize_user_account($1)", user_id)
 
 
+async def update_user_full_name(
+    conn: asyncpg.Connection, user_id: UUID, full_name: str
+) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        """
+        UPDATE public.users AS u
+        SET full_name = $2
+        WHERE u.id = $1 AND NOT u.is_anonymized
+        RETURNING u.id, u.email, u.full_name, u.password_hash, u.role, u.branch_id,
+                  u.token_version, u.is_anonymized,
+                  (
+                      SELECT w.code FROM public.warehouses w WHERE w.id = u.branch_id
+                  ) AS warehouse_code
+        """,
+        user_id,
+        full_name,
+    )
+
+
+async def update_user_password(conn: asyncpg.Connection, user_id: UUID, password_hash: str) -> None:
+    await conn.execute(
+        """
+        UPDATE public.users
+        SET password_hash = $2
+        WHERE id = $1 AND NOT is_anonymized
+        """,
+        user_id,
+        password_hash,
+    )
+
+
 async def get_last_shipping_info(conn: asyncpg.Connection, user_id: UUID) -> asyncpg.Record | None:
     return await conn.fetchrow(
         """
