@@ -9,7 +9,7 @@ from pydantic import ValidationError
 def _valid(**over: object) -> dict[str, object]:
     data: dict[str, object] = {
         "email": "  User@Example.COM ",
-        "password": "s3cret-pass",
+        "password": "S3cret-pass!",
         "full_name": " Nguyen Van A ",
         "consent_privacy": True,
     }
@@ -34,6 +34,24 @@ def test_register_rejects_short_password_and_bad_email() -> None:
         RegisterRequest.model_validate(_valid(password="short"))
     with pytest.raises(ValidationError):
         RegisterRequest.model_validate(_valid(email="not-an-email"))
+
+
+@pytest.mark.parametrize(
+    ("password", "expected"),
+    [
+        ("alllowercase1!", "chữ cái viết hoa"),
+        ("ALLUPPERCASE123", "ký tự đặc biệt"),
+        ("NoSpecial123", "ký tự đặc biệt"),
+        ("12345678!", "chữ cái viết hoa"),
+    ],
+)
+def test_register_requires_uppercase_and_special_char(password: str, expected: str) -> None:
+    with pytest.raises(ValidationError, match=expected):
+        RegisterRequest.model_validate(_valid(password=password))
+
+
+def test_register_accepts_strong_password() -> None:
+    assert RegisterRequest.model_validate(_valid(password="Koma@2026")).password == "Koma@2026"
 
 
 def test_throttle_blocks_then_expires() -> None:

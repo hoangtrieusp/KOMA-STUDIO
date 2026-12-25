@@ -6,6 +6,7 @@ from koma_contracts import UserRole, VndAmount
 from pydantic import BaseModel, Field, field_validator
 
 _EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+_SPECIAL_CHARS = frozenset("!@#$%^&*()_+-=[]{};':\",./<>?\\|`~")
 
 
 class ModulePingResponse(BaseModel):
@@ -40,6 +41,15 @@ class RegisterRequest(BaseModel):
     def _privacy_required(cls, v: bool) -> bool:
         if not v:
             raise ValueError("Privacy consent is required to create an account")
+        return v
+
+    @field_validator("password")
+    @classmethod
+    def _password_strength(cls, v: str) -> str:
+        if not any(c.isupper() for c in v):
+            raise ValueError("Mật khẩu phải chứa ít nhất một chữ cái viết hoa")
+        if not any(c in _SPECIAL_CHARS for c in v):
+            raise ValueError("Mật khẩu phải chứa ít nhất một ký tự đặc biệt")
         return v
 
 

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type ChangeEvent, type FormEvent, useCallback, useEffect, useState } from "react";
 import {
+  Camera,
   Download,
   FileCheck2,
   LogOut,
@@ -10,6 +11,7 @@ import {
   RotateCcw,
   ShieldCheck,
   ShieldOff,
+  Trash2,
   UserRound,
   XCircle,
 } from "lucide-react";
@@ -107,6 +109,64 @@ export function AccountPanel() {
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [anonymized, setAnonymized] = useState(false);
+  const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(null);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+
+  const avatarStorageKey = user
+    ? `koma_avatar_${user.user_id ?? user.email ?? "default"}`
+    : null;
+
+  useEffect(() => {
+    if (!avatarStorageKey) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(avatarStorageKey);
+        setAvatarDataUrl(saved && saved.startsWith("data:image/") ? saved : null);
+      } catch {
+        setAvatarDataUrl(null);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [avatarStorageKey]);
+
+  function handleAvatarChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !avatarStorageKey) return;
+    if (!file.type.startsWith("image/")) {
+      setAvatarError("Vui lòng chọn tệp hình ảnh (JPG, PNG hoặc WebP).");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setAvatarError("Ảnh đại diện tối đa 2 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : null;
+      if (!result || !result.startsWith("data:image/")) return;
+      try {
+        window.localStorage.setItem(avatarStorageKey, result);
+        setAvatarDataUrl(result);
+        setAvatarError(null);
+      } catch {
+        setAvatarError("Không đủ bộ nhớ trình duyệt để lưu ảnh này. Hãy chọn ảnh nhỏ hơn.");
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleAvatarRemove() {
+    if (avatarStorageKey) {
+      try {
+        window.localStorage.removeItem(avatarStorageKey);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+    setAvatarDataUrl(null);
+    setAvatarError(null);
+  }
 
   const loadSession = useCallback(async () => {
     setError(null);
@@ -165,6 +225,14 @@ export function AccountPanel() {
         );
         return;
       }
+      if (avatarStorageKey) {
+        try {
+          window.localStorage.removeItem(avatarStorageKey);
+        } catch {
+          // Ignore storage errors.
+        }
+      }
+      setAvatarDataUrl(null);
       setAnonymized(true);
       setUser(null);
       setPassword("");
@@ -221,16 +289,48 @@ export function AccountPanel() {
     <div className="space-y-6">
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-100">
-              <UserRound className="h-5 w-5 text-neutral-700" aria-hidden="true" />
-            </span>
+          <div className="flex items-center gap-3.5">
+            {avatarDataUrl ? (
+              <span
+                role="img"
+                aria-label="Ảnh đại diện tài khoản"
+                className="h-12 w-12 shrink-0 rounded-full bg-cover bg-center ring-1 ring-neutral-300"
+                style={{ backgroundImage: `url("${avatarDataUrl}")` }}
+              />
+            ) : (
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-neutral-100 ring-1 ring-neutral-200">
+                <UserRound className="h-6 w-6 text-neutral-700" aria-hidden="true" />
+              </span>
+            )}
             <div>
               <p className="text-sm font-semibold">{user.email ?? "Khách thành viên"}</p>
               <p className="text-xs text-neutral-500">
                 {user.role ?? "CUSTOMER"}
                 {user.warehouse_code ? ` · ${user.warehouse_code}` : ""}
               </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <label className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 px-2.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100">
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  {avatarDataUrl ? "Đổi ảnh đại diện" : "Chọn ảnh đại diện"}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleAvatarChange}
+                    className="sr-only"
+                  />
+                </label>
+                {avatarDataUrl ? (
+                  <button
+                    type="button"
+                    onClick={handleAvatarRemove}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-neutral-200 px-2.5 text-[11px] font-medium text-neutral-600 hover:bg-neutral-100 hover:text-red-700"
+                  >
+                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    Xóa ảnh
+                  </button>
+                ) : null}
+              </div>
+              {avatarError ? <p className="mt-1 text-[11px] text-red-700">{avatarError}</p> : null}
             </div>
           </div>
           <button
