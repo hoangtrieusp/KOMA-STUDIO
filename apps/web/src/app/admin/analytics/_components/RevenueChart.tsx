@@ -1,22 +1,37 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import {
+  Area,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  Tooltip,
+  XAxis,
+  YAxis,
+  type TooltipContentProps,
+} from "recharts";
 import type { DailyRevenuePointV2 } from "@/lib/analytics/contracts";
-import { formatDateVi, formatInt, formatVnd, formatVndCompact } from "@/lib/analytics/format";
+import { formatDateVi, formatInt, formatPct, formatVnd, formatVndCompact } from "@/lib/analytics/format";
 
 interface RevenueChartProps {
   dailySeries: DailyRevenuePointV2[];
   previousDailySeries?: DailyRevenuePointV2[];
 }
 
-const CHART_W = 760;
-const CHART_H = 224;
-const PAD_LEFT = 58;
-const PAD_RIGHT = 16;
-const PAD_TOP = 16;
-const PAD_BOTTOM = 30;
-const PLOT_W = CHART_W - PAD_LEFT - PAD_RIGHT;
-const PLOT_H = CHART_H - PAD_TOP - PAD_BOTTOM;
+interface ChartRow {
+  revenue_date: string;
+  shortDate: string;
+  currentVal: number;
+  prevVal: number | null;
+  gross_revenue_vnd: number;
+  order_count: number;
+  discount_total_vnd: number;
+  aov_vnd: number;
+  prev_date: string | null;
+  prev_revenue_vnd: number | null;
+  prev_orders: number | null;
+}
 
 function formatShortDate(isoDate: string): string {
   const parts = isoDate.split("-");
@@ -24,13 +39,103 @@ function formatShortDate(isoDate: string): string {
   return `${parts[2]}/${parts[1]}`;
 }
 
+function RevenueTooltip(
+  props: TooltipContentProps & { isOrders: boolean; showPrevious: boolean },
+) {
+  const { active, payload, isOrders, showPrevious } = props;
+  if (!active || !payload || payload.length === 0) return null;
+
+  const row = payload[0]?.payload as ChartRow | undefined;
+  if (!row) return null;
+
+  const prevVal = row.prevVal;
+  const deltaPct =
+    prevVal !== null && prevVal > 0 ? ((row.currentVal - prevVal) / prevVal) * 100 : null;
+
+  return (
+    <div className="min-w-[220px] rounded-xl border border-stone-200 bg-white/98 p-3 text-xs shadow-lg backdrop-blur-xs">
+      <p className="font-semibold text-stone-900">Ngày {formatDateVi(row.revenue_date)}</p>
+      <dl className="mt-2 space-y-1 text-stone-600">
+        <div className="flex items-center justify-between gap-4">
+          <dt>Doanh thu gộp</dt>
+          <dd className="font-mono font-semibold tabular-nums text-stone-900">
+            {formatVnd(row.gross_revenue_vnd)}
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <dt>Số đơn hàng</dt>
+          <dd className="font-mono font-semibold tabular-nums text-stone-900">
+            {formatInt(row.order_count)} đơn
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <dt>Giá trị đơn TB</dt>
+          <dd className="font-mono tabular-nums text-stone-800">{formatVnd(row.aov_vnd)}</dd>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <dt>Giảm giá</dt>
+          <dd className="font-mono tabular-nums text-amber-700">
+            {row.discount_total_vnd > 0 ? `-${formatVnd(row.discount_total_vnd)}` : "0 ₫"}
+          </dd>
+        </div>
+        {showPrevious && prevVal !== null ? (
+          <div className="mt-1.5 flex items-center justify-between gap-4 border-t border-stone-100 pt-1.5">
+            <dt className="text-stone-500">
+              Kỳ trước{row.prev_date ? ` (${formatShortDate(row.prev_date)})` : ""}
+            </dt>
+            <dd className="font-mono tabular-nums text-stone-700">
+              {isOrders ? `${formatInt(prevVal)} đơn` : formatVndCompact(prevVal)}
+              {deltaPct !== null ? (
+                <span
+                  className={`ml-1.5 font-semibold ${
+                    deltaPct > 0
+                      ? "text-emerald-700"
+                      : deltaPct < 0
+                        ? "text-rose-700"
+                        : "text-stone-500"
+                  }`}
+                >
+                  ({deltaPct > 0 ? "+" : ""}
+                  {formatPct(deltaPct, 1)})
+                </span>
+              ) : null}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+    </div>
+  );
+}
+
 export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueChartProps) {
   const [metric, setMetric] = useState<"revenue" | "orders">("revenue");
-  // Default comparison off on dense ranges (>31 days) so the main trend stays easy to read.
   const [showPrevious, setShowPrevious] = useState(
     previousDailySeries.length > 0 && dailySeries.length <= 31,
   );
-  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+
+  const isOrders = metric === "orders";
+  const hasPrevious = previousDailySeries.length > 0;
+
+  const chartData = useMemo<ChartRow[]>(() => {
+    return dailySeries.map((d, i) => {
+      const prev = previousDailySeries[i] ?? null;
+      const currentVal = isOrders ? d.order_count : d.gross_revenue_vnd;
+      const prevVal = prev ? (isOrders ? prev.order_count : prev.gross_revenue_vnd) : null;
+      return {
+        revenue_date: d.revenue_date,
+        shortDate: formatShortDate(d.revenue_date),
+        currentVal,
+        prevVal,
+        gross_revenue_vnd: d.gross_revenue_vnd,
+        order_count: d.order_count,
+        discount_total_vnd: d.discount_total_vnd,
+        aov_vnd: d.order_count > 0 ? Math.round(d.gross_revenue_vnd / d.order_count) : 0,
+        prev_date: prev?.revenue_date ?? null,
+        prev_revenue_vnd: prev?.gross_revenue_vnd ?? null,
+        prev_orders: prev?.order_count ?? null,
+      };
+    });
+  }, [dailySeries, previousDailySeries, isOrders]);
 
   if (dailySeries.length === 0) {
     return (
@@ -43,68 +148,35 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
     );
   }
 
-  const isOrders = metric === "orders";
-  const getVal = (d: DailyRevenuePointV2) => (isOrders ? d.order_count : d.gross_revenue_vnd);
-
-  const hasPrevious = previousDailySeries.length > 0;
-  const totalValue = dailySeries.reduce((acc, d) => acc + getVal(d), 0);
-  const avgDaily = Math.round(totalValue / dailySeries.length);
-  let peakPoint = dailySeries[0];
-  for (const d of dailySeries) {
-    if (getVal(d) > getVal(peakPoint)) peakPoint = d;
+  const totalValue = chartData.reduce((acc, d) => acc + d.currentVal, 0);
+  const avgDaily = Math.round(totalValue / chartData.length);
+  let peakPoint = chartData[0];
+  for (const d of chartData) {
+    if (d.currentVal > peakPoint.currentVal) peakPoint = d;
   }
 
-  const maxCurrent = Math.max(...dailySeries.map(getVal), 0);
-  const maxPrev =
-    showPrevious && hasPrevious
-      ? Math.max(...previousDailySeries.map(getVal), 0)
-      : 0;
-  const maxVal = Math.max(maxCurrent, maxPrev, 1);
-
-  const count = dailySeries.length;
-  const xFor = (i: number, total: number) =>
-    total <= 1 ? PAD_LEFT + PLOT_W / 2 : PAD_LEFT + (i / (total - 1)) * PLOT_W;
-  const yFor = (val: number) => PAD_TOP + PLOT_H - (Math.max(0, val) / maxVal) * PLOT_H;
-
-  const currentPoints = dailySeries.map((d, i) => `${xFor(i, count).toFixed(1)},${yFor(getVal(d)).toFixed(1)}`);
-  const areaPath =
-    count > 1
-      ? `M ${xFor(0, count).toFixed(1)},${(PAD_TOP + PLOT_H).toFixed(1)} L ${currentPoints.join(" L ")} L ${xFor(count - 1, count).toFixed(1)},${(PAD_TOP + PLOT_H).toFixed(1)} Z`
-      : "";
-  const linePath = `M ${currentPoints.join(" L ")}`;
-
-  const prevPath =
-    showPrevious && hasPrevious
-      ? `M ${previousDailySeries
-          .map(
-            (d, i) =>
-              `${xFor(i, previousDailySeries.length).toFixed(1)},${yFor(getVal(d)).toFixed(1)}`,
-          )
-          .join(" L ")}`
-      : "";
-
-  const yTicks = [0, 0.5, 1].map((ratio) => ({
-    y: PAD_TOP + PLOT_H * (1 - ratio),
-    value: Math.round(maxVal * ratio),
-  }));
-
-  const labelStep = Math.max(1, Math.ceil(count / 6));
-  const activePoint = activeIndex !== null ? dailySeries[activeIndex] ?? null : null;
+  const renderTooltip = (tooltipProps: TooltipContentProps) => (
+    <RevenueTooltip {...tooltipProps} isOrders={isOrders} showPrevious={showPrevious && hasPrevious} />
+  );
 
   return (
-    <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
+    <section className="min-w-0 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-stone-900">
-            {isOrders ? "Biểu đồ số đơn theo ngày" : "Biểu đồ doanh thu theo ngày"}
+            {isOrders ? "Xu hướng số đơn hàng theo ngày" : "Xu hướng doanh thu theo ngày"}
           </h2>
           <p className="mt-0.5 text-xs text-stone-500">
-            Diễn biến {isOrders ? "số đơn hàng" : "doanh thu"} trong {formatInt(count)} ngày · Di chuột hoặc chạm để xem chi tiết từng ngày
+            Diễn biến {isOrders ? "số đơn hàng" : "doanh thu"} trong {formatInt(dailySeries.length)} ngày · Di chuột hoặc chạm để xem chi tiết đa chiều
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full bg-stone-100 p-0.5" role="group" aria-label="Chọn chỉ số biểu đồ">
+          <div
+            className="inline-flex rounded-full bg-stone-100 p-0.5"
+            role="group"
+            aria-label="Chọn chỉ số biểu đồ"
+          >
             <button
               type="button"
               aria-pressed={!isOrders}
@@ -153,164 +225,77 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
         </div>
       </div>
 
-      {activePoint ? (
-        <div
-          role="status"
-          className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs text-stone-700"
-        >
-          <span className="font-semibold text-stone-900">
-            Ngày {formatDateVi(activePoint.revenue_date)}
-          </span>
-          <span>
-            Doanh thu:{" "}
-            <strong className="font-mono tabular-nums text-stone-900">
-              {formatVnd(activePoint.gross_revenue_vnd)}
-            </strong>
-          </span>
-          <span>
-            Số đơn:{" "}
-            <strong className="font-mono tabular-nums text-stone-900">
-              {formatInt(activePoint.order_count)}
-            </strong>
-          </span>
-          <span>
-            Giảm giá:{" "}
-            <strong className="font-mono tabular-nums text-stone-900">
-              {formatVnd(activePoint.discount_total_vnd)}
-            </strong>
-          </span>
-        </div>
-      ) : (
-        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl bg-stone-50/70 px-3.5 py-2 text-xs text-stone-600">
-          <span>
-            Trung bình/ngày:{" "}
-            <strong className="font-mono tabular-nums text-stone-900">
-              {isOrders ? `${formatInt(avgDaily)} đơn` : formatVnd(avgDaily)}
-            </strong>
-          </span>
-          <span>
-            Cao nhất:{" "}
-            <strong className="font-mono tabular-nums text-stone-900">
-              {isOrders ? `${formatInt(peakPoint.order_count)} đơn` : formatVnd(peakPoint.gross_revenue_vnd)}
-            </strong>{" "}
-            <span className="text-stone-400">({formatShortDate(peakPoint.revenue_date)})</span>
-          </span>
-        </div>
-      )}
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl bg-stone-50/70 px-3.5 py-2 text-xs text-stone-600">
+        <span>
+          Trung bình/ngày:{" "}
+          <strong className="font-mono tabular-nums text-stone-900">
+            {isOrders ? `${formatInt(avgDaily)} đơn` : formatVnd(avgDaily)}
+          </strong>
+        </span>
+        <span>
+          Cao nhất:{" "}
+          <strong className="font-mono tabular-nums text-stone-900">
+            {isOrders ? `${formatInt(peakPoint.order_count)} đơn` : formatVnd(peakPoint.gross_revenue_vnd)}
+          </strong>{" "}
+          <span className="text-stone-400">({peakPoint.shortDate})</span>
+        </span>
+      </div>
 
-      <div className="mt-3 w-full overflow-x-auto">
-        <svg
-          viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-          className="h-auto w-full min-w-[320px] select-none"
-          role="img"
-          aria-label={isOrders ? "Biểu đồ đường số đơn hàng theo ngày" : "Biểu đồ đường doanh thu gộp theo ngày"}
-          onMouseLeave={() => setActiveIndex(null)}
+      <div className="mt-3 min-w-0 w-full" style={{ touchAction: "pan-y" }}>
+        <ComposedChart
+          responsive
+          data={chartData}
+          margin={{ top: 12, right: 12, left: 0, bottom: 4 }}
+          style={{ width: "100%", height: 256 }}
         >
           <defs>
             <linearGradient id="komaRevenueArea" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1c1917" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#1c1917" stopOpacity="0.01" />
+              <stop offset="0%" stopColor="#1c1917" stopOpacity={0.14} />
+              <stop offset="100%" stopColor="#1c1917" stopOpacity={0.01} />
             </linearGradient>
           </defs>
-
-          {yTicks.map((t) => (
-            <g key={t.value}>
-              <line
-                x1={PAD_LEFT}
-                x2={CHART_W - PAD_RIGHT}
-                y1={t.y}
-                y2={t.y}
-                stroke="#e7e5e4"
-                strokeWidth="1"
-                strokeDasharray={t.value === 0 ? undefined : "3 3"}
-              />
-              <text
-                x={PAD_LEFT - 10}
-                y={t.y + 4}
-                textAnchor="end"
-                className="fill-stone-400 text-[10px] font-mono"
-              >
-                {isOrders ? `${formatInt(t.value)} đơn` : formatVndCompact(t.value)}
-              </text>
-            </g>
-          ))}
-
-          {areaPath ? <path d={areaPath} fill="url(#komaRevenueArea)" /> : null}
-
-          {prevPath ? (
-            <path
-              d={prevPath}
-              fill="none"
+          <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" vertical={false} />
+          <XAxis
+            dataKey="shortDate"
+            tick={{ fontSize: 11, fill: "#78716c" }}
+            tickLine={false}
+            axisLine={{ stroke: "#e7e5e4" }}
+            minTickGap={24}
+          />
+          <YAxis
+            width="auto"
+            domain={[0, "auto"]}
+            tick={{ fontSize: 11, fill: "#78716c" }}
+            tickLine={false}
+            axisLine={false}
+            tickFormatter={(v: number) => (isOrders ? `${formatInt(v)}` : formatVndCompact(v))}
+          />
+          <Tooltip content={renderTooltip} cursor={{ stroke: "#a8a29e", strokeDasharray: "3 3" }} />
+          {showPrevious && hasPrevious ? (
+            <Line
+              type="monotone"
+              dataKey="prevVal"
+              name="Kỳ trước"
               stroke="#a8a29e"
-              strokeWidth="1.5"
+              strokeWidth={1.75}
               strokeDasharray="4 4"
-              strokeLinecap="round"
+              dot={false}
+              activeDot={{ r: 4, fill: "#78716c", stroke: "#ffffff", strokeWidth: 1.5 }}
+              isAnimationActive={false}
             />
           ) : null}
-
-          <path
-            d={linePath}
-            fill="none"
+          <Area
+            type="monotone"
+            dataKey="currentVal"
+            name={isOrders ? "Số đơn" : "Doanh thu"}
             stroke="#1c1917"
-            strokeWidth="2"
-            strokeLinejoin="round"
-            strokeLinecap="round"
+            strokeWidth={2}
+            fill="url(#komaRevenueArea)"
+            dot={chartData.length <= 14 ? { r: 3, fill: "#1c1917", stroke: "#ffffff", strokeWidth: 1 } : false}
+            activeDot={{ r: 5, fill: "#1c1917", stroke: "#ffffff", strokeWidth: 2 }}
+            isAnimationActive={false}
           />
-
-          {dailySeries.map((d, i) => {
-            const x = xFor(i, count);
-            const y = yFor(getVal(d));
-            const isActive = activeIndex === i;
-            const showLabel = i === 0 || i === count - 1 || i % labelStep === 0;
-            const hitW = count > 1 ? Math.max(10, PLOT_W / (count - 1)) : PLOT_W;
-
-            return (
-              <g key={d.revenue_date}>
-                {isActive ? (
-                  <line
-                    x1={x}
-                    x2={x}
-                    y1={PAD_TOP}
-                    y2={PAD_TOP + PLOT_H}
-                    stroke="#a8a29e"
-                    strokeWidth="1"
-                    strokeDasharray="3 3"
-                  />
-                ) : null}
-                <circle
-                  cx={x}
-                  cy={y}
-                  r={isActive ? 4.5 : count <= 14 ? 3 : 0}
-                  fill="#1c1917"
-                  stroke="#ffffff"
-                  strokeWidth={isActive ? 2 : 1}
-                />
-                {showLabel ? (
-                  <text
-                    x={x}
-                    y={CHART_H - 8}
-                    textAnchor={i === 0 ? "start" : i === count - 1 ? "end" : "middle"}
-                    className="fill-stone-400 text-[10px] font-mono"
-                  >
-                    {formatShortDate(d.revenue_date)}
-                  </text>
-                ) : null}
-                <rect
-                  x={x - hitW / 2}
-                  y={PAD_TOP}
-                  width={hitW}
-                  height={PLOT_H}
-                  fill="transparent"
-                  className="cursor-crosshair"
-                  onMouseEnter={() => setActiveIndex(i)}
-                  onFocus={() => setActiveIndex(i)}
-                  tabIndex={0}
-                  aria-label={`${d.revenue_date}: ${formatVnd(d.gross_revenue_vnd)}, ${formatInt(d.order_count)} đơn`}
-                />
-              </g>
-            );
-          })}
-        </svg>
+        </ComposedChart>
       </div>
     </section>
   );

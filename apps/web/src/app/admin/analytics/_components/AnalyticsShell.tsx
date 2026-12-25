@@ -1,6 +1,6 @@
 "use client";
 
-import type { AnalyticsTab, WarehouseCode } from "@/lib/analytics/contracts";
+import type { AnalyticsChannel, AnalyticsTab, WarehouseCode } from "@/lib/analytics/contracts";
 import { useAnalyticsFilters } from "../_hooks/useAnalyticsFilters";
 import { useDeadStockCursor } from "../_hooks/useDeadStockCursor";
 import { useOverviewData } from "../_hooks/useOverviewData";
@@ -136,10 +136,47 @@ export function AnalyticsShell({ lockedWarehouseCode }: AnalyticsShellProps) {
         <OverviewTab
           data={overview.data}
           filters={filters}
+          lockedWarehouseCode={lockedWarehouseCode}
           isLoading={overview.isLoading}
           isColdStart={overview.isColdStart}
           error={overview.error}
           onRetry={overview.retry}
+          onToggleChannel={(channel: AnalyticsChannel) => {
+            if (filters.channel === channel) {
+              setFilters({ channel: undefined });
+              return;
+            }
+            const nextWarehouse = lockedWarehouseCode
+              ? lockedWarehouseCode
+              : channel === "POS" && filters.warehouse_code === "HUB-HCM"
+                ? undefined
+                : channel !== "POS" &&
+                    filters.warehouse_code &&
+                    filters.warehouse_code !== "HUB-HCM"
+                  ? undefined
+                  : filters.warehouse_code;
+            setFilters({ channel, warehouse_code: nextWarehouse });
+          }}
+          onToggleWarehouse={(warehouse: WarehouseCode) => {
+            if (lockedWarehouseCode) return;
+            if (filters.warehouse_code === warehouse) {
+              setFilters({ warehouse_code: undefined });
+              return;
+            }
+            const nextChannel =
+              warehouse === "HUB-HCM" && filters.channel === "POS"
+                ? undefined
+                : warehouse !== "HUB-HCM" && filters.channel && filters.channel !== "POS"
+                  ? undefined
+                  : filters.channel;
+            setFilters({ warehouse_code: warehouse, channel: nextChannel });
+          }}
+          onClearCrossFilters={() =>
+            setFilters({
+              channel: undefined,
+              warehouse_code: lockedWarehouseCode,
+            })
+          }
         />
       )}
     </div>

@@ -1,9 +1,16 @@
 "use client";
 
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Download, Info } from "lucide-react";
-import type { AnalyticsQueryFilters, OverviewResponseV2 } from "@/lib/analytics/contracts";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Download, Filter, Info, X } from "lucide-react";
+import type {
+  AnalyticsChannel,
+  AnalyticsQueryFilters,
+  OverviewResponseV2,
+  WarehouseCode,
+} from "@/lib/analytics/contracts";
+import { isAnalyticsChannel } from "@/lib/analytics/contracts";
 import { formatInt, formatPct, formatVnd, formatVndCompact } from "@/lib/analytics/format";
 import type { ProblemDetails } from "@/lib/analytics/problem";
+import { OverviewCharts } from "./OverviewCharts";
 import { ProblemBanner } from "./ProblemBanner";
 import { RevenueChart } from "./RevenueChart";
 
@@ -19,10 +26,14 @@ function csvCell(value: string | number): string {
 interface OverviewTabProps {
   data: OverviewResponseV2 | null;
   filters: AnalyticsQueryFilters;
+  lockedWarehouseCode?: WarehouseCode;
   isLoading: boolean;
   isColdStart: boolean;
   error: ProblemDetails | null;
   onRetry: () => void;
+  onToggleChannel: (channel: AnalyticsChannel) => void;
+  onToggleWarehouse: (warehouse: WarehouseCode) => void;
+  onClearCrossFilters: () => void;
 }
 
 const CHANNEL_NAME_MAP: Record<string, string> = {
@@ -77,10 +88,14 @@ function DeltaBadge({ val, suffix = "%" }: { val: number | null | undefined; suf
 export function OverviewTab({
   data,
   filters,
+  lockedWarehouseCode,
   isLoading,
   isColdStart,
   error,
   onRetry,
+  onToggleChannel,
+  onToggleWarehouse,
+  onClearCrossFilters,
 }: OverviewTabProps) {
   if (error && !data) {
     return <ProblemBanner problem={error} onRetry={onRetry} />;
@@ -203,9 +218,57 @@ export function OverviewTab({
     URL.revokeObjectURL(url);
   }
 
+  const hasCrossFilter = Boolean(
+    filters.channel || (filters.warehouse_code && filters.warehouse_code !== lockedWarehouseCode),
+  );
+
   return (
     <div className={`space-y-6 transition-opacity ${isLoading ? "opacity-60" : "opacity-100"}`}>
       {error ? <ProblemBanner problem={error} onRetry={onRetry} /> : null}
+
+      {hasCrossFilter ? (
+        <div
+          role="region"
+          aria-label="Bộ lọc chéo đang áp dụng"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-300 bg-stone-100/90 px-4 py-2.5 text-xs text-stone-800"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-stone-900">
+              <Filter className="h-3.5 w-3.5 text-stone-600" aria-hidden="true" />
+              Đang lọc chéo:
+            </span>
+            {filters.channel ? (
+              <button
+                type="button"
+                onClick={() => onToggleChannel(filters.channel!)}
+                className="inline-flex min-h-[28px] items-center gap-1 rounded-full bg-stone-900 px-2.5 py-0.5 font-medium text-white transition-colors hover:bg-stone-700"
+              >
+                <span>Kênh: {CHANNEL_NAME_MAP[filters.channel] ?? filters.channel}</span>
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            ) : null}
+            {filters.warehouse_code && filters.warehouse_code !== lockedWarehouseCode ? (
+              <button
+                type="button"
+                onClick={() => onToggleWarehouse(filters.warehouse_code!)}
+                className="inline-flex min-h-[28px] items-center gap-1 rounded-full bg-stone-900 px-2.5 py-0.5 font-medium text-white transition-colors hover:bg-stone-700"
+              >
+                <span>
+                  Chi nhánh: {WAREHOUSE_NAME_MAP[filters.warehouse_code] ?? filters.warehouse_code}
+                </span>
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={onClearCrossFilters}
+            className="inline-flex min-h-[28px] items-center rounded-lg border border-stone-300 bg-white px-2.5 font-medium text-stone-700 transition-colors hover:bg-stone-50 hover:text-stone-900"
+          >
+            Xóa lọc chéo
+          </button>
+        </div>
+      ) : null}
 
       {isEmptySelection ? (
         <div
@@ -335,6 +398,16 @@ export function OverviewTab({
       <RevenueChart
         dailySeries={data.daily_series}
         previousDailySeries={data.previous_daily_series}
+      />
+
+      <OverviewCharts
+        channelBreakdown={data.channel_breakdown}
+        branchBreakdown={data.branch_breakdown}
+        activeChannel={filters.channel}
+        activeWarehouse={filters.warehouse_code}
+        lockedWarehouseCode={lockedWarehouseCode}
+        onToggleChannel={onToggleChannel}
+        onToggleWarehouse={onToggleWarehouse}
       />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -482,10 +555,23 @@ export function OverviewTab({
                 {channel_breakdown.map((row) => {
                   const feeRate = row.gross_revenue_vnd > 0 ? (row.fee_vnd / row.gross_revenue_vnd) * 100 : 0;
                   const isEmptyRow = row.order_count === 0;
+                  const isSelectedRow = filters.channel === row.channel;
+                  const clickable = !isEmptyRow && isAnalyticsChannel(row.channel);
                   return (
                     <tr
                       key={row.channel}
-                      className={`transition-colors hover:bg-stone-50/80 ${isEmptyRow ? "text-stone-400" : ""}`}
+                      onClick={() => {
+                        if (clickable && isAnalyticsChannel(row.channel)) {
+                          onToggleChannel(row.channel);
+                        }
+                      }}
+                      className={`transition-colors ${
+                        isSelectedRow
+                          ? "bg-stone-100/90"
+                          : clickable
+                            ? "cursor-pointer hover:bg-stone-50/80"
+                            : ""
+                      } ${isEmptyRow ? "text-stone-400" : ""}`}
                     >
                       <td className={`py-3 pr-3 font-medium ${isEmptyRow ? "text-stone-400" : "text-stone-900"}`}>
                         {CHANNEL_NAME_MAP[row.channel] ?? row.channel}
