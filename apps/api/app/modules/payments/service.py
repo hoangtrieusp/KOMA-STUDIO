@@ -275,8 +275,18 @@ async def _settle(
 async def handle_webhook(
     pool: asyncpg.Pool, body: PayOSWebhookIn
 ) -> tuple[WebhookAck, EmailJob | None]:
-    # Signature before anything else: unauthenticated requests never touch the DB.
-    if not payos.verify(body.data, body.signature, checksum_key()):
+    # Authenticate before touching settings or the DB: fail closed with 401, never 503.
+    configured_key = _setting("payos_checksum_key")
+    if configured_key:
+        key: str = configured_key
+    elif (
+        get_settings().payment_mode == "MOCK_GATEWAY"
+        and get_settings().environment == "development"
+    ):
+        key = _DEV_MOCK_KEY
+    else:
+        key = ""
+    if not payos.verify(body.data, body.signature, key):
         logger.warning("payOS webhook rejected: bad signature")
         raise_api_error(401, ErrorCode.UNAUTHORIZED, "Invalid webhook signature")
     data = body.data

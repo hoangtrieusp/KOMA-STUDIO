@@ -41,6 +41,18 @@ def test_bad_signatures_rejected(signature: str) -> None:
     assert not payos.verify(DOC_DATA, signature, DOC_KEY)
 
 
+def test_webhook_401_when_gateway_key_not_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unconfigured gateway must reject webhooks with 401, never leak 503 before auth."""
+    monkeypatch.setattr(service, "_setting", lambda _name: "")
+    monkeypatch.setattr(service, "get_settings", lambda: type("S", (), {
+        "payment_mode": "PAYOS", "environment": "production",
+    })())
+    body = PayOSWebhookIn(code="00", success=True, data=DOC_DATA, signature=DOC_SIG)
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(service.handle_webhook(cast(asyncpg.Pool, None), body))
+    assert exc.value.status_code == 401
+
+
 @pytest.mark.parametrize(
     ("data", "signature"),
     [(DOC_DATA, ""), ({**DOC_DATA, "amount": 1}, DOC_SIG)],
