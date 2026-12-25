@@ -82,6 +82,23 @@ async def get_voucher_by_code(conn: asyncpg.Connection, code: str) -> asyncpg.Re
     )
 
 
+async def list_public_vouchers(conn: asyncpg.Connection, limit: int = 12) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT code, discount_type, discount_value, min_order_vnd, max_discount_vnd,
+               start_at, end_at, usage_limit, used_count
+        FROM public.vouchers
+        WHERE is_active = TRUE
+          AND start_at <= NOW()
+          AND end_at > NOW()
+          AND (usage_limit IS NULL OR used_count < usage_limit)
+        ORDER BY end_at ASC, discount_value DESC
+        LIMIT $1
+        """,
+        limit,
+    )
+
+
 async def redeem_voucher(
     conn: asyncpg.Connection, code: str, user_id: UUID, order_id: UUID, subtotal_vnd: int
 ) -> int:

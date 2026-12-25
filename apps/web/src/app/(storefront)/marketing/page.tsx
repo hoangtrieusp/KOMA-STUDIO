@@ -1,27 +1,46 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { MarketingCampaignHub } from "./MarketingCampaignHub";
 import { NewsletterSignup } from "./NewsletterSignup";
 
 export const metadata: Metadata = {
-  title: "Ưu đãi & Bản tin | KOMA STUDIO",
+  title: "Ưu đãi, Flash Sale & Chiến dịch",
   description:
-    "Đăng ký nhận bản tin khuyến mãi, thông báo bộ sưu tập mới và quản lý tùy chọn nhận tin KOMA STUDIO.",
+    "Trung tâm ưu đãi KOMA STUDIO: kho mã giảm giá Flash Sale thời gian thực, chiến dịch UTM, đối tác Affiliate và đăng ký bản tin thành viên.",
   alternates: { canonical: "/marketing" },
 };
 
 export default function MarketingPage() {
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-10">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Ưu đãi & Bản tin</h1>
-        <p className="mt-1 text-sm text-neutral-600">
-          Nhận thông báo bộ sưu tập mới, mã giảm giá thành viên và chương trình ưu đãi sớm trước khi
-          mở bán.
+    <main className="mx-auto w-full max-w-5xl space-y-8 px-4 py-10">
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
+          Ưu đãi, Flash Sale &amp; Bản tin
+        </h1>
+        <p className="mt-1.5 text-sm text-stone-600">
+          Nhận mã giảm giá theo thời gian thực, theo dõi chiến dịch tiếp thị đa kênh và quản lý tùy
+          chọn nhận bản tin KOMA STUDIO.
         </p>
       </header>
-      <Suspense fallback={<p className="text-sm text-neutral-500">Đang tải…</p>}>
-        <NewsletterSignup />
+
+      <Suspense fallback={<p className="text-sm text-stone-500">Đang tải chương trình ưu đãi…</p>}>
+        <MarketingCampaignHub />
       </Suspense>
+
+      <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+        <h2 className="text-base font-semibold text-stone-900">
+          Đăng ký nhận bản tin khuyến mãi (Chuẩn bảo vệ dữ liệu cá nhân VN)
+        </h2>
+        <p className="mt-1 text-xs text-stone-500">
+          Nhận thông báo bộ sưu tập mới và ưu đãi sớm. Bạn có thể hủy đăng ký chỉ với 1 bước bất cứ
+          lúc nào theo Luật Bảo vệ dữ liệu cá nhân (Luật 91/2025/QH15) &amp; NĐ 91/2020/NĐ-CP.
+        </p>
+        <div className="mt-4">
+          <Suspense fallback={<p className="text-sm text-stone-500">Đang tải biểu mẫu…</p>}>
+            <NewsletterSignup />
+          </Suspense>
+        </div>
+      </section>
     </main>
   );
 }

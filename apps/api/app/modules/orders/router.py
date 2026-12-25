@@ -17,6 +17,7 @@ from app.modules.orders.schemas import (
     ModulePingResponse,
     OrderDetail,
     OrderListResponse,
+    PublicVoucherListResponse,
     ReceiptVerifyResponse,
     ReturnOrderRequest,
     ReturnOrderResponse,
@@ -81,6 +82,19 @@ async def put_cart_items(
     user: Annotated[CurrentUser, Depends(get_current_user)],
 ) -> CartResponse:
     return await service.replace_cart_items(pool, user, body)
+
+
+@router.get(
+    "/vouchers/public",
+    operation_id="orders_list_public_vouchers",
+    response_model=PublicVoucherListResponse,
+    dependencies=[Depends(_cart_rate_limit)],
+    responses=_ERR,
+)
+async def list_public_vouchers(
+    pool: Pool,
+) -> PublicVoucherListResponse:
+    return await service.list_public_vouchers(pool)
 
 
 @router.post(

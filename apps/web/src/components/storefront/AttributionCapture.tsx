@@ -1,24 +1,37 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
-import { captureAttributionFromUrl, trackMarketingEvent } from "@/lib/tracking";
+import {
+  captureAttributionFromUrl,
+  shouldEmitAffiliateClick,
+  trackMarketingEvent,
+} from "@/lib/tracking";
 
 /**
- * Rubric B: captures UTM / affiliate (`?ref=`) attribution on every navigation and
- * emits the `page_view` funnel event through the same-origin BFF.
- * Rendered once in the storefront layout; never blocks the page.
+ * Captures UTM / affiliate (`?ref=`) attribution on every route & query change
+ * into 30-day persistent storage (First-Touch + Last Non-Direct Click), emits
+ * a deduplicated `click` event for inbound affiliate links, and logs `page_view`
+ * through the same-origin BFF.
  */
 export function AttributionCapture() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const searchStr = searchParams.toString();
 
   useEffect(() => {
-    const attribution = captureAttributionFromUrl(window.location.search);
+    const attribution = captureAttributionFromUrl(searchStr ? `?${searchStr}` : "");
+    if (attribution.ref_code && shouldEmitAffiliateClick(attribution.ref_code)) {
+      void trackMarketingEvent({
+        event_type: "click",
+        source_surface: "affiliate",
+      });
+    }
     void trackMarketingEvent({
       event_type: "page_view",
       source_surface: attribution.ref_code ? "affiliate" : "storefront",
     });
-  }, [pathname]);
+  }, [pathname, searchStr]);
 
   return null;
 }
