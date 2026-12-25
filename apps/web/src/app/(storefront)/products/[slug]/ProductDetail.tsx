@@ -67,6 +67,8 @@ export function ProductDetail({ slug }: ProductDetailProps) {
   const [product, setProduct] = useState<ProductView | null>(null);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadSeq, setReloadSeq] = useState(0);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [activeImageKey, setActiveImageKey] = useState<string>("");
   const [qty, setQty] = useState(1);
@@ -86,11 +88,21 @@ export function ProductDetail({ slug }: ProductDetailProps) {
         }),
       )
       .then(async (res) => {
+        if (res.status === 404) {
+          return null;
+        }
         if (!res.ok) throw new Error(`catalog ${res.status}`);
         return (await res.json()) as ProductView;
       })
       .then((data) => {
         if (controller.signal.aborted) return;
+        if (data === null) {
+          setProduct(null);
+          setUnavailable(true);
+          setLoadError(null);
+          setLoading(false);
+          return;
+        }
         const primaryImg =
           data.images?.find((img) => img.is_primary)?.image_key ??
           data.images?.[0]?.image_key ??
@@ -99,6 +111,8 @@ export function ProductDetail({ slug }: ProductDetailProps) {
         const defaultVariant =
           data.variants?.find((v) => v.available > 0) ?? data.variants?.[0] ?? null;
         setProduct(data);
+        setUnavailable(false);
+        setLoadError(null);
         setActiveImageKey(primaryImg);
         setSelectedVariantId(defaultVariant?.id ?? null);
         setQty(1);
@@ -112,12 +126,12 @@ export function ProductDetail({ slug }: ProductDetailProps) {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         if (err instanceof Error && err.name === "AbortError") return;
-        setUnavailable(true);
+        setLoadError("Không thể tải thông tin sản phẩm lúc này. Vui lòng thử lại.");
         setLoading(false);
       });
 
     return () => controller.abort();
-  }, [slug]);
+  }, [slug, reloadSeq]);
 
   async function handleSummarizeReviews() {
     if (!product || absaLoading) return;
@@ -147,6 +161,29 @@ export function ProductDetail({ slug }: ProductDetailProps) {
           <div className="h-5 w-1/3 animate-pulse rounded bg-neutral-100" />
           <div className="h-24 w-full animate-pulse rounded bg-neutral-100" />
         </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-8">
+        <div className="rounded-lg border border-red-200 bg-red-50 p-6">
+          <h1 className="text-lg font-semibold text-red-900">Không thể tải sản phẩm</h1>
+          <p className="mt-1 text-sm text-red-800">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setLoadError(null);
+              setReloadSeq((n) => n + 1);
+            }}
+            className="mt-4 inline-flex min-h-[44px] items-center rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700"
+          >
+            Thử lại
+          </button>
+        </div>
+        <RecommendationsCarousel surface="S4" title="Có thể bạn sẽ thích" />
       </div>
     );
   }
@@ -319,7 +356,7 @@ export function ProductDetail({ slug }: ProductDetailProps) {
                   aria-label="Giảm số lượng"
                   disabled={qty <= 1}
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
-                  className="flex h-10 w-10 items-center justify-center hover:bg-neutral-100 disabled:opacity-40"
+                  className="flex h-11 w-11 items-center justify-center hover:bg-neutral-100 disabled:opacity-40"
                 >
                   <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -329,7 +366,7 @@ export function ProductDetail({ slug }: ProductDetailProps) {
                   aria-label="Tăng số lượng"
                   disabled={qty >= maxQty}
                   onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
-                  className="flex h-10 w-10 items-center justify-center hover:bg-neutral-100 disabled:opacity-40"
+                  className="flex h-11 w-11 items-center justify-center hover:bg-neutral-100 disabled:opacity-40"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>

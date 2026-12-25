@@ -65,7 +65,7 @@ export function CartView() {
                 type="button"
                 aria-label="Giảm số lượng"
                 onClick={() => updateCartQty(line.variant_id, line.qty - 1)}
-                className="flex h-9 w-9 items-center justify-center rounded-md border border-neutral-200 hover:bg-neutral-100"
+                className="flex h-11 w-11 items-center justify-center rounded-md border border-neutral-200 hover:bg-neutral-100"
               >
                 <Minus className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -74,7 +74,7 @@ export function CartView() {
                 type="button"
                 aria-label="Tăng số lượng"
                 onClick={() => updateCartQty(line.variant_id, line.qty + 1)}
-                className="flex h-9 w-9 items-center justify-center rounded-md border border-neutral-200 hover:bg-neutral-100"
+                className="flex h-11 w-11 items-center justify-center rounded-md border border-neutral-200 hover:bg-neutral-100"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -82,7 +82,7 @@ export function CartView() {
                 type="button"
                 aria-label="Xoá sản phẩm"
                 onClick={() => updateCartQty(line.variant_id, 0)}
-                className="ml-1 flex h-9 w-9 items-center justify-center rounded-md text-neutral-400 hover:bg-red-50 hover:text-red-600"
+                className="ml-1 flex h-11 w-11 items-center justify-center rounded-md text-neutral-400 hover:bg-red-50 hover:text-red-600"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
               </button>

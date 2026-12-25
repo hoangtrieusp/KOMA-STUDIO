@@ -611,7 +611,7 @@ export function PosTerminal() {
                       type="button"
                       aria-label="Giảm số lượng"
                       onClick={() => updateQty(line.variant_id, -1)}
-                      className="h-8 w-8 rounded-md border border-stone-200 text-sm hover:bg-stone-100"
+                      className="flex h-11 w-11 items-center justify-center rounded-md border border-stone-200 text-sm hover:bg-stone-100"
                     >
                       −
                     </button>
@@ -620,7 +620,7 @@ export function PosTerminal() {
                       type="button"
                       aria-label="Tăng số lượng"
                       onClick={() => updateQty(line.variant_id, 1)}
-                      className="h-8 w-8 rounded-md border border-stone-200 text-sm hover:bg-stone-100"
+                      className="flex h-11 w-11 items-center justify-center rounded-md border border-stone-200 text-sm hover:bg-stone-100"
                     >
                       +
                     </button>
@@ -628,9 +628,9 @@ export function PosTerminal() {
                       type="button"
                       aria-label="Xoá dòng"
                       onClick={() => updateQty(line.variant_id, -line.qty)}
-                      className="ml-1 flex h-8 w-8 items-center justify-center rounded-md text-stone-400 hover:bg-red-50 hover:text-red-600"
+                      className="ml-1 flex h-11 w-11 items-center justify-center rounded-md text-stone-400 hover:bg-red-50 hover:text-red-600"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
                 </li>

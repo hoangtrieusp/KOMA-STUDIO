@@ -138,19 +138,19 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
     <div className="space-y-4">
       <form onSubmit={handleSemanticSearch} className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[240px] flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm theo phong cách, chất liệu (VD: áo khoác denim form rộng)..."
-            className="w-full rounded-xl border border-zinc-300 bg-white py-2.5 pr-3 pl-9 text-sm focus:border-indigo-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
+            className="min-h-[44px] w-full rounded-xl border border-neutral-300 bg-white py-2.5 pr-3 pl-9 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
           />
         </div>
         <button
           type="submit"
           disabled={loading}
-          className="rounded-xl bg-zinc-900 px-4 py-2.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-900"
+          className="min-h-[44px] rounded-xl bg-neutral-900 px-4 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
         >
           {loading ? "Đang tìm..." : "Tìm AI"}
         </button>
@@ -165,7 +165,7 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
           type="button"
           disabled={loading || retryCountdown > 0}
           onClick={() => fileInputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 px-3.5 py-2.5 text-xs font-medium hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3.5 text-xs font-medium text-neutral-900 hover:bg-neutral-100 disabled:opacity-50"
         >
           {retryCountdown > 0 ? (
             <>
@@ -182,17 +182,17 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
       </form>
 
       {errorMsg && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
           {errorMsg}
         </p>
       )}
 
       {result && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
+          <div className="flex items-center justify-between text-xs text-neutral-500">
             <span>Tìm thấy {result.items.length} sản phẩm phù hợp</span>
             {result.degraded && (
-              <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+              <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] text-neutral-600">
                 {result.search_mode === "lexical_fallback"
                   ? "Chế độ tìm kiếm từ khóa dự phòng"
                   : "Gợi ý xu hướng dự phòng"}
@@ -204,7 +204,7 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
               <Link
                 key={hit.product_id}
                 href={`/products/${hit.slug}`}
-                className="group block overflow-hidden rounded-xl border border-zinc-200 bg-white transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950"
+                className="group block overflow-hidden rounded-xl border border-neutral-200 bg-white transition hover:border-neutral-400"
               >
                 <KomaImage
                   src={hit.thumbnail_url ?? ""}
@@ -213,10 +213,10 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
                   className="transition duration-300 group-hover:scale-105"
                 />
                 <div className="p-2.5">
-                  <p className="line-clamp-2 text-xs font-medium">{hit.name}</p>
+                  <p className="line-clamp-2 text-xs font-medium text-neutral-900">{hit.name}</p>
                   <div className="mt-1.5 flex items-center justify-between text-xs">
-                    <span className="font-semibold">{formatVnd(hit.price_vnd)}</span>
-                    <span className="font-mono text-[10px] text-zinc-500">
+                    <span className="font-semibold tabular-nums">{formatVnd(hit.price_vnd)}</span>
+                    <span className="font-mono text-[10px] tabular-nums text-neutral-500">
                       {(hit.similarity * 100).toFixed(0)}%
                     </span>
                   </div>

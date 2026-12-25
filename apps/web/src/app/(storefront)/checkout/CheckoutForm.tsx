@@ -68,9 +68,11 @@ const VN_PROVINCES = [
 ] as const;
 
 interface CheckoutResult {
+  order_id?: string;
   order_code: string;
   total_vnd?: number;
   payment_url?: string | null;
+  payment_warning?: string | null;
 }
 
 export function CheckoutForm() {
@@ -89,6 +91,7 @@ export function CheckoutForm() {
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [retryingPayment, setRetryingPayment] = useState(false);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<CheckoutResult | null>(null);
@@ -218,6 +221,7 @@ export function CheckoutForm() {
       };
 
       let paymentUrl: string | null = null;
+      let paymentWarning: string | null = null;
       if (paymentMethod === "PAYOS" && payload.order_id) {
         try {
           const linkRes = await fetch("/api/backend/api/v1/payments/payos/create-link", {
@@ -233,17 +237,24 @@ export function CheckoutForm() {
             const linkData = (await linkRes.json()) as { checkout_url?: string | null };
             paymentUrl = linkData.checkout_url ?? null;
           }
+          if (!paymentUrl) {
+            paymentWarning =
+              "Đơn hàng đã được tạo nhưng chưa thể mở cổng thanh toán payOS lúc này. Vui lòng thử tạo lại liên kết thanh toán bên dưới hoặc thanh toán lại trong mục Tài khoản.";
+          }
         } catch {
-          // Order already exists; let the user see confirmation and retry payment later.
+          paymentWarning =
+            "Đơn hàng đã được tạo nhưng mất kết nối khi khởi tạo liên kết payOS. Vui lòng thử tạo lại liên kết thanh toán bên dưới.";
         }
       }
 
       void trackMarketingEvent({ event_type: "purchase" });
       clearCart();
       setSuccess({
+        order_id: payload.order_id,
         order_code: payload.order_code ?? "(đang cập nhật)",
         total_vnd: payload.total_vnd,
         payment_url: paymentUrl,
+        payment_warning: paymentWarning,
       });
       if (paymentMethod === "PAYOS" && paymentUrl) {
         window.location.href = paymentUrl;
@@ -255,19 +266,97 @@ export function CheckoutForm() {
     }
   }
 
+  async function handleRetryPaymentLink() {
+    if (!success?.order_id || retryingPayment) return;
+    setRetryingPayment(true);
+    try {
+      const linkRes = await fetch("/api/backend/api/v1/payments/payos/create-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          order_id: success.order_id,
+          idempotency_key: crypto.randomUUID(),
+        }),
+      });
+      if (linkRes.ok) {
+        const linkData = (await linkRes.json()) as { checkout_url?: string | null };
+        if (linkData.checkout_url) {
+          window.location.href = linkData.checkout_url;
+          return;
+        }
+      }
+      setSuccess((prev) =>
+        prev
+          ? {
+              ...prev,
+              payment_warning:
+                "Chưa thể kết nối cổng thanh toán payOS. Bạn có thể thanh toán lại sau trong mục Tài khoản.",
+            }
+          : prev,
+      );
+    } catch {
+      setSuccess((prev) =>
+        prev
+          ? {
+              ...prev,
+              payment_warning:
+                "Lỗi kết nối máy chủ thanh toán. Vui lòng thử lại sau trong mục Tài khoản.",
+            }
+          : prev,
+      );
+    } finally {
+      setRetryingPayment(false);
+    }
+  }
+
   if (success) {
+    const hasPaymentWarning = Boolean(success.payment_warning);
     return (
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center">
-        <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-600" aria-hidden="true" />
-        <h2 className="mt-3 text-lg font-semibold text-emerald-900">Đặt hàng thành công!</h2>
-        <p className="mt-1 text-sm text-emerald-800">
+      <div
+        className={`rounded-xl border p-6 text-center ${
+          hasPaymentWarning
+            ? "border-amber-200 bg-amber-50"
+            : "border-emerald-200 bg-emerald-50"
+        }`}
+      >
+        <CheckCircle2
+          className={`mx-auto h-9 w-9 ${hasPaymentWarning ? "text-amber-600" : "text-emerald-600"}`}
+          aria-hidden="true"
+        />
+        <h2
+          className={`mt-3 text-lg font-semibold ${
+            hasPaymentWarning ? "text-amber-950" : "text-emerald-900"
+          }`}
+        >
+          {hasPaymentWarning ? "Đơn hàng đã tạo — chờ thanh toán" : "Đặt hàng thành công!"}
+        </h2>
+        <p
+          className={`mt-1 text-sm ${hasPaymentWarning ? "text-amber-900" : "text-emerald-800"}`}
+        >
           Mã đơn hàng: <span className="font-mono font-semibold">{success.order_code}</span>
         </p>
-        <p className="mt-1 text-xs text-emerald-700">
-          Bạn có thể theo dõi trạng thái đơn hàng và tải hoá đơn có chữ ký số ngay trong mục Tài
-          khoản.
-        </p>
+        {hasPaymentWarning ? (
+          <p role="alert" className="mx-auto mt-2 max-w-md text-xs text-amber-900">
+            {success.payment_warning}
+          </p>
+        ) : (
+          <p className="mt-1 text-xs text-emerald-700">
+            Bạn có thể theo dõi trạng thái đơn hàng và tải hoá đơn có chữ ký số ngay trong mục Tài
+            khoản.
+          </p>
+        )}
         <div className="mt-5 flex flex-wrap justify-center gap-3">
+          {hasPaymentWarning && success.order_id ? (
+            <button
+              type="button"
+              disabled={retryingPayment}
+              onClick={() => void handleRetryPaymentLink()}
+              className="inline-flex min-h-[44px] items-center rounded-lg bg-amber-700 px-5 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-50"
+            >
+              {retryingPayment ? "Đang tạo liên kết…" : "Thử tạo lại liên kết thanh toán"}
+            </button>
+          ) : null}
           <Link
             href="/account"
             className="inline-flex min-h-[44px] items-center rounded-lg bg-emerald-700 px-5 text-sm font-medium text-white hover:bg-emerald-600"
@@ -388,6 +477,7 @@ export function CheckoutForm() {
                     value={ward}
                     onChange={(e) => setWard(e.target.value)}
                     required
+                    maxLength={80}
                     placeholder="VD: Phường Tăng Nhơn Phú"
                     className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
                   />
@@ -399,6 +489,7 @@ export function CheckoutForm() {
                   value={streetAddress}
                   onChange={(e) => setStreetAddress(e.target.value)}
                   required
+                  maxLength={120}
                   placeholder="VD: 123 Lê Văn Việt"
                   className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
                 />
@@ -410,6 +501,7 @@ export function CheckoutForm() {
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}
+              maxLength={80}
               placeholder="Giao giờ hành chính, gọi trước khi đến…"
               className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
             />
