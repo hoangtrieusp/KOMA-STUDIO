@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from typing import cast
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
+import asyncpg
 import pytest
 from app.modules.admin_ops.schemas import AdminOrderStatusUpdateRequest
 from app.modules.admin_ops.service import _clean_tracking_url
@@ -68,9 +70,9 @@ async def test_list_stores_hides_hub_by_default_and_exposes_phone_and_city() -> 
             "opening_hours": "09:00-22:00",
         },
     ]
-    pool = _FakePool(object())
+    pool = cast(asyncpg.Pool, _FakePool(object()))
     with patch("app.modules.catalog.repo.list_stores", new=AsyncMock(return_value=rows)):
-        res = await catalog_service.list_stores(pool, None, None)  # type: ignore[arg-type]
+        res = await catalog_service.list_stores(pool, None, None)
         assert [s.code for s in res.items] == ["HCM-Q1", "HCM-TD", "HN-CG"]
         assert all(not s.is_hub for s in res.items)
         assert res.items[0].phone == "028 3822 6868"
@@ -78,13 +80,13 @@ async def test_list_stores_hides_hub_by_default_and_exposes_phone_and_city() -> 
 
         # City + BOPIS filter
         bopis = await catalog_service.list_stores(
-            pool, None, None, city="hcm", supports_bopis=True  # type: ignore[arg-type]
+            pool, None, None, city="hcm", supports_bopis=True
         )
         assert [s.code for s in bopis.items] == ["HCM-TD"]
 
         # Explicit include_hubs=True restores HUB-HCM
         with_hubs = await catalog_service.list_stores(
-            pool, None, None, include_hubs=True  # type: ignore[arg-type]
+            pool, None, None, include_hubs=True
         )
         assert "HUB-HCM" in [s.code for s in with_hubs.items]
 
@@ -154,7 +156,7 @@ async def test_get_product_store_availability_groups_branches_and_status() -> No
             "available_qty": 0,
         },
     ]
-    pool = _FakePool(object())
+    pool = cast(asyncpg.Pool, _FakePool(object()))
     with (
         patch(
             "app.modules.catalog.repo.get_product_by_slug",
@@ -165,9 +167,7 @@ async def test_get_product_store_availability_groups_branches_and_status() -> No
             new=AsyncMock(return_value=avail_rows),
         ),
     ):
-        res = await catalog_service.get_product_store_availability(
-            pool, "ao-thun-basic"  # type: ignore[arg-type]
-        )
+        res = await catalog_service.get_product_store_availability(pool, "ao-thun-basic")
     assert res.slug == "ao-thun-basic"
     assert len(res.branches) == 2
     td, cg = res.branches
