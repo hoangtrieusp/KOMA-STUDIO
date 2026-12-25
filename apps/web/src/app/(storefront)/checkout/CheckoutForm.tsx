@@ -12,6 +12,7 @@ import {
   subscribeToCart,
 } from "@/lib/cart";
 import { type AppliedVoucher, VoucherBox } from "@/components/storefront/VoucherBox";
+import { formatStoreName } from "@/lib/store-display";
 import { formatVnd } from "@/lib/format";
 import { getStoredAttribution, trackMarketingEvent } from "@/lib/tracking";
 
@@ -402,7 +403,7 @@ export function CheckoutForm() {
             />
             <ChoiceButton
               icon={<MapPin className="h-4 w-4" aria-hidden="true" />}
-              label="Nhận tại cửa hàng (BOPIS)"
+              label="Nhận tại cửa hàng"
               active={fulfillment === "BOPIS"}
               onClick={() => setFulfillment("BOPIS")}
             />
@@ -419,7 +420,7 @@ export function CheckoutForm() {
                 {stores.length === 0 ? <option value="">Đang tải cửa hàng…</option> : null}
                 {stores.map((store) => (
                   <option key={store.code} value={store.id ?? store.code}>
-                    {store.name} ({store.code})
+                    {formatStoreName(store.code, store.name)}
                   </option>
                 ))}
               </select>

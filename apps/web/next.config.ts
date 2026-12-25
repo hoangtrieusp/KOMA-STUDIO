@@ -18,7 +18,7 @@ const csp = [
   "object-src 'none'",
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${devScriptEval} https://cdn.payos.vn`,
   "style-src 'self' 'unsafe-inline'",
-  `connect-src 'self' blob: data: ${supabaseOrigin} ${supabaseWsOrigin} ${apiOrigin} https://payos.vn https://api-merchant.payos.vn`,
+  `connect-src 'self' blob: data: ${supabaseOrigin} ${supabaseWsOrigin} ${apiOrigin} https://payos.vn https://api-merchant.payos.vn https://router.project-osrm.org`,
   `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io https://server.arcgisonline.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org`,
   "frame-src 'self' https://pay.payos.vn https://next.payos.vn",
   "form-action 'self'",

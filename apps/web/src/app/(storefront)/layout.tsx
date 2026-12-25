@@ -7,9 +7,9 @@ import { StorefrontHeader } from "@/components/storefront/StorefrontHeader";
 import { buildOrganizationJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "KOMA STUDIO — Thời trang & Phụ kiện Omnichannel AI",
+  title: "KOMA STUDIO — Thời trang & Phụ kiện đa kênh",
   description:
-    "Mua sắm thời trang đa kênh KOMA STUDIO: bộ sưu tập mới, nhận hàng tại cửa hàng (BOPIS), thanh toán QR/COD.",
+    "Mua sắm thời trang đa kênh KOMA STUDIO: bộ sưu tập mới, nhận hàng tại cửa hàng, thanh toán QR và COD.",
 };
 
 export default function StorefrontLayout({ children }: { children: ReactNode }) {
@@ -60,7 +60,7 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
               </li>
               <li>
                 <Link href="/stores" className="hover:text-neutral-900 hover:underline">
-                  Hệ thống cửa hàng & BOPIS
+                  Hệ thống cửa hàng
                 </Link>
               </li>
               <li>
