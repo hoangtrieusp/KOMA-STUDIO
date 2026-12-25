@@ -8,6 +8,7 @@ import { browserApi } from "@/lib/api/browser-client";
 import { useAuthSession } from "@/lib/auth-session";
 
 type AbsaResponse = components["schemas"]["AbsaPredictResponse"];
+type AspectSummaryResponse = components["schemas"]["AspectSummaryResponse"];
 
 interface ReviewItem {
   id: string;
@@ -109,6 +110,7 @@ export function ProductReviews({
 
   const [absa, setAbsa] = useState<AbsaResponse | null>(null);
   const [absaLoading, setAbsaLoading] = useState(false);
+  const [aspectSummary, setAspectSummary] = useState<AspectSummaryResponse | null>(null);
 
   const loadPage = useCallback(
     async (targetPage: number, append: boolean) => {
@@ -150,13 +152,29 @@ export function ProductReviews({
   );
 
   useEffect(() => {
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setLoading(true);
       setAbsa(null);
+      setAspectSummary(null);
       void loadPage(1, false);
+      fetch(
+        `/api/backend/api/v1/reviews-cms/products/${encodeURIComponent(productId)}/aspect-summary`,
+        { credentials: "include", cache: "no-store", signal: controller.signal },
+      )
+        .then((res) => (res.ok ? res.json() : null))
+        .then((summary: AspectSummaryResponse | null) => {
+          if (!controller.signal.aborted && summary && Array.isArray(summary.aspects)) {
+            setAspectSummary(summary);
+          }
+        })
+        .catch(() => undefined);
     }, 0);
-    return () => window.clearTimeout(timer);
-  }, [loadPage]);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [loadPage, productId]);
 
   async function handleSummarizeReviews() {
     if (absaLoading || total <= 0) return;
@@ -270,6 +288,67 @@ export function ProductReviews({
           </button>
         ) : null}
       </div>
+
+      {aspectSummary && aspectSummary.aspects.some((a) => a.n_active > 0) ? (
+        <div
+          aria-label="Phân tích cảm nhận khách hàng theo khía cạnh"
+          className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50/80 p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-900">
+              <Sparkles className="h-3.5 w-3.5 text-neutral-700" aria-hidden="true" />
+              Phân tích khía cạnh đánh giá (AI ABSA)
+            </p>
+            <span className="text-[11px] text-neutral-500 tabular-nums">
+              Tổng hợp từ {aspectSummary.review_count} đánh giá đã xác thực
+            </span>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {aspectSummary.aspects
+              .filter((a) => a.n_active > 0)
+              .map((aspect) => {
+                const label = ASPECT_LABELS[aspect.aspect_key] ?? aspect.aspect_key;
+                const posPct = Math.round((aspect.n_pos / aspect.n_active) * 100);
+                const neuPct = Math.round((aspect.n_neu / aspect.n_active) * 100);
+                const negPct = Math.max(0, 100 - posPct - neuPct);
+                return (
+                  <div
+                    key={aspect.aspect_key}
+                    className="rounded-lg border border-neutral-200/80 bg-white p-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-neutral-900">{label}</span>
+                      <span className="text-[11px] font-semibold text-emerald-700 tabular-nums">
+                        {posPct}% tích cực
+                      </span>
+                    </div>
+                    <div
+                      className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-neutral-100"
+                      role="img"
+                      aria-label={`${label}: ${posPct}% tích cực, ${neuPct}% trung tính, ${negPct}% cần cải thiện`}
+                    >
+                      {posPct > 0 ? (
+                        <span className="bg-emerald-500" style={{ width: `${posPct}%` }} />
+                      ) : null}
+                      {neuPct > 0 ? (
+                        <span className="bg-neutral-300" style={{ width: `${neuPct}%` }} />
+                      ) : null}
+                      {negPct > 0 ? (
+                        <span className="bg-red-400" style={{ width: `${negPct}%` }} />
+                      ) : null}
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-neutral-500 tabular-nums">
+                      <span>{aspect.n_active} lượt nhắc</span>
+                      <span>
+                        +{aspect.n_pos} / {aspect.n_neu} / -{aspect.n_neg}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      ) : null}
 
       {absa && total > 0 ? (
         <div className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4">

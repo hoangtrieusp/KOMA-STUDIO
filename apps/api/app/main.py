@@ -111,6 +111,7 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
             manifest_path=_resolve_manifest_path(),
         )
         await registry.try_load_all()
+        await registry.refresh_runtime_readiness(pool, settings.hf_space_m1_url)
         app.state.models = registry
         app.state.ai_http_client = httpx.AsyncClient(
             timeout=httpx.Timeout(

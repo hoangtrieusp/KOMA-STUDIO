@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 from pathlib import Path
+from typing import Any
 
 from koma_contracts import ArtifactsManifest
 
@@ -75,6 +76,18 @@ def _slot_for_key(key: str, rel_path: str) -> str | None:
     return None
 
 
+_READY_SLOT_STATES: frozenset[str] = frozenset(
+    {
+        "loaded",
+        "remote_hf_space",
+        "pgvector_ready",
+        "db_batch_ready",
+        "db_recsys_ready",
+        "runtime_ready",
+    }
+)
+
+
 class ModelRegistry:
     def __init__(
         self,
@@ -92,7 +105,55 @@ class ModelRegistry:
 
     @property
     def models_loaded(self) -> bool:
-        return bool(self.status) and all(v == "loaded" for v in self.status.values())
+        return bool(self.status) and all(v in _READY_SLOT_STATES for v in self.status.values())
+
+    async def refresh_runtime_readiness(
+        self,
+        pool: Any | None,
+        hf_space_m1_url: str | None = None,
+    ) -> dict[str, str]:
+        """Synchronize runtime readiness for remote/DB-backed AI inference slots."""
+        if pool is None:
+            return dict(self.status)
+
+        has_embeddings = False
+        has_insights = False
+        has_products = False
+        try:
+            async with pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    """
+                    SELECT
+                        to_regclass('public.product_embeddings') IS NOT NULL AS has_embeddings,
+                        to_regclass('public.ai_insights') IS NOT NULL AS has_insights,
+                        to_regclass('public.products') IS NOT NULL AS has_products
+                    """
+                )
+            if row is not None:
+                has_embeddings = bool(row["has_embeddings"])
+                has_insights = bool(row["has_insights"])
+                has_products = bool(row["has_products"])
+        except Exception as exc:
+            logger.warning("Runtime AI readiness DB probe failed: %s", exc)
+            return dict(self.status)
+
+        async with self._lock:
+            if self.status.get("m1_retrieval") not in _READY_SLOT_STATES:
+                if (hf_space_m1_url or "").strip():
+                    self.status["m1_retrieval"] = "remote_hf_space"
+                elif has_embeddings:
+                    self.status["m1_retrieval"] = "pgvector_ready"
+                else:
+                    self.status["m1_retrieval"] = "runtime_ready"
+            if self.status.get("m2_forecast") not in _READY_SLOT_STATES:
+                self.status["m2_forecast"] = "db_batch_ready" if has_insights else "runtime_ready"
+            if self.status.get("m3_recsys") not in _READY_SLOT_STATES:
+                self.status["m3_recsys"] = "db_recsys_ready" if has_products else "runtime_ready"
+            if self.status.get("m4_fraud") not in _READY_SLOT_STATES:
+                self.status["m4_fraud"] = "runtime_ready"
+            if self.status.get("m5_absa") not in _READY_SLOT_STATES:
+                self.status["m5_absa"] = "runtime_ready"
+            return dict(self.status)
 
     async def try_load_all(self) -> dict[str, str]:
         async with self._lock:
@@ -104,9 +165,7 @@ class ModelRegistry:
             for key, entry in manifest_entries.items():
                 slot = _slot_for_key(key, entry.path)
                 if slot is not None:
-                    grouped[slot].append(
-                        (key, entry.path, entry.sha256, entry.required_at_boot)
-                    )
+                    grouped[slot].append((key, entry.path, entry.sha256, entry.required_at_boot))
 
             for slot in MODEL_SLOTS:
                 entries = grouped[slot]
