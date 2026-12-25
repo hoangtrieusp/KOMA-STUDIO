@@ -133,3 +133,14 @@ class NewsletterSubscribeResponse(BaseModel):
     id: UUID
     email: str
     subscribed: bool = True
+
+
+class NewsletterUnsubscribeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Text = Field(min_length=5, max_length=254)
+
+
+class NewsletterUnsubscribeResponse(BaseModel):
+    email: str
+    unsubscribed: bool = True

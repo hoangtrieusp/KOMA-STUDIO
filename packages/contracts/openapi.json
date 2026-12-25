@@ -5085,6 +5085,40 @@
         "title": "NewsletterSubscribeResponse",
         "type": "object"
       },
+      "NewsletterUnsubscribeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "minLength": 5,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "NewsletterUnsubscribeRequest",
+        "type": "object"
+      },
+      "NewsletterUnsubscribeResponse": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "unsubscribed": {
+            "default": true,
+            "title": "Unsubscribed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "NewsletterUnsubscribeResponse",
+        "type": "object"
+      },
       "OrderChannel": {
         "enum": [
           "WEB",
@@ -16920,6 +16954,67 @@
           }
         },
         "summary": "Subscribe Newsletter Endpoint",
+        "tags": [
+          "reviews_cms"
+        ]
+      }
+    },
+    "/api/v1/reviews-cms/newsletter/unsubscribe": {
+      "post": {
+        "operationId": "reviews_unsubscribe_newsletter",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewsletterUnsubscribeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsletterUnsubscribeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Unsubscribe Newsletter Endpoint",
         "tags": [
           "reviews_cms"
         ]

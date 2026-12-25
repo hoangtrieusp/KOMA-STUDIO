@@ -1,112 +1,253 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { Mail } from "lucide-react";
+import { CheckCircle2, Mail, ShieldCheck } from "lucide-react";
 
+type Mode = "subscribe" | "unsubscribe";
 type SubmitState = "idle" | "submitting" | "done" | "error";
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+async function extractErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await res.json()) as { message?: string; detail?: string };
+    if (typeof body.message === "string" && body.message.trim()) return body.message;
+    if (typeof body.detail === "string" && body.detail.trim()) return body.detail;
+  } catch {
+    // Ignore non-JSON error responses.
+  }
+  return fallback;
+}
+
 /**
- * PDPL-compliant newsletter opt-in: the marketing checkbox is NEVER pre-checked
- * (Law 91/2025). Subscription is a two-step double opt-in confirmed by email.
+ * PDPL-compliant newsletter opt-in & opt-out (Law 91/2025):
+ * - Consent checkbox is NEVER pre-checked.
+ * - Full privacy policy notice is inspectable inline.
+ * - Users can withdraw consent (unsubscribe) at any time.
  */
 export function NewsletterSignup() {
+  const [mode, setMode] = useState<Mode>("subscribe");
   const [email, setEmail] = useState("");
   const [optIn, setOptIn] = useState(false);
+  const [showPolicy, setShowPolicy] = useState(false);
   const [state, setState] = useState<SubmitState>("idle");
   const [message, setMessage] = useState<string | null>(null);
+
+  function switchMode(next: Mode) {
+    setMode(next);
+    setState("idle");
+    setMessage(null);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(null);
 
-    if (!email.trim() || !optIn) {
+    const normalized = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(normalized)) {
       setState("error");
-      setMessage("Vui lòng nhập email và đồng ý nhận bản tin để đăng ký.");
+      setMessage("Vui lòng nhập địa chỉ email hợp lệ (ví dụ: tenban@gmail.com).");
+      return;
+    }
+
+    if (mode === "subscribe" && !optIn) {
+      setState("error");
+      setMessage("Vui lòng đánh dấu đồng ý nhận bản tin trước khi đăng ký.");
       return;
     }
 
     setState("submitting");
     try {
-      const res = await fetch("/api/backend/api/v1/reviews-cms/newsletter/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), marketing_opt_in: true }),
-      });
-      if (!res.ok) {
-        setState("error");
+      if (mode === "subscribe") {
+        const res = await fetch("/api/backend/api/v1/reviews-cms/newsletter/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: normalized, marketing_opt_in: true }),
+        });
+        if (!res.ok) {
+          setState("error");
+          const fallback =
+            res.status === 409
+              ? "Email này đã đăng ký nhận bản tin trước đó."
+              : res.status === 429
+                ? "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút."
+                : "Không thể đăng ký lúc này, vui lòng thử lại sau.";
+          setMessage(await extractErrorMessage(res, fallback));
+          return;
+        }
+        setState("done");
         setMessage(
-          res.status === 409
-            ? "Email này đã đăng ký trước đó."
-            : "Không thể đăng ký lúc này, vui lòng thử lại sau.",
+          `Đăng ký thành công! Email ${normalized} đã được lưu vào danh sách nhận ưu đãi KOMA STUDIO.`,
         );
-        return;
+        setEmail("");
+        setOptIn(false);
+      } else {
+        const res = await fetch("/api/backend/api/v1/reviews-cms/newsletter/unsubscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: normalized }),
+        });
+        if (!res.ok) {
+          setState("error");
+          setMessage(
+            await extractErrorMessage(res, "Không thể hủy đăng ký lúc này, vui lòng thử lại sau."),
+          );
+          return;
+        }
+        setState("done");
+        setMessage(
+          `Đã cập nhật yêu cầu hủy đăng ký cho email ${normalized}. Bạn sẽ không còn nhận email khuyến mãi từ KOMA STUDIO.`,
+        );
+        setEmail("");
       }
-      setState("done");
-      setMessage("Đã gửi email xác nhận. Vui lòng kiểm tra hộp thư để hoàn tất đăng ký.");
-      setEmail("");
-      setOptIn(false);
     } catch {
       setState("error");
-      setMessage("Không thể kết nối máy chủ.");
+      setMessage("Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.");
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border border-neutral-200 bg-white p-6">
-      <div>
-        <label htmlFor="newsletter-email" className="block text-xs font-medium text-neutral-700">
-          Email của bạn
-        </label>
-        <div className="relative mt-1">
-          <Mail
-            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-neutral-400"
-            aria-hidden="true"
-          />
-          <input
-            id="newsletter-email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="ban@example.com"
-            className="min-h-[44px] w-full rounded-lg border border-neutral-300 pr-3 pl-9 text-sm focus:border-neutral-900 focus:outline-none"
-          />
-        </div>
+    <div className="space-y-4">
+      <div
+        role="tablist"
+        aria-label="Quản lý bản tin ưu đãi"
+        className="inline-flex rounded-lg border border-neutral-200 bg-neutral-100 p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "subscribe"}
+          onClick={() => switchMode("subscribe")}
+          className={`min-h-[40px] rounded-md px-4 text-xs font-medium transition-colors ${
+            mode === "subscribe"
+              ? "bg-white text-neutral-950 shadow-xs"
+              : "text-neutral-600 hover:text-neutral-900"
+          }`}
+        >
+          Đăng ký nhận bản tin
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "unsubscribe"}
+          onClick={() => switchMode("unsubscribe")}
+          className={`min-h-[40px] rounded-md px-4 text-xs font-medium transition-colors ${
+            mode === "unsubscribe"
+              ? "bg-white text-neutral-950 shadow-xs"
+              : "text-neutral-600 hover:text-neutral-900"
+          }`}
+        >
+          Hủy đăng ký
+        </button>
       </div>
 
-      <label className="flex items-start gap-2 text-xs text-neutral-700">
-        <input
-          type="checkbox"
-          checked={optIn}
-          onChange={(e) => setOptIn(e.target.checked)}
-          className="mt-0.5 h-4 w-4"
-        />
-        <span>
-          Tôi đồng ý nhận email khuyến mãi từ KOMA STUDIO và đã đọc chính sách dữ liệu cá nhân
-          (Luật 91/2025). Có thể huỷ đăng ký bất cứ lúc nào.
-        </span>
-      </label>
-
-      <button
-        type="submit"
-        disabled={state === "submitting"}
-        className="min-h-[44px] rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="space-y-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-xs"
       >
-        {state === "submitting" ? "Đang gửi…" : "Đăng ký nhận bản tin"}
-      </button>
+        <div>
+          <label htmlFor="newsletter-email" className="block text-xs font-medium text-neutral-700">
+            Email của bạn
+          </label>
+          <div className="relative mt-1">
+            <Mail
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-neutral-400"
+              aria-hidden="true"
+            />
+            <input
+              id="newsletter-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="tenban@gmail.com"
+              className="min-h-[44px] w-full rounded-lg border border-neutral-300 pr-3 pl-9 text-sm focus:border-neutral-900 focus:outline-none"
+            />
+          </div>
+        </div>
 
-      {message ? (
-        <p
-          role="status"
-          className={
-            state === "done"
-              ? "rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
-              : "rounded-md bg-red-50 px-3 py-2 text-xs text-red-800"
-          }
+        {mode === "subscribe" ? (
+          <div className="space-y-2">
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-neutral-700">
+              <input
+                type="checkbox"
+                checked={optIn}
+                onChange={(e) => setOptIn(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 accent-neutral-900"
+              />
+              <span>
+                Tôi đồng ý nhận email khuyến mãi từ KOMA STUDIO và đã đọc{" "}
+                <button
+                  type="button"
+                  onClick={() => setShowPolicy((prev) => !prev)}
+                  className="font-medium text-neutral-950 underline underline-offset-2 hover:text-neutral-700"
+                >
+                  chính sách bảo vệ dữ liệu cá nhân (Luật 91/2025)
+                </button>
+                . Có thể hủy đăng ký bất cứ lúc nào.
+              </span>
+            </label>
+
+            {showPolicy ? (
+              <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-xs leading-relaxed text-neutral-700">
+                <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-neutral-900">
+                  <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                  <span>Tóm tắt chính sách bảo vệ dữ liệu cá nhân (Luật 91/2025)</span>
+                </div>
+                <ul className="list-disc space-y-1 pl-4">
+                  <li>
+                    <strong>Dữ liệu thu thập:</strong> Địa chỉ email bạn cung cấp và mã băm ẩn danh
+                    từ địa chỉ IP để chống đăng ký tự động.
+                  </li>
+                  <li>
+                    <strong>Mục đích sử dụng:</strong> Gửi thông báo bộ sưu tập mới, mã ưu đãi thành
+                    viên và chương trình khuyến mãi của KOMA STUDIO. Không chia sẻ cho bên thứ ba.
+                  </li>
+                  <li>
+                    <strong>Quyền của bạn:</strong> Bạn có thể rút lại sự đồng ý bất cứ lúc nào ngay
+                    tại mục <em>Hủy đăng ký</em> ở phía trên.
+                  </li>
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-xs leading-relaxed text-neutral-600">
+            Nhập địa chỉ email đã đăng ký để ngừng nhận email khuyến mãi từ KOMA STUDIO. Yêu cầu có
+            hiệu lực ngay lập tức.
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={state === "submitting"}
+          className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
         >
-          {message}
-        </p>
-      ) : null}
-    </form>
+          {state === "submitting"
+            ? "Đang xử lý…"
+            : mode === "subscribe"
+              ? "Đăng ký nhận bản tin"
+              : "Xác nhận hủy đăng ký"}
+        </button>
+
+        {message ? (
+          <div
+            role="status"
+            className={
+              state === "done"
+                ? "flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900"
+                : "rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800"
+            }
+          >
+            {state === "done" ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+            ) : null}
+            <span>{message}</span>
+          </div>
+        ) : null}
+      </form>
+    </div>
   );
 }
