@@ -19,7 +19,7 @@ const csp = [
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${devScriptEval} https://cdn.payos.vn`,
   "style-src 'self' 'unsafe-inline'",
   `connect-src 'self' blob: data: ${supabaseOrigin} ${supabaseWsOrigin} ${apiOrigin} https://payos.vn https://api-merchant.payos.vn`,
-  `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io https://tile.openstreetmap.org https://*.tile.openstreetmap.org`,
+  `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com`,
   "frame-src 'self' https://pay.payos.vn https://next.payos.vn",
   "form-action 'self'",
   "worker-src 'self' blob:",
@@ -55,7 +55,7 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: [
           { key: "Content-Security-Policy", value: csp },
-          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self)" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
