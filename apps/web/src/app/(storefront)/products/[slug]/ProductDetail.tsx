@@ -1,5 +1,6 @@
 "use client";
 
+import { safeJsonLd } from "@/lib/json-ld";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -265,7 +266,7 @@ export function ProductDetail({ slug }: ProductDetailProps) {
     <div className="space-y-10">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(productJsonLd) }}
       />
       <div className="grid gap-8 md:grid-cols-2">
         <div className="space-y-3">

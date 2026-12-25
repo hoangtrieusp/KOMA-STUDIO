@@ -11,6 +11,7 @@ from app.core.deps import (
     get_current_user,
     get_db_pool,
 )
+from app.core.rate_limit import create_rate_limiter
 from app.modules.auth import service
 from app.modules.auth.schemas import (
     AnonymizeRequest,
@@ -24,6 +25,19 @@ from app.modules.auth.schemas import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+_auth_login_rate_limit = create_rate_limiter(
+    key_prefix="auth_login", max_requests=30, window_seconds=60
+)
+_auth_register_rate_limit = create_rate_limiter(
+    key_prefix="auth_register", max_requests=20, window_seconds=60
+)
+_auth_refresh_rate_limit = create_rate_limiter(
+    key_prefix="auth_refresh", max_requests=60, window_seconds=60
+)
+_auth_anonymize_rate_limit = create_rate_limiter(
+    key_prefix="auth_anonymize", max_requests=10, window_seconds=60
+)
 
 ACCESS_COOKIE_NAME = "koma_access_token"
 REFRESH_COOKIE_NAME = "koma_refresh_token"
@@ -97,6 +111,7 @@ async def ping() -> ModulePingResponse:
 @router.post(
     "/register",
     operation_id="auth_register",
+    dependencies=[Depends(_auth_register_rate_limit)],
     response_model=LoginResponse,
     status_code=201,
     responses={409: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
@@ -116,6 +131,7 @@ async def register(
 @router.post(
     "/login",
     operation_id="auth_login",
+    dependencies=[Depends(_auth_login_rate_limit)],
     response_model=LoginResponse,
     responses={
         401: {"model": ErrorEnvelope},
@@ -140,6 +156,7 @@ async def login(
 @router.post(
     "/refresh",
     operation_id="auth_refresh",
+    dependencies=[Depends(_auth_refresh_rate_limit)],
     response_model=LoginResponse,
     responses={401: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )
@@ -200,6 +217,7 @@ async def me(response: Response, user: Me) -> AuthUserResponse:
 @router.post(
     "/anonymize",
     operation_id="auth_anonymize",
+    dependencies=[Depends(_auth_anonymize_rate_limit)],
     response_model=MessageResponse,
     responses={401: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )

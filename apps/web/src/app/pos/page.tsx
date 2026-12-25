@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PosAuthGuard } from "./PosAuthGuard";
 import { PosTerminal } from "./PosTerminal";
 
 export const metadata: Metadata = {
@@ -9,7 +10,9 @@ export const metadata: Metadata = {
 export default function PosPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-6">
-      <PosTerminal />
+      <PosAuthGuard>
+        <PosTerminal />
+      </PosAuthGuard>
     </main>
   );
 }

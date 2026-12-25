@@ -1,3 +1,4 @@
+import { safeJsonLd } from "@/lib/json-ld";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AiSearchPanel } from "@/components/ai/AiSearchPanel";
@@ -20,7 +21,7 @@ export default function SearchPage() {
     <main className="mx-auto w-full max-w-4xl px-4 py-10">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumb) }}
       />
       <header className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">Khám phá bằng AI</h1>

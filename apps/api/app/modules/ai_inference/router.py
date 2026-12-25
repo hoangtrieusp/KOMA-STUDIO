@@ -12,6 +12,7 @@ from koma_contracts import ErrorCode, ErrorEnvelope
 
 from app.core.config import get_settings
 from app.core.deps import get_db_pool, raise_api_error, require_admin_secret
+from app.core.rate_limit import create_rate_limiter
 from app.modules.ai_inference.circuit_breaker import AsyncCircuitBreaker
 from app.modules.ai_inference.hf_client import M1HuggingFaceClient
 from app.modules.ai_inference.image_guard import read_and_validate_image
@@ -41,6 +42,16 @@ from app.modules.ai_inference.service import (
 )
 
 router = APIRouter(prefix="/ai", tags=["ai_inference"])
+
+_ai_search_rate_limit = create_rate_limiter(
+    key_prefix="ai_search", max_requests=30, window_seconds=60
+)
+_ai_read_rate_limit = create_rate_limiter(
+    key_prefix="ai_read", max_requests=60, window_seconds=60
+)
+_ai_admin_rate_limit = create_rate_limiter(
+    key_prefix="ai_admin", max_requests=30, window_seconds=60
+)
 
 
 def _get_optional_db_pool(request: Request) -> asyncpg.Pool | None:
@@ -100,6 +111,7 @@ async def ping(request: Request) -> ModulePingResponse:
 
 @router.post(
     "/semantic-search",
+    dependencies=[Depends(_ai_search_rate_limit)],
     response_model=SearchResponse,
     responses={422: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )
@@ -113,6 +125,7 @@ async def semantic_search(
 
 @router.post(
     "/visual-search",
+    dependencies=[Depends(_ai_search_rate_limit)],
     response_model=SearchResponse,
     responses={
         400: {"model": ErrorEnvelope},
@@ -147,6 +160,7 @@ async def visual_search(
 
 @router.get(
     "/forecast/{product_id}",
+    dependencies=[Depends(_ai_read_rate_limit)],
     response_model=ProductForecastResponse,
     responses={404: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )
@@ -159,6 +173,7 @@ async def product_forecast(
 
 @router.get(
     "/recommendations",
+    dependencies=[Depends(_ai_read_rate_limit)],
     response_model=RecResponse,
     responses={400: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )
@@ -189,7 +204,7 @@ async def recommendations(
 @router.post(
     "/fraud/score",
     response_model=FraudScoreResponse,
-    dependencies=[Depends(require_admin_secret)],
+    dependencies=[Depends(require_admin_secret), Depends(_ai_admin_rate_limit)],
     responses={401: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}},
 )
 async def fraud_score(
@@ -202,7 +217,7 @@ async def fraud_score(
 @router.patch(
     "/fraud/alerts/{alert_id}",
     response_model=AlertTriageResponse,
-    dependencies=[Depends(require_admin_secret)],
+    dependencies=[Depends(require_admin_secret), Depends(_ai_admin_rate_limit)],
     responses={
         401: {"model": ErrorEnvelope},
         404: {"model": ErrorEnvelope},
@@ -226,7 +241,7 @@ async def fraud_alert_triage(
 @router.post(
     "/absa/predict",
     response_model=AbsaPredictResponse,
-    dependencies=[Depends(require_admin_secret)],
+    dependencies=[Depends(require_admin_secret), Depends(_ai_admin_rate_limit)],
     responses={
         400: {"model": ErrorEnvelope},
         401: {"model": ErrorEnvelope},

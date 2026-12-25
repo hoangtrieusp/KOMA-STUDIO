@@ -16,7 +16,7 @@ export interface StoreMapPoint {
 const VIETNAM_CENTER: [number, number] = [16.0, 106.5];
 
 /**
- * Free OpenStreetMap map (no Google Maps API cost).
+ * Free OpenStreetMap map (no Google Maps API cost) with graceful tile-error fallback.
  * Leaflet is imported dynamically so it never runs during SSR.
  */
 export function StoreMap({ points }: { points: StoreMapPoint[] }) {
@@ -37,10 +37,22 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
           points.length > 0 ? [points[0].latitude, points[0].longitude] : VIETNAM_CENTER,
           points.length > 0 ? 13 : 5,
         );
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        let tileLoaded = false;
+        let tileErrors = 0;
+        const tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-        }).addTo(map);
+        });
+        tileLayer.on("tileload", () => {
+          tileLoaded = true;
+        });
+        tileLayer.on("tileerror", () => {
+          tileErrors += 1;
+          if (!tileLoaded && tileErrors >= 3 && !cancelled) {
+            setFailed(true);
+          }
+        });
+        tileLayer.addTo(map);
         mapRef.current = map;
       } catch {
         if (!cancelled) setFailed(true);
@@ -57,7 +69,7 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
     let cancelled = false;
     (async () => {
       const map = mapRef.current;
-      if (!map) return;
+      if (!map || failed) return;
       const L = await import("leaflet");
       if (cancelled) return;
 
@@ -78,7 +90,7 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
     return () => {
       cancelled = true;
     };
-  }, [points]);
+  }, [points, failed]);
 
   useEffect(() => {
     return () => {
@@ -89,9 +101,30 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
 
   if (failed) {
     return (
-      <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-        Không tải được bản đồ. Danh sách cửa hàng bên dưới vẫn đầy đủ địa chỉ.
-      </p>
+      <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm text-neutral-700">
+        <p className="font-medium text-neutral-900">
+          Bản đồ tương tác tạm thời không khả dụng trên kết nối hiện tại.
+        </p>
+        <p className="mt-1 text-xs text-neutral-600">
+          Bạn có thể xem địa chỉ chi tiết bên dưới hoặc mở chỉ đường trực tiếp từng cửa hàng:
+        </p>
+        {points.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {points.map((point) => (
+              <li key={point.code}>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center rounded-lg border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-900 hover:bg-neutral-100"
+                >
+                  Chỉ đường: {point.name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     );
   }
 

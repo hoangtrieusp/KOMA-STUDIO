@@ -12,6 +12,7 @@ from fastapi.responses import Response, StreamingResponse
 from koma_contracts import ErrorEnvelope
 
 from app.core.deps import get_db_pool, require_admin_secret
+from app.core.rate_limit import create_rate_limiter
 from app.modules.analytics_bi.schemas import (
     ForecastResponse,
     FunnelResponse,
@@ -37,6 +38,13 @@ from app.modules.analytics_bi.service import (
 
 router = APIRouter(prefix="/analytics", tags=["analytics_bi"])
 
+_analytics_read_rate_limit = create_rate_limiter(
+    key_prefix="analytics_read", max_requests=60, window_seconds=60
+)
+_analytics_export_rate_limit = create_rate_limiter(
+    key_prefix="analytics_export", max_requests=15, window_seconds=60
+)
+
 
 @router.get(
     "/ping",
@@ -50,6 +58,7 @@ async def ping() -> ModulePingResponse:
 
 @router.get(
     "/overview",
+    dependencies=[Depends(_analytics_read_rate_limit)],
     operation_id="analytics_overview",
     response_model=OverviewResponse,
     responses={400: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
@@ -72,6 +81,7 @@ async def analytics_overview(
 
 @router.get(
     "/funnel",
+    dependencies=[Depends(_analytics_read_rate_limit)],
     operation_id="analytics_funnel",
     response_model=FunnelResponse,
     responses={400: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
@@ -92,6 +102,7 @@ async def analytics_funnel(
 
 @router.get(
     "/forecast",
+    dependencies=[Depends(_analytics_read_rate_limit)],
     operation_id="analytics_forecast",
     response_model=ForecastResponse,
     responses={503: {"model": ErrorEnvelope}},
@@ -110,6 +121,7 @@ async def analytics_forecast(
 
 @router.get(
     "/security-health",
+    dependencies=[Depends(_analytics_read_rate_limit)],
     operation_id="analytics_security_health",
     response_model=SecurityHealthResponse,
     responses={503: {"model": ErrorEnvelope}},
@@ -123,6 +135,7 @@ async def analytics_security_health(
 
 @router.get(
     "/voc-qc",
+    dependencies=[Depends(_analytics_read_rate_limit)],
     operation_id="analytics_voc_qc",
     response_model=VocQcSummaryResponse,
     responses={503: {"model": ErrorEnvelope}},
@@ -136,6 +149,7 @@ async def analytics_voc_qc(
 
 @router.get(
     "/merchandising",
+    dependencies=[Depends(_analytics_read_rate_limit)],
     operation_id="analytics_merchandising",
     response_model=MerchandisingResponse,
     responses={400: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
@@ -157,7 +171,7 @@ async def analytics_merchandising(
 @router.get(
     "/export/po.csv",
     operation_id="analytics_export_po_csv",
-    dependencies=[Depends(require_admin_secret)],
+    dependencies=[Depends(require_admin_secret), Depends(_analytics_export_rate_limit)],
     responses={
         400: {"model": ErrorEnvelope},
         401: {"model": ErrorEnvelope},
@@ -192,7 +206,7 @@ async def export_po_csv(
 @router.get(
     "/export/transfers.csv",
     operation_id="analytics_export_transfers_csv",
-    dependencies=[Depends(require_admin_secret)],
+    dependencies=[Depends(require_admin_secret), Depends(_analytics_export_rate_limit)],
     responses={
         400: {"model": ErrorEnvelope},
         401: {"model": ErrorEnvelope},
@@ -228,7 +242,7 @@ async def export_transfers_csv(
 @router.get(
     "/export/po.xlsx",
     operation_id="analytics_export_po_xlsx",
-    dependencies=[Depends(require_admin_secret)],
+    dependencies=[Depends(require_admin_secret), Depends(_analytics_export_rate_limit)],
     responses={
         400: {"model": ErrorEnvelope},
         401: {"model": ErrorEnvelope},
@@ -255,7 +269,7 @@ async def export_po_xlsx(
 @router.get(
     "/export/transfers.xlsx",
     operation_id="analytics_export_transfers_xlsx",
-    dependencies=[Depends(require_admin_secret)],
+    dependencies=[Depends(require_admin_secret), Depends(_analytics_export_rate_limit)],
     responses={
         400: {"model": ErrorEnvelope},
         401: {"model": ErrorEnvelope},
