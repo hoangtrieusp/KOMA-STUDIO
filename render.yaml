@@ -6,7 +6,7 @@ services:
     plan: free
     dockerContext: .
     dockerfilePath: apps/api/Dockerfile
-    healthCheckPath: /healthz
+    healthCheckPath: /readyz
     autoDeployTrigger: checksPass
     buildFilter:
       paths:
