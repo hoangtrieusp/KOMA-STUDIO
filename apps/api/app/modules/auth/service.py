@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from uuid import UUID
 
 import asyncpg
 from koma_contracts import ErrorCode, UserRole
@@ -112,13 +113,13 @@ def _to_public(row: asyncpg.Record) -> AuthUserResponse:
 
 
 async def get_last_shipping_info(
-    pool: asyncpg.Pool | None, user_id: object
+    pool: asyncpg.Pool | None, user_id: UUID
 ) -> tuple[str | None, str | None]:
     if pool is None:
         return None, None
     try:
         async with pool.acquire() as conn:
-            row = await repo.get_last_shipping_info(conn, user_id)  # type: ignore[arg-type]
+            row = await repo.get_last_shipping_info(conn, user_id)
         if row is None:
             return None, None
         recipient = row["shipping_recipient"]
