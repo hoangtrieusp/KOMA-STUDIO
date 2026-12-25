@@ -19,6 +19,7 @@ export function StoreLocatorClient() {
   const [error, setError] = useState<string | null>(null);
   const [userCoords, setUserCoords] = useState<UserCoordinates | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  const [selectedCity, setSelectedCity] = useState<"ALL" | "HCM" | "HN">("ALL");
   const mapSectionRef = useRef<HTMLDivElement | null>(null);
 
   async function loadStores(coords?: UserCoordinates) {
@@ -69,7 +70,7 @@ export function StoreLocatorClient() {
 
   function handleLocateMe() {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setError("Trình duyệt không hỗ trợ định vị.");
+      setError("Trình duyệt không hỗ trợ định vị. Bạn có thể chọn khu vực bên dưới.");
       return;
     }
     setLocating(true);
@@ -78,17 +79,35 @@ export function StoreLocatorClient() {
       (pos) => {
         const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setUserCoords(coords);
+        setSelectedCity("ALL");
         setLocating(false);
         void loadStores(coords);
       },
-      () => {
+      (geoErr) => {
         setLocating(false);
-        setError(
-          "Không lấy được vị trí hiện tại. Vui lòng cho phép quyền vị trí trên trình duyệt và thử lại.",
-        );
+        if (geoErr.code === 1) {
+          setError(
+            "Bạn đã từ chối quyền vị trí. Vui lòng chọn thành phố bên dưới hoặc cấp lại quyền vị trí trong cài đặt trình duyệt.",
+          );
+        } else if (geoErr.code === 2) {
+          setError(
+            "Không thể xác định tín hiệu vị trí lúc này. Hãy chọn thành phố bên dưới để xem chi nhánh gần bạn.",
+          );
+        } else if (geoErr.code === 3) {
+          setError(
+            "Hết thời gian chờ lấy vị trí (timeout). Bạn có thể thử lại hoặc chọn thành phố bên dưới.",
+          );
+        } else {
+          setError("Không lấy được vị trí hiện tại. Vui lòng chọn thành phố bên dưới.");
+        }
       },
       { enableHighAccuracy: true, timeout: 10000 },
     );
+  }
+
+  function handleSelectCity(city: "ALL" | "HCM" | "HN") {
+    setSelectedCity(city);
+    setSelectedCode(null);
   }
 
   function handleFocusStore(code: string) {
@@ -96,9 +115,20 @@ export function StoreLocatorClient() {
     mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
+  const visibleStores = useMemo(() => {
+    if (selectedCity === "ALL") return stores;
+    return stores.filter((s) => {
+      const haystack = `${s.code} ${s.name} ${s.address ?? ""}`.toUpperCase();
+      if (selectedCity === "HCM") {
+        return haystack.includes("HCM") || haystack.includes("HỒ CHÍ MINH");
+      }
+      return haystack.includes("HN") || haystack.includes("HÀ NỘI");
+    });
+  }, [stores, selectedCity]);
+
   const mapPoints = useMemo(
     () =>
-      stores
+      visibleStores
         .filter((s) => s.latitude != null && s.longitude != null)
         .map((s) => ({
           code: s.code,
@@ -110,7 +140,7 @@ export function StoreLocatorClient() {
           address: s.address,
           opening_hours: formatOpeningHours(s.opening_hours),
         })),
-    [stores],
+    [visibleStores],
   );
 
   return (
@@ -130,6 +160,30 @@ export function StoreLocatorClient() {
         >
           {locating ? "Đang xác định vị trí..." : "Tìm chi nhánh gần tôi"}
         </button>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo khu vực">
+        {(
+          [
+            { id: "ALL", label: "Tất cả khu vực" },
+            { id: "HCM", label: "TP. Hồ Chí Minh" },
+            { id: "HN", label: "Hà Nội" },
+          ] as const
+        ).map((city) => (
+          <button
+            key={city.id}
+            type="button"
+            aria-pressed={selectedCity === city.id}
+            onClick={() => handleSelectCity(city.id)}
+            className={`min-h-[38px] rounded-full border px-3.5 text-xs font-medium transition-colors ${
+              selectedCity === city.id
+                ? "border-neutral-900 bg-neutral-900 text-white"
+                : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"
+            }`}
+          >
+            {city.label}
+          </button>
+        ))}
       </div>
 
       {error ? (
@@ -158,7 +212,7 @@ export function StoreLocatorClient() {
             />
           </div>
           <div className="grid gap-4 md:grid-cols-2">
-            {stores.map((store) => {
+            {visibleStores.map((store) => {
               const displayName = formatStoreName(store.code, store.name);
               const hours = formatOpeningHours(store.opening_hours);
               const isSelected = selectedCode === store.code;

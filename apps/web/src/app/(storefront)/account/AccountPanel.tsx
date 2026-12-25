@@ -350,6 +350,14 @@ export function AccountPanel() {
         </div>
       </section>
 
+      <ProfileAndSecuritySection
+        user={user}
+        onNameUpdated={(nextName) => {
+          setUser((prev) => (prev ? { ...prev, full_name: nextName } : prev));
+          notifyAuthChanged();
+        }}
+      />
+
       <OrderHistorySection />
 
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
@@ -955,5 +963,207 @@ function ManualReceiptLookup() {
         </div>
       ) : null}
     </details>
+  );
+}
+
+function ProfileAndSecuritySection({
+  user,
+  onNameUpdated,
+}: {
+  user: SessionUser;
+  onNameUpdated: (nextName: string) => void;
+}) {
+  const [fullName, setFullName] = useState(user.full_name ?? "");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  async function handleUpdateProfile(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = fullName.trim();
+    if (!trimmed) {
+      setProfileError("Họ tên không được để trống.");
+      return;
+    }
+    setSavingProfile(true);
+    setProfileError(null);
+    setProfileNotice(null);
+    try {
+      const res = await fetch("/api/backend/api/v1/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ full_name: trimmed }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          message?: string;
+          detail?: string;
+        } | null;
+        setProfileError(body?.message ?? body?.detail ?? "Không thể cập nhật họ tên lúc này.");
+        return;
+      }
+      const updated = (await res.json()) as { full_name?: string | null };
+      const resolved = updated.full_name ?? trimmed;
+      setFullName(resolved);
+      onNameUpdated(resolved);
+      setProfileNotice("Đã cập nhật thông tin hồ sơ.");
+    } catch {
+      setProfileError("Không thể kết nối máy chủ.");
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleChangePassword(e: FormEvent) {
+    e.preventDefault();
+    setPasswordError(null);
+    setPasswordNotice(null);
+    if (!currentPassword || !newPassword) {
+      setPasswordError("Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("Xác nhận mật khẩu mới chưa khớp.");
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await fetch("/api/backend/api/v1/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          message?: string;
+          detail?: string | Array<{ msg?: string }>;
+        } | null;
+        const firstDetail = Array.isArray(body?.detail)
+          ? body?.detail[0]?.msg
+          : body?.detail;
+        setPasswordError(
+          body?.message ?? firstDetail ?? "Đổi mật khẩu thất bại. Vui lòng kiểm tra lại.",
+        );
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordNotice("Đổi mật khẩu thành công. Các phiên đăng nhập cũ trên thiết bị khác đã được thu hồi.");
+    } catch {
+      setPasswordError("Không thể kết nối máy chủ.");
+    } finally {
+      setSavingPassword(false);
+    }
+  }
+
+  return (
+    <section className="grid gap-4 md:grid-cols-2">
+      <div className="rounded-xl border border-neutral-200 bg-white p-5">
+        <h2 className="text-sm font-semibold text-neutral-900">Thông tin cá nhân</h2>
+        <p className="mt-1 text-xs text-neutral-500">
+          Cập nhật tên hiển thị dùng cho đơn hàng và hoá đơn điện tử.
+        </p>
+        <form onSubmit={handleUpdateProfile} className="mt-3 space-y-3">
+          <div>
+            <label htmlFor="profile-full-name" className="block text-xs font-medium text-neutral-700">
+              Họ và tên
+            </label>
+            <input
+              id="profile-full-name"
+              type="text"
+              maxLength={120}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Nhập họ và tên"
+              disabled={savingProfile}
+              className="mt-1 min-h-[40px] w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm focus:border-neutral-900 focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={savingProfile}
+            className="min-h-[40px] rounded-lg bg-neutral-900 px-4 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
+          >
+            {savingProfile ? "Đang lưu…" : "Lưu thay đổi"}
+          </button>
+          {profileNotice ? (
+            <p role="status" className="text-xs font-medium text-emerald-700">
+              {profileNotice}
+            </p>
+          ) : null}
+          {profileError ? (
+            <p role="alert" className="text-xs text-red-700">
+              {profileError}
+            </p>
+          ) : null}
+        </form>
+      </div>
+
+      <div className="rounded-xl border border-neutral-200 bg-white p-5">
+        <h2 className="text-sm font-semibold text-neutral-900">Đổi mật khẩu</h2>
+        <p className="mt-1 text-xs text-neutral-500">
+          Tối thiểu 8 ký tự, gồm ít nhất 1 chữ hoa và 1 ký tự đặc biệt.
+        </p>
+        <form onSubmit={handleChangePassword} className="mt-3 space-y-2.5">
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="Mật khẩu hiện tại"
+            disabled={savingPassword}
+            className="min-h-[40px] w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm focus:border-neutral-900 focus:outline-none"
+          />
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Mật khẩu mới"
+            disabled={savingPassword}
+            className="min-h-[40px] w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm focus:border-neutral-900 focus:outline-none"
+          />
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Xác nhận mật khẩu mới"
+            disabled={savingPassword}
+            className="min-h-[40px] w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm focus:border-neutral-900 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={savingPassword}
+            className="min-h-[40px] rounded-lg border border-neutral-900 bg-neutral-900 px-4 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
+          >
+            {savingPassword ? "Đang cập nhật…" : "Cập nhật mật khẩu"}
+          </button>
+          {passwordNotice ? (
+            <p role="status" className="text-xs font-medium text-emerald-700">
+              {passwordNotice}
+            </p>
+          ) : null}
+          {passwordError ? (
+            <p role="alert" className="text-xs text-red-700">
+              {passwordError}
+            </p>
+          ) : null}
+        </form>
+      </div>
+    </section>
   );
 }

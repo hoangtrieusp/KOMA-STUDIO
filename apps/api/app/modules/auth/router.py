@@ -16,11 +16,13 @@ from app.modules.auth import service
 from app.modules.auth.schemas import (
     AnonymizeRequest,
     AuthUserResponse,
+    ChangePasswordRequest,
     LoginRequest,
     LoginResponse,
     LogoutResponse,
     MessageResponse,
     ModulePingResponse,
+    ProfileUpdateRequest,
     RegisterRequest,
 )
 
@@ -218,6 +220,65 @@ async def me(request: Request, response: Response, user: Me) -> AuthUserResponse
         warehouse_code=getattr(user, "warehouse_code", None),
         last_shipping_recipient=last_recipient,
         last_shipping_address=last_address,
+    )
+
+
+_auth_profile_rate_limit = create_rate_limiter(
+    key_prefix="auth_profile", max_requests=20, window_seconds=60
+)
+_auth_change_password_rate_limit = create_rate_limiter(
+    key_prefix="auth_change_password", max_requests=10, window_seconds=300
+)
+
+
+@router.patch(
+    "/me",
+    operation_id="auth_update_me",
+    dependencies=[Depends(_auth_profile_rate_limit)],
+    response_model=AuthUserResponse,
+    responses={
+        401: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def update_me(
+    payload: ProfileUpdateRequest,
+    response: Response,
+    user: Me,
+    pool: Pool,
+) -> AuthUserResponse:
+    updated = await service.update_profile(pool, user, payload)
+    response.headers["Cache-Control"] = "no-store"
+    return updated
+
+
+@router.post(
+    "/change-password",
+    operation_id="auth_change_password",
+    dependencies=[Depends(_auth_change_password_rate_limit)],
+    response_model=MessageResponse,
+    responses={
+        401: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def change_password(
+    payload: ChangePasswordRequest,
+    response: Response,
+    user: Me,
+    pool: Pool,
+) -> MessageResponse:
+    session = await service.change_password(pool, user, payload)
+    response.headers["Cache-Control"] = "no-store"
+    _set_cookies(response, session)
+    return MessageResponse(
+        message="Đổi mật khẩu thành công. Các phiên đăng nhập khác đã được thu hồi."
     )
 
 

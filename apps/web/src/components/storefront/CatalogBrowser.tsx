@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
 import { KomaImage } from "@/components/KomaImage";
@@ -40,14 +41,50 @@ const SORT_OPTIONS = [
   { value: "price_desc", label: "Giá cao đến thấp" },
 ] as const;
 
+const PRICE_PRESETS = [
+  { id: "under300", label: "Dưới 300k", min: "", max: "300000" },
+  { id: "300to500", label: "300k – 500k", min: "300000", max: "500000" },
+  { id: "over500", label: "Trên 500k", min: "500000", max: "" },
+] as const;
+
+function parsePositiveInt(raw: string | null): string {
+  if (!raw) return "";
+  const cleaned = raw.replace(/[^0-9]/g, "");
+  return cleaned ? String(Number(cleaned)) : "";
+}
+
 export function CatalogBrowser() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
   const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string>("");
-  const [selectedSize, setSelectedSize] = useState<string>("");
-  const [sort, setSort] = useState<string>("newest");
-  const [searchInput, setSearchInput] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const [page, setPage] = useState(1);
+  const [selectedCategory, setSelectedCategory] = useState<string>(
+    () => searchParams.get("category") ?? "",
+  );
+  const [selectedSize, setSelectedSize] = useState<string>(() => searchParams.get("size") ?? "");
+  const [sort, setSort] = useState<string>(() => {
+    const raw = searchParams.get("sort");
+    return raw === "price_asc" || raw === "price_desc" ? raw : "newest";
+  });
+  const [searchInput, setSearchInput] = useState<string>(() => searchParams.get("q") ?? "");
+  const [appliedQuery, setAppliedQuery] = useState<string>(() => searchParams.get("q") ?? "");
+  const [minPriceInput, setMinPriceInput] = useState<string>(() =>
+    parsePositiveInt(searchParams.get("min_price_vnd")),
+  );
+  const [maxPriceInput, setMaxPriceInput] = useState<string>(() =>
+    parsePositiveInt(searchParams.get("max_price_vnd")),
+  );
+  const [appliedMinPrice, setAppliedMinPrice] = useState<string>(() =>
+    parsePositiveInt(searchParams.get("min_price_vnd")),
+  );
+  const [appliedMaxPrice, setAppliedMaxPrice] = useState<string>(() =>
+    parsePositiveInt(searchParams.get("max_price_vnd")),
+  );
+  const [page, setPage] = useState<number>(() => {
+    const raw = Number(searchParams.get("page") ?? "1");
+    return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
+  });
 
   const [data, setData] = useState<ProductListPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -69,6 +106,30 @@ export function CatalogBrowser() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    const qs = new URLSearchParams();
+    if (appliedQuery) qs.set("q", appliedQuery);
+    if (selectedCategory) qs.set("category", selectedCategory);
+    if (selectedSize) qs.set("size", selectedSize);
+    if (appliedMinPrice) qs.set("min_price_vnd", appliedMinPrice);
+    if (appliedMaxPrice) qs.set("max_price_vnd", appliedMaxPrice);
+    if (sort !== "newest") qs.set("sort", sort);
+    if (page > 1) qs.set("page", String(page));
+    const nextSearch = qs.toString();
+    const nextUrl = nextSearch ? `${pathname}?${nextSearch}` : pathname;
+    router.replace(nextUrl, { scroll: false });
+  }, [
+    appliedQuery,
+    selectedCategory,
+    selectedSize,
+    appliedMinPrice,
+    appliedMaxPrice,
+    sort,
+    page,
+    pathname,
+    router,
+  ]);
+
   const loadProducts = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -80,6 +141,8 @@ export function CatalogBrowser() {
     if (appliedQuery) qs.set("q", appliedQuery);
     if (selectedCategory) qs.set("category", selectedCategory);
     if (selectedSize) qs.set("size", selectedSize);
+    if (appliedMinPrice) qs.set("min_price_vnd", appliedMinPrice);
+    if (appliedMaxPrice) qs.set("max_price_vnd", appliedMaxPrice);
 
     try {
       const res = await fetch(`/api/backend/api/v1/catalog/products?${qs.toString()}`, {
@@ -96,7 +159,15 @@ export function CatalogBrowser() {
     } finally {
       setLoading(false);
     }
-  }, [appliedQuery, selectedCategory, selectedSize, sort, page]);
+  }, [
+    appliedQuery,
+    selectedCategory,
+    selectedSize,
+    appliedMinPrice,
+    appliedMaxPrice,
+    sort,
+    page,
+  ]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadProducts(), 0);
@@ -213,6 +284,102 @@ export function CatalogBrowser() {
             ))}
           </select>
         </div>
+
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-neutral-500">Khoảng giá:</span>
+            {PRICE_PRESETS.map((preset) => {
+              const active = appliedMinPrice === preset.min && appliedMaxPrice === preset.max;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    if (active) {
+                      setMinPriceInput("");
+                      setMaxPriceInput("");
+                      setAppliedMinPrice("");
+                      setAppliedMaxPrice("");
+                    } else {
+                      setMinPriceInput(preset.min);
+                      setMaxPriceInput(preset.max);
+                      setAppliedMinPrice(preset.min);
+                      setAppliedMaxPrice(preset.max);
+                    }
+                    setPage(1);
+                  }}
+                  className={`min-h-[34px] rounded-full border px-3 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-neutral-900 bg-neutral-900 text-white"
+                      : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cleanMin = parsePositiveInt(minPriceInput);
+              const cleanMax = parsePositiveInt(maxPriceInput);
+              setMinPriceInput(cleanMin);
+              setMaxPriceInput(cleanMax);
+              setAppliedMinPrice(cleanMin);
+              setAppliedMaxPrice(cleanMax);
+              setPage(1);
+            }}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            <input
+              type="number"
+              min={0}
+              step={10000}
+              inputMode="numeric"
+              aria-label="Giá tối thiểu (VND)"
+              value={minPriceInput}
+              onChange={(e) => setMinPriceInput(e.target.value)}
+              placeholder="Từ (₫)"
+              className="min-h-[34px] w-28 rounded-lg border border-neutral-200 bg-neutral-50/50 px-2.5 text-xs tabular-nums focus:border-neutral-900 focus:bg-white focus:outline-none"
+            />
+            <span className="text-xs text-neutral-400">–</span>
+            <input
+              type="number"
+              min={0}
+              step={10000}
+              inputMode="numeric"
+              aria-label="Giá tối đa (VND)"
+              value={maxPriceInput}
+              onChange={(e) => setMaxPriceInput(e.target.value)}
+              placeholder="Đến (₫)"
+              className="min-h-[34px] w-28 rounded-lg border border-neutral-200 bg-neutral-50/50 px-2.5 text-xs tabular-nums focus:border-neutral-900 focus:bg-white focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="min-h-[34px] rounded-lg border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-800 hover:bg-neutral-100"
+            >
+              Áp dụng giá
+            </button>
+            {appliedMinPrice || appliedMaxPrice ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMinPriceInput("");
+                  setMaxPriceInput("");
+                  setAppliedMinPrice("");
+                  setAppliedMaxPrice("");
+                  setPage(1);
+                }}
+                className="min-h-[34px] rounded-lg px-2 text-xs text-neutral-500 underline hover:text-neutral-900"
+              >
+                Xoá giá
+              </button>
+            ) : null}
+          </form>
+        </div>
       </div>
 
       {error ? (
@@ -246,6 +413,10 @@ export function CatalogBrowser() {
               setSelectedSize("");
               setSearchInput("");
               setAppliedQuery("");
+              setMinPriceInput("");
+              setMaxPriceInput("");
+              setAppliedMinPrice("");
+              setAppliedMaxPrice("");
               setPage(1);
             }}
             className="mt-3 min-h-[40px] rounded-lg border border-neutral-300 px-4 text-xs font-medium hover:bg-neutral-100"
