@@ -159,6 +159,9 @@ async def _order_response(
         paid_at=order["paid_at"],
         receipt_signature=order["receipt_signature"],
         receipt_pdf_path=f"/api/v1/orders/{order['id']}/receipt.pdf",
+        customer_phone=(
+            order["shipping_recipient"] if "shipping_recipient" in order else None
+        ),
         items=[
             PosOrderLine(
                 order_item_id=ln["id"],
@@ -217,6 +220,7 @@ async def create_order(
             cashier_id=user.user_id,
             subtotal_vnd=subtotal,
             ip_hmac=ip_hmac,
+            customer_phone=body.customer_phone,
         )
 
         discount = 0

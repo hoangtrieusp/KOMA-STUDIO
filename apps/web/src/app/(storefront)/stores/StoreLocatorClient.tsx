@@ -244,6 +244,17 @@ export function StoreLocatorClient() {
                   {store.address ? (
                     <p className="mt-2 text-sm text-neutral-700">{store.address}</p>
                   ) : null}
+                  {store.phone ? (
+                    <p className="mt-1 text-xs text-neutral-700">
+                      Hotline:{" "}
+                      <a
+                        href={`tel:${store.phone.replace(/\s+/g, "")}`}
+                        className="font-medium text-neutral-900 underline underline-offset-2 hover:text-emerald-700"
+                      >
+                        {store.phone}
+                      </a>
+                    </p>
+                  ) : null}
                   {hours ? (
                     <p className="mt-1 text-xs text-neutral-500">Giờ mở cửa: {hours}</p>
                   ) : null}

@@ -37,6 +37,10 @@ interface AdminOrderItem {
   total_vnd: number;
   shipping_recipient?: string | null;
   shipping_address?: string | null;
+  carrier_name?: string | null;
+  tracking_code?: string | null;
+  tracking_url?: string | null;
+  estimated_delivery_date?: string | null;
   has_receipt_signature: boolean;
   created_at: string;
 }
@@ -248,6 +252,18 @@ export function OrdersManager() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<AdminOrderItem | null>(null);
+  const [carrierName, setCarrierName] = useState("");
+  const [trackingCode, setTrackingCode] = useState("");
+  const [trackingUrl, setTrackingUrl] = useState("");
+  const [estimatedDeliveryDate, setEstimatedDeliveryDate] = useState("");
+
+  function openOrderDetail(order: AdminOrderItem | null) {
+    setSelectedOrder(order);
+    setCarrierName(order?.carrier_name ?? "");
+    setTrackingCode(order?.tracking_code ?? "");
+    setTrackingUrl(order?.tracking_url ?? "");
+    setEstimatedDeliveryDate(order?.estimated_delivery_date ?? "");
+  }
   const [orderNote, setOrderNote] = useState("");
   const [returnNotes, setReturnNotes] = useState<Record<string, string>>({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -437,17 +453,39 @@ export function OrdersManager() {
     nextStatus: string,
     markPaid = false,
     noteText = "",
+    tracking?: {
+      carrier_name?: string;
+      tracking_code?: string;
+      tracking_url?: string;
+      estimated_delivery_date?: string;
+    },
   ) {
     setBusyId(orderId);
     setMessage(null);
     setError(null);
     try {
-      const payload: { status: string; mark_paid: boolean; note?: string } = {
+      const payload: {
+        status: string;
+        mark_paid: boolean;
+        note?: string;
+        carrier_name?: string;
+        tracking_code?: string;
+        tracking_url?: string;
+        estimated_delivery_date?: string;
+      } = {
         status: nextStatus,
         mark_paid: markPaid,
       };
       const cleanNote = noteText.trim();
       if (cleanNote) payload.note = cleanNote;
+      const cleanCarrier = tracking?.carrier_name?.trim();
+      const cleanCode = tracking?.tracking_code?.trim();
+      const cleanUrl = tracking?.tracking_url?.trim();
+      const cleanEta = tracking?.estimated_delivery_date?.trim();
+      if (cleanCarrier) payload.carrier_name = cleanCarrier;
+      if (cleanCode) payload.tracking_code = cleanCode;
+      if (cleanUrl) payload.tracking_url = cleanUrl;
+      if (cleanEta) payload.estimated_delivery_date = cleanEta;
 
       const res = await fetch(
         `/api/backend/api/v1/admin/orders/${encodeURIComponent(orderId)}/status`,
@@ -467,7 +505,7 @@ export function OrdersManager() {
         return;
       }
       const nextLabel = STATUS_META[nextStatus]?.label ?? nextStatus;
-      setMessage(`Đã cập nhật trạng thái đơn sang "${nextLabel}".`);
+      setMessage(`Đã cập nhật đơn hàng ("${nextLabel}").`);
       setOrderNote("");
       setSelectedOrder((prev) =>
         prev && prev.id === orderId
@@ -476,6 +514,10 @@ export function OrdersManager() {
               status: nextStatus,
               payment_status: markPaid ? "PAID" : prev.payment_status,
               has_receipt_signature: markPaid ? true : prev.has_receipt_signature,
+              carrier_name: cleanCarrier ?? prev.carrier_name,
+              tracking_code: cleanCode ?? prev.tracking_code,
+              tracking_url: cleanUrl ?? prev.tracking_url,
+              estimated_delivery_date: cleanEta ?? prev.estimated_delivery_date,
             }
           : prev,
       );
@@ -959,7 +1001,7 @@ export function OrdersManager() {
                           <button
                             type="button"
                             onClick={() => {
-                              setSelectedOrder(order);
+                              openOrderDetail(order);
                               setOrderNote("");
                             }}
                             className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-stone-200 bg-white px-2.5 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
@@ -1302,6 +1344,108 @@ export function OrdersManager() {
               </div>
             </dl>
 
+            {/* Thông tin vận chuyển / mã vận đơn */}
+            {selectedOrder.fulfillment_method === "DELIVERY" ? (
+              <div className="mt-4 space-y-2.5 border-t border-stone-100 pt-3">
+                <p className="text-[11px] font-semibold text-stone-700">
+                  Thông tin vận chuyển &amp; mã vận đơn
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="order-carrier"
+                      className="block text-[11px] font-medium text-stone-600"
+                    >
+                      Nhà vận chuyển
+                    </label>
+                    <select
+                      id="order-carrier"
+                      value={carrierName}
+                      onChange={(e) => setCarrierName(e.target.value)}
+                      className="mt-1 min-h-[36px] w-full rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 text-xs focus:border-stone-900 focus:bg-white focus:outline-none"
+                    >
+                      <option value="">-- Chọn đơn vị --</option>
+                      <option value="GHN">Giao Hàng Nhanh (GHN)</option>
+                      <option value="GHTK">Giao Hàng Tiết Kiệm (GHTK)</option>
+                      <option value="Viettel Post">Viettel Post</option>
+                      <option value="J&T Express">J&amp;T Express</option>
+                      <option value="KOMA Express">Giao nội bộ KOMA</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="order-tracking-code"
+                      className="block text-[11px] font-medium text-stone-600"
+                    >
+                      Mã vận đơn
+                    </label>
+                    <input
+                      id="order-tracking-code"
+                      type="text"
+                      value={trackingCode}
+                      onChange={(e) => setTrackingCode(e.target.value)}
+                      placeholder="VD: GHN8829103"
+                      className="mt-1 min-h-[36px] w-full rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 font-mono text-xs focus:border-stone-900 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="order-tracking-url"
+                      className="block text-[11px] font-medium text-stone-600"
+                    >
+                      Link tra cứu (tuỳ chọn)
+                    </label>
+                    <input
+                      id="order-tracking-url"
+                      type="url"
+                      value={trackingUrl}
+                      onChange={(e) => setTrackingUrl(e.target.value)}
+                      placeholder="https://donhang.ghn.vn/..."
+                      className="mt-1 min-h-[36px] w-full rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 text-xs focus:border-stone-900 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="order-eta"
+                      className="block text-[11px] font-medium text-stone-600"
+                    >
+                      Dự kiến giao
+                    </label>
+                    <input
+                      id="order-eta"
+                      type="date"
+                      value={estimatedDeliveryDate}
+                      onChange={(e) => setEstimatedDeliveryDate(e.target.value)}
+                      className="mt-1 min-h-[36px] w-full rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 text-xs focus:border-stone-900 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={busyId === selectedOrder.id || (!carrierName.trim() && !trackingCode.trim())}
+                    onClick={() =>
+                      void handleOrderStatus(
+                        selectedOrder.id,
+                        selectedOrder.status,
+                        false,
+                        orderNote,
+                        {
+                          carrier_name: carrierName,
+                          tracking_code: trackingCode,
+                          tracking_url: trackingUrl,
+                          estimated_delivery_date: estimatedDeliveryDate,
+                        },
+                      )
+                    }
+                    className="min-h-[34px] rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-800 hover:bg-stone-100 disabled:opacity-40"
+                  >
+                    Lưu vận đơn
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
             {/* Ghi chú vận hành */}
             <div className="mt-4 border-t border-stone-100 pt-3">
               <label
@@ -1378,6 +1522,14 @@ export function OrdersManager() {
                         : "SHIPPING",
                       false,
                       orderNote,
+                      selectedOrder.fulfillment_method === "DELIVERY"
+                        ? {
+                            carrier_name: carrierName,
+                            tracking_code: trackingCode,
+                            tracking_url: trackingUrl,
+                            estimated_delivery_date: estimatedDeliveryDate,
+                          }
+                        : undefined,
                     )
                   }
                   className="min-h-[36px] rounded-lg bg-stone-900 px-3.5 text-xs font-medium text-white hover:bg-stone-700 disabled:opacity-50"

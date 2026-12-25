@@ -282,9 +282,27 @@ async def list_admin_orders(
         SELECT o.id, o.order_code, o.channel, o.fulfillment_method,
                o.warehouse_id, w.code AS warehouse_code, o.status, o.payment_status,
                o.subtotal_vnd, o.discount_amount, o.shipping_fee_vnd, o.total_vnd,
-               o.shipping_recipient, o.shipping_address, o.receipt_signature, o.created_at
+               o.shipping_recipient, o.shipping_address, o.receipt_signature, o.created_at,
+               trk.carrier_name, trk.tracking_code, trk.tracking_url,
+               trk.estimated_delivery_date
         FROM public.orders o
         JOIN public.warehouses w ON w.id = o.warehouse_id
+        LEFT JOIN LATERAL (
+            SELECT NULLIF(ae.payload->>'carrier_name', '') AS carrier_name,
+                   NULLIF(ae.payload->>'tracking_code', '') AS tracking_code,
+                   NULLIF(ae.payload->>'tracking_url', '') AS tracking_url,
+                   NULLIF(ae.payload->>'estimated_delivery_date', '') AS estimated_delivery_date
+            FROM public.audit_events ae
+            WHERE ae.entity_type = 'order'
+              AND ae.entity_id = o.id
+              AND ae.action = 'ORDER_STATUS_UPDATED'
+              AND (
+                  NULLIF(ae.payload->>'tracking_code', '') IS NOT NULL
+                  OR NULLIF(ae.payload->>'carrier_name', '') IS NOT NULL
+              )
+            ORDER BY ae.created_at DESC, ae.id DESC
+            LIMIT 1
+        ) trk ON TRUE
         """
         + _ORDER_FILTER
         + "ORDER BY o.created_at DESC, o.id DESC LIMIT $6 OFFSET $7",

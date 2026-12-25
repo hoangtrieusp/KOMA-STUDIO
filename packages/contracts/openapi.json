@@ -540,6 +540,17 @@
       },
       "AdminOrderItem": {
         "properties": {
+          "carrier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carrier Name"
+          },
           "channel": {
             "title": "Channel",
             "type": "string"
@@ -556,6 +567,17 @@
             "title": "Discount Amount Vnd",
             "type": "integer",
             "x-currency": "VND"
+          },
+          "estimated_delivery_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Delivery Date"
           },
           "fulfillment_method": {
             "title": "Fulfillment Method",
@@ -629,6 +651,28 @@
             "type": "integer",
             "x-currency": "VND"
           },
+          "tracking_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Code"
+          },
+          "tracking_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Url"
+          },
           "warehouse_code": {
             "title": "Warehouse Code",
             "type": "string"
@@ -695,6 +739,30 @@
       },
       "AdminOrderStatusUpdateRequest": {
         "properties": {
+          "carrier_name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carrier Name"
+          },
+          "estimated_delivery_date": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Delivery Date"
+          },
           "mark_paid": {
             "default": false,
             "title": "Mark Paid",
@@ -728,6 +796,30 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "tracking_code": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Code"
+          },
+          "tracking_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Url"
           }
         },
         "required": [
@@ -741,6 +833,28 @@
           "audit_event_hash": {
             "title": "Audit Event Hash",
             "type": "string"
+          },
+          "carrier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carrier Name"
+          },
+          "estimated_delivery_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Delivery Date"
           },
           "id": {
             "format": "uuid",
@@ -758,6 +872,28 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "tracking_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Code"
+          },
+          "tracking_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Url"
           }
         },
         "required": [
@@ -2963,6 +3099,102 @@
           "file"
         ],
         "title": "Body_ai_inference_visual_search",
+        "type": "object"
+      },
+      "BranchAvailabilityItem": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "opening_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Hours"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "stock_status": {
+            "enum": [
+              "IN_STOCK",
+              "LOW_STOCK",
+              "OUT_OF_STOCK"
+            ],
+            "title": "Stock Status",
+            "type": "string"
+          },
+          "supports_bopis": {
+            "title": "Supports Bopis",
+            "type": "boolean"
+          },
+          "total_available": {
+            "title": "Total Available",
+            "type": "integer"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/StoreVariantStock"
+            },
+            "title": "Variants",
+            "type": "array"
+          },
+          "warehouse_id": {
+            "format": "uuid",
+            "title": "Warehouse Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouse_id",
+          "code",
+          "name",
+          "supports_bopis",
+          "total_available",
+          "stock_status",
+          "variants"
+        ],
+        "title": "BranchAvailabilityItem",
         "type": "object"
       },
       "BranchBreakdownItem": {
@@ -5876,6 +6108,17 @@
       },
       "OrderDetail": {
         "properties": {
+          "carrier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carrier Name"
+          },
           "channel": {
             "title": "Channel",
             "type": "string"
@@ -5892,6 +6135,17 @@
             "title": "Discount Vnd",
             "type": "integer",
             "x-currency": "VND"
+          },
+          "estimated_delivery_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Delivery Date"
           },
           "fulfillment_method": {
             "title": "Fulfillment Method",
@@ -5961,6 +6215,28 @@
             "title": "Total Vnd",
             "type": "integer",
             "x-currency": "VND"
+          },
+          "tracking_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Code"
+          },
+          "tracking_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Url"
           },
           "voucher_code": {
             "anyOf": [
@@ -6135,6 +6411,17 @@
       },
       "OrderSummary": {
         "properties": {
+          "carrier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carrier Name"
+          },
           "channel": {
             "title": "Channel",
             "type": "string"
@@ -6143,6 +6430,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "estimated_delivery_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Delivery Date"
           },
           "id": {
             "format": "uuid",
@@ -6168,6 +6466,28 @@
             "title": "Total Vnd",
             "type": "integer",
             "x-currency": "VND"
+          },
+          "tracking_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Code"
+          },
+          "tracking_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Url"
           }
         },
         "required": [
@@ -6906,6 +7226,18 @@
       },
       "PosOrderRequest": {
         "properties": {
+          "customer_phone": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Phone"
+          },
           "idempotency_key": {
             "maxLength": 64,
             "minLength": 8,
@@ -6964,6 +7296,17 @@
       },
       "PosOrderResponse": {
         "properties": {
+          "customer_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Phone"
+          },
           "discount_vnd": {
             "format": "int64",
             "maximum": 9007199254740991.0,
@@ -7323,6 +7666,27 @@
             "title": "Name",
             "type": "string"
           },
+          "return_policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Policy"
+          },
+          "size_guide": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SizeGuideOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
@@ -7468,6 +7832,33 @@
           "page_size"
         ],
         "title": "ProductListResponse",
+        "type": "object"
+      },
+      "ProductStoreAvailabilityResponse": {
+        "properties": {
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/BranchAvailabilityItem"
+            },
+            "title": "Branches",
+            "type": "array"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "slug",
+          "branches"
+        ],
+        "title": "ProductStoreAvailabilityResponse",
         "type": "object"
       },
       "ProductSummary": {
@@ -9036,6 +9427,121 @@
         "title": "ShiftSummaryResponse",
         "type": "object"
       },
+      "SizeGuideOut": {
+        "properties": {
+          "category_group": {
+            "enum": [
+              "tops",
+              "bottoms",
+              "accessories"
+            ],
+            "title": "Category Group",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SizeGuideRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "unit": {
+            "default": "cm",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category_group",
+          "rows",
+          "note"
+        ],
+        "title": "SizeGuideOut",
+        "type": "object"
+      },
+      "SizeGuideRow": {
+        "properties": {
+          "chest_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chest Cm"
+          },
+          "height_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Cm"
+          },
+          "hip_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hip Cm"
+          },
+          "length_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length Cm"
+          },
+          "size": {
+            "title": "Size",
+            "type": "string"
+          },
+          "waist_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waist Cm"
+          },
+          "weight_kg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Kg"
+          }
+        },
+        "required": [
+          "size"
+        ],
+        "title": "SizeGuideRow",
+        "type": "object"
+      },
       "SizeStockCell": {
         "additionalProperties": false,
         "properties": {
@@ -9262,6 +9768,17 @@
             ],
             "title": "Address"
           },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -9330,6 +9847,17 @@
             ],
             "title": "Opening Hours"
           },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
           "supports_bopis": {
             "title": "Supports Bopis",
             "type": "boolean"
@@ -9342,6 +9870,50 @@
           "supports_bopis"
         ],
         "title": "StoreLocationItem",
+        "type": "object"
+      },
+      "StoreVariantStock": {
+        "properties": {
+          "available_qty": {
+            "title": "Available Qty",
+            "type": "integer"
+          },
+          "color": {
+            "title": "Color",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "string"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "stock_status": {
+            "enum": [
+              "IN_STOCK",
+              "LOW_STOCK",
+              "OUT_OF_STOCK"
+            ],
+            "title": "Stock Status",
+            "type": "string"
+          },
+          "variant_id": {
+            "format": "uuid",
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "sku",
+          "color",
+          "size",
+          "available_qty",
+          "stock_status"
+        ],
+        "title": "StoreVariantStock",
         "type": "object"
       },
       "SystemAlertPayload": {
@@ -15502,8 +16074,47 @@
             }
           },
           {
+            "description": "Slug danh mục (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy)",
             "in": "query",
             "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Slug danh mục (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy)",
+              "title": "Category"
+            }
+          },
+          {
+            "description": "Màu sắc (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy)",
+            "in": "query",
+            "name": "color",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Màu sắc (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy)",
+              "title": "Color"
+            }
+          },
+          {
+            "description": "Kích cỡ (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy)",
+            "in": "query",
+            "name": "size",
             "required": false,
             "schema": {
               "anyOf": [
@@ -15515,40 +16126,7 @@
                   "type": "null"
                 }
               ],
-              "title": "Category"
-            }
-          },
-          {
-            "in": "query",
-            "name": "color",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 50,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Color"
-            }
-          },
-          {
-            "in": "query",
-            "name": "size",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 20,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
+              "description": "Kích cỡ (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy)",
               "title": "Size"
             }
           },
@@ -15596,7 +16174,9 @@
                 "newest",
                 "price_asc",
                 "price_desc",
-                "name"
+                "name",
+                "best_selling",
+                "rating_desc"
               ],
               "title": "Sort",
               "type": "string"
@@ -15747,6 +16327,78 @@
         ]
       }
     },
+    "/api/v1/catalog/products/{slug}/store-availability": {
+      "get": {
+        "operationId": "catalog_get_product_store_availability",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductStoreAvailabilityResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Get Product Store Availability",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/api/v1/catalog/stores": {
       "get": {
         "operationId": "catalog_list_stores",
@@ -15785,6 +16437,51 @@
                 }
               ],
               "title": "Lng"
+            }
+          },
+          {
+            "description": "Bao gồm kho tổng nội bộ (mặc định ẩn kho tổng HUB trên trang cửa hàng)",
+            "in": "query",
+            "name": "include_hubs",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Bao gồm kho tổng nội bộ (mặc định ẩn kho tổng HUB trên trang cửa hàng)",
+              "title": "Include Hubs",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "city",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supports_bopis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supports Bopis"
             }
           }
         ],

@@ -49,6 +49,29 @@ interface ProductView {
   variants: VariantView[];
 }
 
+interface BranchVariantStock {
+  variant_id: string;
+  sku: string;
+  color: string;
+  size: string;
+  available_qty: number;
+  stock_status: "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
+}
+
+interface BranchAvailability {
+  warehouse_id: string;
+  code: string;
+  name: string;
+  city?: string | null;
+  address?: string | null;
+  phone?: string | null;
+  opening_hours?: string | null;
+  supports_bopis: boolean;
+  total_available: number;
+  stock_status: "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
+  variants: BranchVariantStock[];
+}
+
 export interface ProductDetailProps {
   slug: string;
 }
@@ -156,6 +179,8 @@ export function ProductDetail({ slug }: ProductDetailProps) {
   const [qty, setQty] = useState(1);
   const [addedBanner, setAddedBanner] = useState<string | null>(null);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
+  const [branches, setBranches] = useState<BranchAvailability[]>([]);
+  const [branchesLoading, setBranchesLoading] = useState(true);
   const [reviewSummary, setReviewSummary] = useState<{
     total: number;
     averageRating: number | null;
@@ -167,6 +192,26 @@ export function ProductDetail({ slug }: ProductDetailProps) {
     },
     [],
   );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/backend/api/v1/catalog/products/${encodeURIComponent(slug)}/store-availability`, {
+      credentials: "include",
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { branches?: BranchAvailability[] } | null) => {
+        if (!controller.signal.aborted && payload && Array.isArray(payload.branches)) {
+          setBranches(payload.branches);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!controller.signal.aborted) setBranchesLoading(false);
+      });
+    return () => controller.abort();
+  }, [slug, reloadSeq]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -727,6 +772,96 @@ export function ProductDetail({ slug }: ProductDetailProps) {
               </span>
             </div>
           </div>
+
+          <section
+            aria-label="Tồn kho tại hệ thống cửa hàng"
+            className="rounded-xl border border-neutral-200 bg-white p-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold text-neutral-900">
+                <Store className="h-3.5 w-3.5 text-neutral-700" aria-hidden="true" />
+                Tồn kho tại cửa hàng
+                {selectedVariant ? (
+                  <span className="font-normal text-neutral-500">
+                    ({selectedVariant.color} / {selectedVariant.size})
+                  </span>
+                ) : null}
+              </h2>
+              <Link
+                href="/stores"
+                className="text-[11px] font-medium text-neutral-600 underline hover:text-neutral-950"
+              >
+                Xem bản đồ
+              </Link>
+            </div>
+            {branchesLoading ? (
+              <p className="mt-2.5 text-xs text-neutral-500">Đang kiểm tra tồn kho chi nhánh…</p>
+            ) : branches.length === 0 ? (
+              <p className="mt-2.5 text-xs text-neutral-500">
+                Chưa có dữ liệu tồn kho theo chi nhánh.
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-neutral-100 text-xs">
+                {branches.map((branch) => {
+                  const matchedVariant = selectedVariant
+                    ? branch.variants.find((v) => v.variant_id === selectedVariant.id)
+                    : undefined;
+                  const qtyAtBranch = matchedVariant
+                    ? matchedVariant.available_qty
+                    : branch.total_available;
+                  const statusAtBranch = matchedVariant
+                    ? matchedVariant.stock_status
+                    : branch.stock_status;
+                  const badgeClass =
+                    statusAtBranch === "IN_STOCK"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : statusAtBranch === "LOW_STOCK"
+                        ? "bg-amber-50 text-amber-800 border-amber-200"
+                        : "bg-neutral-100 text-neutral-500 border-neutral-200";
+                  const badgeText =
+                    statusAtBranch === "IN_STOCK"
+                      ? `Còn hàng (${qtyAtBranch})`
+                      : statusAtBranch === "LOW_STOCK"
+                        ? `Sắp hết (${qtyAtBranch})`
+                        : "Hết hàng";
+
+                  return (
+                    <li
+                      key={branch.code}
+                      className="flex flex-wrap items-start justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-neutral-900">{branch.name}</span>
+                          {branch.supports_bopis ? (
+                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                              Nhận tại CH
+                            </span>
+                          ) : null}
+                        </div>
+                        {branch.address ? (
+                          <p className="mt-0.5 text-[11px] text-neutral-500">{branch.address}</p>
+                        ) : null}
+                        {branch.phone ? (
+                          <a
+                            href={`tel:${branch.phone.replace(/\s+/g, "")}`}
+                            className="mt-0.5 inline-block text-[11px] font-medium text-neutral-700 underline underline-offset-2 hover:text-neutral-950"
+                          >
+                            Hotline: {branch.phone}
+                          </a>
+                        ) : null}
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums ${badgeClass}`}
+                      >
+                        {badgeText}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
 
           <details className="rounded-xl border border-neutral-200 bg-white px-4 py-3 text-xs text-neutral-700">
             <summary className="cursor-pointer font-semibold text-neutral-900">
