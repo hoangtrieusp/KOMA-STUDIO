@@ -14,7 +14,18 @@ def _no_nul(value: str) -> str:
 
 Text = Annotated[str, AfterValidator(_no_nul)]
 EventType = Literal[
-    "page_view", "product_view", "click", "add_to_cart", "begin_checkout", "purchase"
+    "page_view",
+    "product_view",
+    "click",
+    "add_to_cart",
+    "begin_checkout",
+    "purchase",
+    "PAGE_VIEW",
+    "VIEW_PRODUCT",
+    "CLICK",
+    "ADD_TO_CART",
+    "CHECKOUT",
+    "PURCHASE",
 ]
 
 

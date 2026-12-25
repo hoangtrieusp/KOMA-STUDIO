@@ -413,3 +413,36 @@ class MarketplaceWebhookOrderResponse(BaseModel):
     hmac_verified: bool
     audit_event_hash: str | None = None
     message: str
+
+
+NotificationChannel = Literal["EMAIL", "SMS"]
+NotificationTrigger = Literal[
+    "ORDER_CONFIRMED",
+    "BOPIS_READY",
+    "POST_DELIVERY_CARE",
+    "VOUCHER_FOLLOWUP",
+]
+
+
+class PostPurchaseNotificationSendRequest(BaseModel):
+    order_code: str = Field(min_length=3, max_length=64)
+    channel: NotificationChannel
+    trigger: NotificationTrigger = "POST_DELIVERY_CARE"
+    recipient: Text = Field(min_length=5, max_length=254)
+    message: Text | None = Field(default=None, max_length=500)
+
+
+class PostPurchaseNotificationItem(BaseModel):
+    id: UUID
+    order_code: str
+    channel: NotificationChannel
+    trigger: NotificationTrigger
+    recipient_masked: str
+    status: Literal["SENT_BREVO", "SIMULATED_SMS", "SIMULATED_EMAIL", "FAILED"]
+    message_preview: str
+    created_at: datetime
+
+
+class PostPurchaseNotificationListResponse(BaseModel):
+    items: list[PostPurchaseNotificationItem]
+    total: int

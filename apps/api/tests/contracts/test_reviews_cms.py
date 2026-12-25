@@ -218,6 +218,7 @@ def test_tracking_event_persists_utm_attribution_without_jwt(client: TestClient)
         insert_args = [a for q, a in pool.conn.queries if "INSERT INTO public.user_events" in q]
         # Param order: user_id, session_id, event_type, surface, rec_request_id,
         # variant_id, ip_hmac, utm_source, utm_medium, utm_campaign, utm_content, ref_code.
+        assert insert_args[0][2] == "VIEW_PRODUCT"
         assert insert_args[0][7] == "facebook"
         assert insert_args[0][11] == "KOMA-AFF-01"
         # Raw IP is never persisted: only an opaque HMAC is stored.

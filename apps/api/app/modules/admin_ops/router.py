@@ -40,6 +40,9 @@ from app.modules.admin_ops.schemas import (
     MarketplaceWebhookOrderRequest,
     MarketplaceWebhookOrderResponse,
     ModulePingResponse,
+    PostPurchaseNotificationItem,
+    PostPurchaseNotificationListResponse,
+    PostPurchaseNotificationSendRequest,
     QcAlertListResponse,
     VoucherCreateRequest,
     VoucherCreateResponse,
@@ -55,8 +58,10 @@ from app.modules.admin_ops.service import (
     list_admin_returns,
     list_anomaly_alerts,
     list_audit_events,
+    list_post_purchase_notifications,
     list_qc_alerts,
     review_admin_return,
+    send_post_purchase_notification,
     triage_anomaly_alert,
     update_admin_order_status,
     update_admin_product,
@@ -480,6 +485,40 @@ async def admin_marketplace_webhook_simulate_endpoint(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
 ) -> MarketplaceWebhookOrderResponse:
     return await simulate_marketplace_webhook_order(pool, user=user, payload=payload)
+
+
+@router.get(
+    "/marketing/notifications",
+    operation_id="admin_post_purchase_notifications_list",
+    response_model=PostPurchaseNotificationListResponse,
+    responses={403: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+async def admin_post_purchase_notifications_list_endpoint(
+    _user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> PostPurchaseNotificationListResponse:
+    return await list_post_purchase_notifications(pool, limit=limit)
+
+
+@router.post(
+    "/marketing/notifications/send",
+    operation_id="admin_post_purchase_notification_send",
+    response_model=PostPurchaseNotificationItem,
+    status_code=201,
+    responses={
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def admin_post_purchase_notification_send_endpoint(
+    payload: PostPurchaseNotificationSendRequest,
+    user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> PostPurchaseNotificationItem:
+    return await send_post_purchase_notification(pool, user=user, payload=payload)
 
 
 webhook_router = APIRouter(prefix="/webhooks/marketplace", tags=["marketplace-webhooks"])

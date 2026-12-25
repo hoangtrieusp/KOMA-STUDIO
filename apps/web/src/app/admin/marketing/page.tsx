@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getServerAdminSession } from "@/lib/server/admin-session";
 import { VoucherForm } from "./VoucherForm";
 import { AffiliateForm } from "./AffiliateForm";
+import { PostPurchaseLogPanel } from "./PostPurchaseLogPanel";
 
 export const metadata: Metadata = {
   title: "Khuyến mãi & đối tác | KOMA STUDIO",
@@ -41,6 +42,9 @@ export default async function AdminMarketingPage() {
           <AffiliateForm />
         </Suspense>
       </div>
+      <Suspense fallback={<p className="mt-6 text-sm text-stone-500">Đang tải nhật ký hậu mãi…</p>}>
+        <PostPurchaseLogPanel />
+      </Suspense>
     </main>
   );
 }

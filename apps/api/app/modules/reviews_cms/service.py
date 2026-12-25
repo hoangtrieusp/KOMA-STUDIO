@@ -162,6 +162,24 @@ async def product_aspect_summary(pool: asyncpg.Pool, product_id: UUID) -> Aspect
     )
 
 
+_CANONICAL_EVENT_TYPE: dict[str, str] = {
+    "page_view": "PAGE_VIEW",
+    "product_view": "VIEW_PRODUCT",
+    "view_product": "VIEW_PRODUCT",
+    "click": "CLICK",
+    "add_to_cart": "ADD_TO_CART",
+    "begin_checkout": "CHECKOUT",
+    "checkout": "CHECKOUT",
+    "purchase": "PURCHASE",
+}
+
+
+def normalize_event_type(raw: str) -> str:
+    """Normalize incoming tracking event types to canonical UPPERCASE keys."""
+    key = raw.strip().lower()
+    return _CANONICAL_EVENT_TYPE.get(key, raw.strip().upper())
+
+
 async def record_tracking_event(
     pool: asyncpg.Pool,
     *,
@@ -169,13 +187,15 @@ async def record_tracking_event(
     payload: TrackingEventRequest,
     ip_hmac: str,
 ) -> TrackingEventResponse:
+    event_data = payload.model_dump()
+    event_data["event_type"] = normalize_event_type(str(event_data["event_type"]))
     try:
         async with pool.acquire() as conn:
             event_id = await repo.insert_event(
                 conn,
                 user_id=user.user_id if user else None,
                 ip_hmac=ip_hmac,
-                **payload.model_dump(),
+                **event_data,
             )
     except asyncpg.ForeignKeyViolationError:
         raise_api_error(422, ErrorCode.VALIDATION_ERROR, "Unknown variant_id")

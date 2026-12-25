@@ -53,6 +53,8 @@ from app.modules.analytics_bi.schemas import (
     OverviewKPIs,
     OverviewResponse,
     QcProductAlertItem,
+    RopoBranchBreakdownItem,
+    RopoSummary,
     RoundingMeta,
     SampleReviewItem,
     SecurityHealthResponse,
@@ -1157,6 +1159,10 @@ async def get_funnel_analytics(
         affiliate_rows = await repo.fetch_affiliate_partners(
             start_date=start_date, end_date=end_date
         )
+        ropo_row = await repo.fetch_ropo_summary(start_date=start_date, end_date=end_date)
+        ropo_branch_rows = await repo.fetch_ropo_branch_breakdown(
+            start_date=start_date, end_date=end_date
+        )
 
     pv = int(totals_row["page_views"]) if totals_row else 0
     prod_v = int(totals_row["product_views"]) if totals_row else 0
@@ -1231,6 +1237,34 @@ async def get_funnel_analytics(
         for r in affiliate_rows
     ]
 
+    ropo_summary: RopoSummary | None = None
+    if ropo_row is not None and "bopis_orders" in ropo_row:
+        web_orders = int(ropo_row["web_orders"] or 0)
+        bopis_orders = int(ropo_row["bopis_orders"] or 0)
+        bopis_rev = int(ropo_row["bopis_revenue_vnd"] or 0)
+        ropo_orders = int(ropo_row["ropo_assisted_orders"] or 0)
+        ropo_rev = int(ropo_row["ropo_assisted_revenue_vnd"] or 0)
+        online_res = int(ropo_row["online_researchers"] or 0)
+        ropo_summary = RopoSummary(
+            bopis_orders=bopis_orders,
+            bopis_revenue_vnd=bopis_rev,
+            bopis_share_of_web_pct=_safe_pct(bopis_orders, web_orders),
+            ropo_assisted_orders=ropo_orders,
+            ropo_assisted_revenue_vnd=ropo_rev,
+            ropo_conversion_rate_pct=_safe_pct(ropo_orders, online_res),
+            branch_breakdown=[
+                RopoBranchBreakdownItem(
+                    warehouse_code=str(b["warehouse_code"]),
+                    warehouse_name=str(b["warehouse_name"]),
+                    bopis_orders=int(b["bopis_orders"] or 0),
+                    bopis_revenue_vnd=int(b["bopis_revenue_vnd"] or 0),
+                    ropo_assisted_orders=int(b["ropo_assisted_orders"] or 0),
+                )
+                for b in ropo_branch_rows
+                if "warehouse_code" in b
+            ],
+        )
+
     return FunnelResponse(
         start_date=start_date,
         end_date=end_date,
@@ -1240,6 +1274,7 @@ async def get_funnel_analytics(
         utm_breakdown=utm_breakdown,
         daily_funnel=daily_funnel,
         affiliate_partners=affiliate_partners,
+        ropo_summary=ropo_summary,
     )
 
 

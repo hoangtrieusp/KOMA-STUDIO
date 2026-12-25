@@ -34,6 +34,7 @@ const ADMIN_NAV_LINKS = [
   { href: "/admin/marketplace", label: "Sàn TMĐT", exact: false },
   { href: "/admin/orders", label: "Đơn hàng", exact: false },
   { href: "/admin/inventory", label: "Tồn kho", exact: false },
+  { href: "/admin/marketing", label: "Hậu mãi", exact: false },
 ] as const;
 
 export function AdminTopBar() {
