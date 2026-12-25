@@ -164,10 +164,12 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-stone-900">
-            {isOrders ? "Xu hướng số đơn hàng theo ngày" : "Xu hướng doanh thu theo ngày"}
+            {isOrders ? "Xu hướng số đơn hàng theo ngày" : "Xu hướng doanh thu gộp theo ngày"}
           </h2>
           <p className="mt-0.5 text-xs text-stone-500">
-            Diễn biến {isOrders ? "số đơn hàng" : "doanh thu"} trong {formatInt(dailySeries.length)} ngày · Di chuột hoặc chạm để xem chi tiết đa chiều
+            {isOrders
+              ? `Diễn biến số đơn hàng trong ${formatInt(dailySeries.length)} ngày · Di chuột hoặc chạm để xem chi tiết đa chiều`
+              : `Diễn biến doanh thu gộp theo ngày trong ${formatInt(dailySeries.length)} ngày (trước hoàn tiền; thẻ KPI trên hiển thị doanh thu thuần)`}
           </p>
         </div>
 
@@ -270,17 +272,17 @@ export function RevenueChart({ dailySeries, previousDailySeries = [] }: RevenueC
             axisLine={false}
             tickFormatter={(v: number) => (isOrders ? `${formatInt(v)}` : formatVndCompact(v))}
           />
-          <Tooltip content={renderTooltip} cursor={{ stroke: "#a8a29e", strokeDasharray: "3 3" }} />
+          <Tooltip content={renderTooltip} cursor={{ stroke: "#78716c", strokeDasharray: "3 3" }} />
           {showPrevious && hasPrevious ? (
             <Line
               type="monotone"
               dataKey="prevVal"
               name="Kỳ trước"
-              stroke="#a8a29e"
+              stroke="#78716c"
               strokeWidth={1.75}
               strokeDasharray="4 4"
               dot={false}
-              activeDot={{ r: 4, fill: "#78716c", stroke: "#ffffff", strokeWidth: 1.5 }}
+              activeDot={{ r: 4, fill: "#57534e", stroke: "#ffffff", strokeWidth: 1.5 }}
               isAnimationActive={false}
             />
           ) : null}

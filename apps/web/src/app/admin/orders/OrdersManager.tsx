@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -227,6 +228,8 @@ export function OrdersManager() {
   const initialStatus = (searchParams.get("status") ?? "").trim();
   const initialChannel = (searchParams.get("channel") ?? "").trim();
   const initialQ = (searchParams.get("q") ?? "").trim();
+  const drillFrom = (searchParams.get("from") ?? "").trim();
+  const drillTo = (searchParams.get("to") ?? "").trim();
 
   const [tab, setTab] = useState<"orders" | "returns">(initialTab);
   const [orders, setOrders] = useState<AdminOrderItem[]>([]);
@@ -537,6 +540,33 @@ export function OrdersManager() {
 
   return (
     <div className="space-y-5">
+      {drillFrom && drillTo ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50/90 px-4 py-2.5 text-xs text-stone-700">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-stone-900">Ngữ cảnh khoan sâu từ Báo cáo:</span>
+            <span className="rounded-md border border-stone-200 bg-white px-2 py-0.5 font-mono text-[11px] tabular-nums text-stone-800">
+              {drillFrom} → {drillTo}
+            </span>
+            {channelFilter ? (
+              <span className="rounded-md border border-stone-200 bg-white px-2 py-0.5 font-medium text-stone-800">
+                Kênh: {channelFilter}
+              </span>
+            ) : null}
+            {appliedQuery ? (
+              <span className="rounded-md border border-stone-200 bg-white px-2 py-0.5 font-medium text-stone-800">
+                Từ khóa: {appliedQuery}
+              </span>
+            ) : null}
+          </div>
+          <Link
+            href="/admin/analytics"
+            className="inline-flex min-h-[28px] items-center rounded-lg border border-stone-300 bg-white px-2.5 font-medium text-stone-800 transition-colors hover:bg-stone-100"
+          >
+            ← Quay lại Báo cáo
+          </Link>
+        </div>
+      ) : null}
+
       {/* KPI Summary Strip */}
       {tab === "orders" ? (
         <section

@@ -25,7 +25,7 @@ interface TriageFeedback {
 const SEVERITY_BADGE: Record<string, string> = {
   CRITICAL: "bg-rose-100 text-rose-900",
   HIGH: "bg-orange-100 text-orange-900",
-  MEDIUM: "bg-amber-100 text-amber-900",
+  MEDIUM: "bg-blue-100 text-blue-900",
   LOW: "bg-stone-100 text-stone-800",
 };
 
@@ -176,11 +176,45 @@ export function RiskTab({ enabled }: RiskTabProps) {
   const [feedback, setFeedback] = useState<TriageFeedback | null>(null);
   const [selectedSeverity, setSelectedSeverity] = useState<string | null>(null);
   const [selectedAnomalyType, setSelectedAnomalyType] = useState<string | null>(null);
+  const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
   const seqRef = useRef(0);
+
+  const statusCounts = useMemo(() => {
+    const counts = { ALL: 0, OPEN: 0, REVIEWING: 0, CONFIRMED: 0, FALSE_POSITIVE: 0 };
+    if (!data) return counts;
+    counts.ALL = data.alerts.length;
+    for (const alert of data.alerts) {
+      const st = alert.status.toUpperCase();
+      if (st === "OPEN") counts.OPEN += 1;
+      else if (st === "REVIEWING") counts.REVIEWING += 1;
+      else if (st === "CONFIRMED" || st === "CONFIRMED_FRAUD") counts.CONFIRMED += 1;
+      else if (st === "FALSE_POSITIVE" || st === "DISMISSED") counts.FALSE_POSITIVE += 1;
+    }
+    return counts;
+  }, [data]);
 
   const filteredAlerts = useMemo(() => {
     if (!data) return [];
     return data.alerts.filter((alert) => {
+      if (selectedStatus !== "ALL") {
+        const st = alert.status.toUpperCase();
+        if (selectedStatus === "CONFIRMED" && st !== "CONFIRMED" && st !== "CONFIRMED_FRAUD") {
+          return false;
+        }
+        if (
+          selectedStatus === "FALSE_POSITIVE" &&
+          st !== "FALSE_POSITIVE" &&
+          st !== "DISMISSED"
+        ) {
+          return false;
+        }
+        if (
+          (selectedStatus === "OPEN" || selectedStatus === "REVIEWING") &&
+          st !== selectedStatus
+        ) {
+          return false;
+        }
+      }
       if (selectedSeverity && (alert.severity ?? "").toUpperCase() !== selectedSeverity) {
         return false;
       }
@@ -192,7 +226,7 @@ export function RiskTab({ enabled }: RiskTabProps) {
       }
       return true;
     });
-  }, [data, selectedSeverity, selectedAnomalyType]);
+  }, [data, selectedStatus, selectedSeverity, selectedAnomalyType]);
 
   const retry = useCallback(() => setReloadToken((n) => n + 1), []);
 
@@ -399,7 +433,6 @@ export function RiskTab({ enabled }: RiskTabProps) {
 
       <RiskCharts
         alerts={data.alerts}
-        severityCounts={data.severity_counts}
         openAlertsCount={data.open_alerts_count}
         selectedSeverity={selectedSeverity}
         selectedAnomalyType={selectedAnomalyType}
@@ -415,7 +448,7 @@ export function RiskTab({ enabled }: RiskTabProps) {
           <div>
             <h2 className="text-base font-semibold text-stone-900">Cảnh báo an toàn vận hành</h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Hiển thị {formatInt(filteredAlerts.length)} / {formatInt(data.alerts.length)} cảnh báo gần nhất · Bấm biểu đồ phía trên để lọc chéo
+              Hiển thị {formatInt(filteredAlerts.length)} / {formatInt(data.alerts.length)} cảnh báo gần nhất · Bấm biểu đồ hoặc trạng thái để lọc chéo
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -434,6 +467,46 @@ export function RiskTab({ enabled }: RiskTabProps) {
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
+        </div>
+
+        <div
+          className="mt-3 flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Lọc theo trạng thái xử lý cảnh báo"
+        >
+          {(
+            [
+              { key: "ALL", label: "Tất cả", count: statusCounts.ALL },
+              { key: "OPEN", label: "Chờ xử lý", count: statusCounts.OPEN },
+              { key: "REVIEWING", label: "Đang xem xét", count: statusCounts.REVIEWING },
+              { key: "CONFIRMED", label: "Đã xác nhận", count: statusCounts.CONFIRMED },
+              { key: "FALSE_POSITIVE", label: "Không bất thường", count: statusCounts.FALSE_POSITIVE },
+            ] as const
+          ).map((item) => {
+            const isActive = selectedStatus === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setSelectedStatus(item.key)}
+                className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
+                  isActive
+                    ? "border-stone-900 bg-stone-900 text-white"
+                    : "border-stone-200 bg-stone-50 text-stone-700 hover:border-stone-300 hover:bg-stone-100"
+                }`}
+              >
+                <span>{item.label}</span>
+                <span
+                  className={`font-mono tabular-nums ${
+                    isActive ? "text-stone-200" : "text-stone-500"
+                  }`}
+                >
+                  {formatInt(item.count)}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {selectedSeverity || selectedAnomalyType ? (
@@ -576,10 +649,11 @@ export function RiskTab({ enabled }: RiskTabProps) {
                   <td colSpan={5} className="py-6 text-center text-sm text-stone-500">
                     {data.alerts.length > 0 ? (
                       <div className="flex flex-col items-center gap-2">
-                        <span>Không có cảnh báo nào khớp bộ lọc chéo đang chọn.</span>
+                        <span>Không có cảnh báo nào khớp bộ lọc đang chọn.</span>
                         <button
                           type="button"
                           onClick={() => {
+                            setSelectedStatus("ALL");
                             setSelectedSeverity(null);
                             setSelectedAnomalyType(null);
                           }}

@@ -39,6 +39,8 @@ interface OverviewDeepChartsProps {
   cohortSeries: CohortPointV2[];
   topProducts?: TopProductV2[];
   activeChannel?: AnalyticsChannel;
+  startDate: string;
+  endDate: string;
   onToggleChannel: (channel: AnalyticsChannel) => void;
 }
 
@@ -267,6 +269,8 @@ export function OverviewDeepCharts({
   cohortSeries,
   topProducts = [],
   activeChannel,
+  startDate,
+  endDate,
   onToggleChannel,
 }: OverviewDeepChartsProps) {
   const mixSlices = useMemo<MixSlice[]>(() => {
@@ -297,7 +301,7 @@ export function OverviewDeepCharts({
       {
         key: "guest",
         label: "Khách lẻ (Guest)",
-        color: "#d97706",
+        color: "#2563eb",
         revenue_vnd: Math.max(0, customerMix.guest_revenue_vnd),
         orders: customerMix.guest_orders,
         customers: null,
@@ -394,10 +398,21 @@ export function OverviewDeepCharts({
     );
   };
 
-  const ordersDrillBase = activeChannel
-    ? `/admin/orders?channel=${encodeURIComponent(activeChannel)}`
-    : "/admin/orders";
-  const returnsDrillHref = "/admin/orders?tab=returns";
+  const buildOrdersHref = (extra: Record<string, string | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    if (startDate) qs.set("from", startDate);
+    if (endDate) qs.set("to", endDate);
+    if (activeChannel) qs.set("channel", activeChannel);
+    for (const [k, v] of Object.entries(extra)) {
+      if (v) qs.set(k, v);
+    }
+    const str = qs.toString();
+    return str ? `/admin/orders?${str}` : "/admin/orders";
+  };
+
+  const ordersDrillBase = buildOrdersHref();
+  const returnsDrillHref = buildOrdersHref({ tab: "returns" });
+  const cancelledDrillHref = buildOrdersHref({ status: "CANCELLED" });
 
   return (
     <div className="space-y-6">
@@ -408,7 +423,7 @@ export function OverviewDeepCharts({
               Cơ cấu khách hàng mới &amp; quay lại
             </h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Tỷ trọng doanh thu theo nhóm khách trong kỳ báo cáo
+              Tỷ trọng doanh thu 3 nhóm (tỷ lệ quay lại tính trên khách có tài khoản, không gồm khách lẻ POS)
             </p>
           </div>
 
@@ -480,7 +495,7 @@ export function OverviewDeepCharts({
                 Tỷ lệ hủy đơn &amp; trả hàng theo kênh
               </h2>
               <p className="mt-0.5 text-xs text-stone-500">
-                So sánh chất lượng hoàn tất đơn hàng (đường đứt nét: ngưỡng kiểm soát 5%) · Bấm cột để lọc chéo
+                Đường đứt nét: mục tiêu nội bộ 5% (tham chiếu sàn VN: Shopee NFR ≥10% phạt điểm · TikTok Shop mục tiêu &lt;2,5%) · Bấm cột để lọc chéo
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -492,7 +507,7 @@ export function OverviewDeepCharts({
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
               <Link
-                href={`${ordersDrillBase}${ordersDrillBase.includes("?") ? "&" : "?"}status=CANCELLED`}
+                href={cancelledDrillHref}
                 className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2.5 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100"
               >
                 <span>Đơn đã hủy</span>
@@ -541,7 +556,7 @@ export function OverviewDeepCharts({
                   tickFormatter={(v: number) => `${v}%`}
                 />
                 <Tooltip content={ReturnChannelTooltip} cursor={{ fill: "#f5f5f4" }} />
-                <ReferenceLine y={5} stroke="#a8a29e" strokeDasharray="4 4" />
+                <ReferenceLine y={5} stroke="#78716c" strokeDasharray="4 4" />
                 <Bar
                   dataKey="cancel_rate_pct"
                   name="Tỷ lệ hủy (%)"
@@ -569,12 +584,12 @@ export function OverviewDeepCharts({
               Giá trị vòng đời khách hàng theo tháng (Cohort LTV)
             </h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Biểu đồ kết hợp số khách mới gia nhập từng tháng (cột) và giá trị LTV trung bình tích lũy (đường)
+              Số khách gia nhập theo tháng (cột) và LTV trung bình tích lũy đến hiện tại (đường · lưu ý nhóm tháng mới nhất chưa đủ thời gian tích lũy mua lại)
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs text-stone-600">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-stone-400" aria-hidden="true" />
+              <span className="h-2.5 w-2.5 rounded-xs bg-stone-500" aria-hidden="true" />
               Khách mới (trục trái)
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -627,7 +642,7 @@ export function OverviewDeepCharts({
                 yAxisId="left"
                 dataKey="customer_count"
                 name="Số khách gia nhập"
-                fill="#a8a29e"
+                fill="#78716c"
                 radius={[5, 5, 0, 0]}
                 maxBarSize={36}
                 isAnimationActive={false}
@@ -754,7 +769,7 @@ export function OverviewDeepCharts({
                   {topProductData.map((p) => {
                     const searchToken = p.spu_code || p.product_name;
                     const productHref = `/admin/products?q=${encodeURIComponent(searchToken)}`;
-                    const orderHref = `${ordersDrillBase}${ordersDrillBase.includes("?") ? "&" : "?"}q=${encodeURIComponent(searchToken)}`;
+                    const orderHref = buildOrdersHref({ q: searchToken });
                     const hasLowSizes = p.low_or_oos_sizes > 0;
                     return (
                       <tr key={p.product_id} className="transition-colors hover:bg-stone-50/80">
