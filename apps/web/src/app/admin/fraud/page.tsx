@@ -5,7 +5,7 @@ import { getServerAdminSession } from "@/lib/server/admin-session";
 import { FraudQueue } from "./FraudQueue";
 
 export const metadata: Metadata = {
-  title: "Duyệt cảnh báo gian lận | KOMA STUDIO",
+  title: "Kiểm soát rủi ro & gian lận | KOMA STUDIO",
   robots: { index: false, follow: false },
 };
 
@@ -18,12 +18,17 @@ export default async function AdminFraudPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8">
       <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight">Duyệt cảnh báo bất thường</h1>
+        <p className="text-xs font-medium uppercase tracking-widest text-stone-400">
+          KOMA STUDIO · KIỂM SOÁT RỦI RO
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-stone-950">
+          Kiểm soát rủi ro và gian lận
+        </h1>
         <p className="mt-1 text-sm text-stone-600">
-          Kiểm tra các dấu hiệu bất thường về đơn hàng, hủy đơn và hoàn trả để xác nhận xử lý hoặc bỏ qua. Mọi thao tác đều được lưu nhật ký kiểm toán.
+          Rà soát các dấu hiệu bất thường về đơn hàng, thanh toán, hoàn trả và mã giảm giá để xác nhận xử lý hoặc bỏ qua kèm ghi chú đối soát.
         </p>
       </header>
-      <Suspense fallback={<p className="text-sm text-stone-500">Đang tải cảnh báo…</p>}>
+      <Suspense fallback={<p className="text-sm text-stone-500">Đang tải cảnh báo rủi ro…</p>}>
         <FraudQueue canTriage={session.claims.role === "SUPER_ADMIN" || session.claims.role === "STORE_MANAGER"} />
       </Suspense>
     </main>
