@@ -18,9 +18,14 @@ export default async function AdminInventoryPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8">
       <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight">Quản lý tồn kho và điều chuyển</h1>
+        <p className="text-xs font-medium uppercase tracking-widest text-stone-400">
+          KOMA STUDIO · TỒN KHO ĐA CHI NHÁNH
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-stone-950">
+          Quản lý tồn kho và điều chuyển
+        </h1>
         <p className="mt-1 text-sm text-stone-600">
-          Theo dõi tồn khả dụng theo từng chi nhánh, tạo phiếu điều chuyển giữa các kho và điều chỉnh số lượng kiểm kê.
+          Theo dõi tồn thực, đang giữ chỗ và khả dụng theo từng chi nhánh, tạo và kiểm nhận phiếu điều chuyển nội bộ, cùng kiểm kê điều chỉnh tồn kho.
         </p>
       </header>
       <Suspense fallback={<p className="text-sm text-stone-500">Đang tải tồn kho…</p>}>
