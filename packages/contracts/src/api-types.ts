@@ -1266,6 +1266,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/vouchers/public": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Public Vouchers */
+        get: operations["orders_list_public_vouchers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/vouchers/validate": {
         parameters: {
             query?: never;
@@ -4774,6 +4791,50 @@ export interface components {
             sizes: string[];
             /** Slug */
             slug: string;
+        };
+        /** PublicVoucherItem */
+        PublicVoucherItem: {
+            /** Code */
+            code: string;
+            /** Discount Type */
+            discount_type: ("PERCENT" | "FIXED") | string;
+            /** Discount Value */
+            discount_value: number;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /** Max Discount Vnd */
+            max_discount_vnd?: number | null;
+            /**
+             * Min Order Vnd
+             * Format: int64
+             * @default 0
+             */
+            min_order_vnd: number;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /** Usage Limit */
+            usage_limit?: number | null;
+            /**
+             * Used Count
+             * @default 0
+             */
+            used_count: number;
+        };
+        /** PublicVoucherListResponse */
+        PublicVoucherListResponse: {
+            /** Items */
+            items: components["schemas"]["PublicVoucherItem"][];
+            /**
+             * Server Now
+             * Format: date-time
+             */
+            server_now: string;
         };
         /** QcAlertItem */
         QcAlertItem: {
@@ -10675,6 +10736,80 @@ export interface operations {
             };
         };
     };
+    orders_list_public_vouchers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVoucherListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     orders_validate_voucher: {
         parameters: {
             query?: never;
@@ -11996,6 +12131,7 @@ export const postPurchaseNotificationItemTriggerValues: ReadonlyArray<FlattenedD
 export const postPurchaseNotificationSendRequestChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PostPurchaseNotificationSendRequest"]["channel"]> = ["EMAIL", "SMS"];
 export const postPurchaseNotificationSendRequestTriggerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PostPurchaseNotificationSendRequest"]["trigger"]> = ["ORDER_CONFIRMED", "BOPIS_READY", "POST_DELIVERY_CARE", "VOUCHER_FOLLOWUP"];
 export const productForecastResponseSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ProductForecastResponse"]["source"]> = ["m2_batch_insight", "velocity_7d_fallback"];
+export const publicVoucherItemDiscount_typeAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PublicVoucherItem"]["discount_type"]> = ["PERCENT", "FIXED"];
 export const recResponseEffective_surfaceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["effective_surface"]> = ["S1", "S2", "S3", "S4"];
 export const recResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
 export const recResponseSurfaceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RecResponse"]["surface"]> = ["S1", "S2", "S3", "S4"];

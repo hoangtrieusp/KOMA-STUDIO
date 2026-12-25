@@ -27,6 +27,8 @@ from app.modules.orders.schemas import (
     OrderItemOut,
     OrderListResponse,
     OrderSummary,
+    PublicVoucherItem,
+    PublicVoucherListResponse,
     ReceiptVerifyResponse,
     ReturnOrderRequest,
     ReturnOrderResponse,
@@ -159,6 +161,29 @@ async def validate_voucher(
         discount_vnd=discount,
         message=None if discount > 0 else "Mã giảm giá không áp dụng cho giá trị đơn hàng này.",
     )
+
+
+async def list_public_vouchers(pool: asyncpg.Pool) -> PublicVoucherListResponse:
+    """Return active, currently valid, non-exhausted vouchers for the storefront campaign hub."""
+    async with pool.acquire() as conn:
+        rows = await repo.list_public_vouchers(conn, limit=12)
+    items = [
+        PublicVoucherItem(
+            code=str(r["code"]),
+            discount_type=str(r["discount_type"]),
+            discount_value=int(r["discount_value"]),
+            min_order_vnd=int(r["min_order_vnd"] or 0),
+            max_discount_vnd=(
+                int(r["max_discount_vnd"]) if r["max_discount_vnd"] is not None else None
+            ),
+            start_at=r["start_at"],
+            end_at=r["end_at"],
+            usage_limit=int(r["usage_limit"]) if r["usage_limit"] is not None else None,
+            used_count=int(r["used_count"] or 0),
+        )
+        for r in rows
+    ]
+    return PublicVoucherListResponse(server_now=datetime.now(UTC), items=items)
 
 
 def allocate_discount(line_totals: list[int], discount_vnd: int) -> list[int]:

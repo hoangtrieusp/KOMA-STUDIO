@@ -58,6 +58,23 @@ class VoucherValidateResponse(BaseModel):
     message: str | None = None
 
 
+class PublicVoucherItem(BaseModel):
+    code: str
+    discount_type: Literal["PERCENT", "FIXED"] | str
+    discount_value: int
+    min_order_vnd: VndAmount = 0
+    max_discount_vnd: VndAmount | None = None
+    start_at: datetime
+    end_at: datetime
+    usage_limit: int | None = None
+    used_count: int = 0
+
+
+class PublicVoucherListResponse(BaseModel):
+    server_now: datetime
+    items: list[PublicVoucherItem]
+
+
 # --- Checkout ---
 class CheckoutRequest(BaseModel):
     fulfillment: Literal["DELIVERY", "BOPIS"]
