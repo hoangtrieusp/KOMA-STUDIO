@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
+import Script from "next/script";
 import type { ReactNode } from "react";
 import { SITE_URL } from "@/lib/seo";
 import "./globals.css";
@@ -37,12 +38,27 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const gaMeasurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim();
+  const safeGaId = gaMeasurementId && /^G-[A-Z0-9]+$/i.test(gaMeasurementId) ? gaMeasurementId : null;
   return (
     <html lang="vi" className={beVietnam.className}>
       <head>
         {supabaseUrl ? <link rel="preconnect" href={supabaseUrl} crossOrigin="anonymous" /> : null}
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        {safeGaId ? (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${safeGaId}`}
+              strategy="afterInteractive"
+            />
+            <Script id="ga4-init" strategy="afterInteractive">
+              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}window.gtag=gtag;gtag('js',new Date());gtag('config','${safeGaId}',{send_page_view:false});`}
+            </Script>
+          </>
+        ) : null}
+      </body>
     </html>
   );
 }
