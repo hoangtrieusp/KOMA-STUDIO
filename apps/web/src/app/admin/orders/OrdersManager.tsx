@@ -1,16 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Download,
   Eye,
   FileText,
+  Package,
   RefreshCw,
+  RotateCcw,
   Search,
+  Store,
   X,
 } from "lucide-react";
 import { formatVnd } from "@/lib/format";
@@ -64,10 +69,14 @@ const FULFILLMENT_LABELS: Record<string, string> = {
 const PAYMENT_STATUS_META: Record<string, { label: string; className: string }> = {
   PAID: { label: "Đã thanh toán", className: "text-emerald-700" },
   UNPAID: { label: "Chưa thanh toán", className: "text-amber-700" },
+  UNPAID_COD: { label: "COD chưa thu", className: "text-amber-700" },
+  PARTIALLY_PAID: { label: "Thanh toán một phần", className: "text-sky-700" },
   PENDING: { label: "Chờ thanh toán", className: "text-amber-700" },
   REFUNDED: { label: "Đã hoàn tiền", className: "text-stone-500" },
   PARTIALLY_REFUNDED: { label: "Hoàn một phần", className: "text-orange-700" },
 };
+
+const UNPAID_SET = new Set(["UNPAID", "UNPAID_COD", "PENDING", "PARTIALLY_PAID"]);
 
 const WAREHOUSE_LABELS: Record<string, string> = {
   "HUB-HCM": "Kho Tổng TP. HCM",
@@ -86,12 +95,12 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
   PACKING: { label: "Đang đóng gói", className: "border-stone-300 bg-stone-100 text-stone-800" },
   READY_FOR_PICKUP: {
     label: "Sẵn sàng nhận",
-    className: "border-sky-200 bg-sky-50 text-sky-800",
+    className: "border-indigo-200 bg-indigo-50 text-indigo-800",
   },
-  SHIPPING: { label: "Đang giao", className: "border-stone-300 bg-stone-900 text-white" },
+  SHIPPING: { label: "Đang giao", className: "border-stone-800 bg-stone-900 text-white" },
   DELIVERED: {
     label: "Đã giao",
-    className: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    className: "border-teal-200 bg-teal-50 text-teal-800",
   },
   COMPLETED: {
     label: "Hoàn thành",
@@ -105,11 +114,22 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
   RETURNED: { label: "Đã trả hàng", className: "border-red-200 bg-red-50 text-red-700" },
 };
 
+const CANCELLABLE_STATUSES = new Set([
+  "DRAFT",
+  "PENDING_PAYMENT",
+  "CONFIRMED",
+  "PACKING",
+  "READY_FOR_PICKUP",
+]);
+
 const QUICK_ORDER_STATUS_TABS = [
   { value: "", label: "Tất cả" },
   { value: "PENDING_PAYMENT", label: "Chờ thanh toán" },
   { value: "CONFIRMED", label: "Đã xác nhận" },
+  { value: "PACKING", label: "Đang đóng gói" },
+  { value: "READY_FOR_PICKUP", label: "Sẵn sàng nhận" },
   { value: "SHIPPING", label: "Đang giao" },
+  { value: "DELIVERED", label: "Đã giao" },
   { value: "COMPLETED", label: "Hoàn thành" },
   { value: "CANCELLED", label: "Đã huỷ" },
 ] as const;
@@ -127,6 +147,8 @@ const RETURN_STATUS_META: Record<string, { label: string; className: string }> =
   },
   REJECTED: { label: "Từ chối", className: "border-red-200 bg-red-50 text-red-700" },
 };
+
+const OPEN_RETURN_STATUSES = new Set(["REQUESTED", "APPROVED", "RECEIVED"]);
 
 const RETURN_TYPE_LABELS: Record<string, string> = {
   RETURN: "Trả hàng hoàn tiền",
@@ -146,6 +168,36 @@ function formatDate(iso: string): string {
   }).format(d);
 }
 
+function getReturnSlaInfo(
+  createdAt: string,
+  status: string,
+  nowMs: number,
+): { label: string; className: string; overdue: boolean } | null {
+  if (!OPEN_RETURN_STATUSES.has(status)) return null;
+  const createdMs = new Date(createdAt).getTime();
+  if (Number.isNaN(createdMs)) return null;
+  const elapsedHours = Math.max(0, Math.floor((nowMs - createdMs) / 3_600_000));
+  if (elapsedHours >= 48) {
+    return {
+      label: `Quá hạn SLA (${elapsedHours}h)`,
+      className: "border-red-200 bg-red-50 text-red-700",
+      overdue: true,
+    };
+  }
+  if (elapsedHours >= 36) {
+    return {
+      label: `Sắp quá hạn (${48 - elapsedHours}h còn lại)`,
+      className: "border-amber-200 bg-amber-50 text-amber-800",
+      overdue: false,
+    };
+  }
+  return {
+    label: `Trong hạn SLA (${48 - elapsedHours}h còn lại)`,
+    className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    overdue: false,
+  };
+}
+
 function csvSafe(value: string | number): string {
   const text = String(value);
   const guarded = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
@@ -153,6 +205,19 @@ function csvSafe(value: string | number): string {
     return `"${guarded.replaceAll('"', '""')}"`;
   }
   return guarded;
+}
+
+function triggerCsvDownload(filename: string, rows: Array<Array<string | number>>) {
+  const lines = rows.map((row) => row.map(csvSafe).join(","));
+  const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export function OrdersManager() {
@@ -168,16 +233,17 @@ export function OrdersManager() {
   const [searchInput, setSearchInput] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<AdminOrderItem | null>(null);
-  const reqSeqRef = useRef(0);
+  const [orderNote, setOrderNote] = useState("");
+  const [returnNotes, setReturnNotes] = useState<Record<string, string>>({});
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  const loadData = useCallback(async () => {
-    const seq = ++reqSeqRef.current;
-    setLoading(true);
-    setError(null);
+  useEffect(() => {
+    const controller = new AbortController();
     const qs = new URLSearchParams({ page: String(page), page_size: "15" });
     if (statusFilter) qs.set("status", statusFilter);
     if (tab === "orders") {
@@ -191,60 +257,93 @@ export function OrdersManager() {
         ? `/api/backend/api/v1/admin/orders?${qs.toString()}`
         : `/api/backend/api/v1/admin/returns?${qs.toString()}`;
 
-    try {
-      const res = await fetch(endpoint, { credentials: "include", cache: "no-store" });
-      if (seq !== reqSeqRef.current) return;
-      if (!res.ok) {
+    let active = true;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(endpoint, {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!active) return;
+        if (!res.ok) {
+          setOrders([]);
+          setReturns([]);
+          setTotal(0);
+          setTotalPages(1);
+          setError(
+            tab === "orders"
+              ? "Không thể tải danh sách đơn hàng. Vui lòng kiểm tra quyền truy cập."
+              : "Không thể tải danh sách yêu cầu đổi / trả. Vui lòng thử lại.",
+          );
+          return;
+        }
+        if (tab === "orders") {
+          const data = (await res.json()) as {
+            items: AdminOrderItem[];
+            total: number;
+            total_pages: number;
+          };
+          if (!active) return;
+          setOrders(data.items ?? []);
+          setTotal(data.total ?? 0);
+          setTotalPages(Math.max(1, data.total_pages ?? 1));
+        } else {
+          const data = (await res.json()) as {
+            items: AdminReturnItem[];
+            total: number;
+            total_pages: number;
+          };
+          if (!active) return;
+          setReturns(data.items ?? []);
+          setTotal(data.total ?? 0);
+          setTotalPages(Math.max(1, data.total_pages ?? 1));
+          setNowMs(Date.now());
+        }
+      } catch (err) {
+        if (!active || (err instanceof DOMException && err.name === "AbortError")) return;
         setOrders([]);
         setReturns([]);
         setTotal(0);
         setTotalPages(1);
-        setError(
-          tab === "orders"
-            ? "Không thể tải danh sách đơn hàng. Vui lòng kiểm tra quyền truy cập."
-            : "Không thể tải danh sách yêu cầu đổi / trả. Vui lòng thử lại.",
-        );
-        return;
+        setError("Không thể kết nối máy chủ quản trị.");
+      } finally {
+        if (active) setLoading(false);
       }
-      if (tab === "orders") {
-        const data = (await res.json()) as {
-          items: AdminOrderItem[];
-          total: number;
-          total_pages: number;
-        };
-        if (seq !== reqSeqRef.current) return;
-        setOrders(data.items ?? []);
-        setTotal(data.total ?? 0);
-        setTotalPages(Math.max(1, data.total_pages ?? 1));
-      } else {
-        const data = (await res.json()) as {
-          items: AdminReturnItem[];
-          total: number;
-          total_pages: number;
-        };
-        if (seq !== reqSeqRef.current) return;
-        setReturns(data.items ?? []);
-        setTotal(data.total ?? 0);
-        setTotalPages(Math.max(1, data.total_pages ?? 1));
-      }
-    } catch {
-      if (seq !== reqSeqRef.current) return;
-      setOrders([]);
-      setReturns([]);
-      setTotal(0);
-      setTotalPages(1);
-      setError("Không thể kết nối máy chủ quản trị.");
-    } finally {
-      if (seq === reqSeqRef.current) {
-        setLoading(false);
-      }
-    }
-  }, [tab, page, statusFilter, channelFilter, paymentFilter, appliedQuery]);
+    })();
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => void loadData(), 0);
-    return () => window.clearTimeout(timer);
-  }, [loadData]);
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [tab, page, statusFilter, channelFilter, paymentFilter, appliedQuery, refreshTick]);
+
+  const orderKpis = useMemo(() => {
+    let pageGmv = 0;
+    let unpaidCount = 0;
+    let signedCount = 0;
+    for (const o of orders) {
+      pageGmv += o.total_vnd;
+      if (UNPAID_SET.has(o.payment_status)) unpaidCount += 1;
+      if (o.has_receipt_signature) signedCount += 1;
+    }
+    return { pageGmv, unpaidCount, signedCount };
+  }, [orders]);
+
+  const returnKpis = useMemo(() => {
+    let pendingCount = 0;
+    let pageRefund = 0;
+    let defectiveOrOverdue = 0;
+    for (const r of returns) {
+      if (OPEN_RETURN_STATUSES.has(r.status)) pendingCount += 1;
+      pageRefund += r.refund_vnd;
+      const sla = getReturnSlaInfo(r.created_at, r.status, nowMs);
+      if (r.is_defective || sla?.overdue) defectiveOrOverdue += 1;
+    }
+    return { pendingCount, pageRefund, defectiveOrOverdue };
+  }, [returns, nowMs]);
 
   function switchTab(nextTab: "orders" | "returns") {
     if (nextTab === tab) return;
@@ -260,64 +359,93 @@ export function OrdersManager() {
     setError(null);
     setMessage(null);
     setSelectedOrder(null);
+    setOrderNote("");
   }
 
   function handleExportOrdersCsv() {
     if (orders.length === 0) return;
-    const headers = [
-      "Mã đơn",
-      "Ngày tạo",
-      "Người nhận",
-      "Kênh bán",
-      "Hình thức nhận",
-      "Kho",
-      "Thanh toán",
-      "Trạng thái đơn",
-      "Tổng tiền (VND)",
-      "Địa chỉ giao hàng",
-    ];
-    const lines = [
-      headers.map(csvSafe).join(","),
-      ...orders.map((o) =>
-        [
-          o.order_code,
-          formatDate(o.created_at),
-          o.shipping_recipient || "Khách tại quầy",
-          CHANNEL_LABELS[o.channel] ?? o.channel,
-          FULFILLMENT_LABELS[o.fulfillment_method] ?? o.fulfillment_method,
-          WAREHOUSE_LABELS[o.warehouse_code] ?? o.warehouse_code,
-          PAYMENT_STATUS_META[o.payment_status]?.label ?? o.payment_status,
-          STATUS_META[o.status]?.label ?? o.status,
-          Math.round(o.total_vnd),
-          o.shipping_address || "",
-        ]
-          .map(csvSafe)
-          .join(","),
-      ),
-    ];
-    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `koma-don-hang-trang-${page}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    triggerCsvDownload(`koma-don-hang-trang-${page}.csv`, [
+      [
+        "Mã đơn",
+        "Ngày tạo",
+        "Người nhận",
+        "Kênh bán",
+        "Hình thức nhận",
+        "Kho",
+        "Thanh toán",
+        "Hóa đơn điện tử",
+        "Trạng thái đơn",
+        "Tổng tiền (VND)",
+        "Địa chỉ giao hàng",
+      ],
+      ...orders.map((o) => [
+        o.order_code,
+        formatDate(o.created_at),
+        o.shipping_recipient || "Khách tại quầy",
+        CHANNEL_LABELS[o.channel] ?? o.channel,
+        FULFILLMENT_LABELS[o.fulfillment_method] ?? o.fulfillment_method,
+        WAREHOUSE_LABELS[o.warehouse_code] ?? o.warehouse_code,
+        PAYMENT_STATUS_META[o.payment_status]?.label ?? o.payment_status,
+        o.has_receipt_signature ? "Đã ký số" : "Chưa ký",
+        STATUS_META[o.status]?.label ?? o.status,
+        Math.round(o.total_vnd),
+        o.shipping_address || "",
+      ]),
+    ]);
   }
 
-  async function handleOrderStatus(orderId: string, nextStatus: string, markPaid = false) {
+  function handleExportReturnsCsv() {
+    if (returns.length === 0) return;
+    triggerCsvDownload(`koma-doi-tra-trang-${page}.csv`, [
+      [
+        "Mã đơn gốc",
+        "Ngày yêu cầu",
+        "Kho xử lý",
+        "Loại yêu cầu",
+        "Phân loại QC",
+        "Lý do",
+        "Giá trị đơn gốc (VND)",
+        "Tiền hoàn (VND)",
+        "Trạng thái",
+      ],
+      ...returns.map((r) => [
+        r.order_code,
+        formatDate(r.created_at),
+        WAREHOUSE_LABELS[r.warehouse_code] ?? r.warehouse_code,
+        RETURN_TYPE_LABELS[r.type] ?? r.type,
+        r.is_defective ? "Hàng lỗi (không nhập lại kho bán mới)" : "Đủ điều kiện kiểm định",
+        r.reason.trim() || "Không ghi rõ",
+        Math.round(r.order_total_vnd),
+        Math.round(r.refund_vnd),
+        RETURN_STATUS_META[r.status]?.label ?? r.status,
+      ]),
+    ]);
+  }
+
+  async function handleOrderStatus(
+    orderId: string,
+    nextStatus: string,
+    markPaid = false,
+    noteText = "",
+  ) {
     setBusyId(orderId);
     setMessage(null);
     setError(null);
     try {
+      const payload: { status: string; mark_paid: boolean; note?: string } = {
+        status: nextStatus,
+        mark_paid: markPaid,
+      };
+      const cleanNote = noteText.trim();
+      if (cleanNote) payload.note = cleanNote;
+
       const res = await fetch(
         `/api/backend/api/v1/admin/orders/${encodeURIComponent(orderId)}/status`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ status: nextStatus, mark_paid: markPaid }),
+          body: JSON.stringify(payload),
         },
       );
       if (!res.ok) {
@@ -330,16 +458,18 @@ export function OrdersManager() {
       }
       const nextLabel = STATUS_META[nextStatus]?.label ?? nextStatus;
       setMessage(`Đã cập nhật trạng thái đơn sang "${nextLabel}".`);
+      setOrderNote("");
       setSelectedOrder((prev) =>
         prev && prev.id === orderId
           ? {
               ...prev,
               status: nextStatus,
               payment_status: markPaid ? "PAID" : prev.payment_status,
+              has_receipt_signature: markPaid ? true : prev.has_receipt_signature,
             }
           : prev,
       );
-      await loadData();
+      setRefreshTick((t) => t + 1);
     } catch {
       setError("Lỗi kết nối khi cập nhật đơn hàng.");
     } finally {
@@ -355,18 +485,27 @@ export function OrdersManager() {
     setMessage(null);
     setError(null);
     try {
+      const cleanNote = (returnNotes[returnId] ?? "").trim();
+      const payload: { decision: "APPROVE" | "REJECT" | "COMPLETE"; note?: string } = {
+        decision,
+      };
+      if (cleanNote) payload.note = cleanNote;
+
       const res = await fetch(
         `/api/backend/api/v1/admin/returns/${encodeURIComponent(returnId)}/review`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ decision }),
+          body: JSON.stringify(payload),
         },
       );
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { message?: string } | null;
-        setError(body?.message ?? `Không thể xử lý yêu cầu trả hàng (${res.status}).`);
+        const body = (await res.json().catch(() => null)) as {
+          detail?: string;
+          message?: string;
+        } | null;
+        setError(body?.message ?? body?.detail ?? `Không thể xử lý yêu cầu trả hàng (${res.status}).`);
         return;
       }
       const label =
@@ -374,9 +513,14 @@ export function OrdersManager() {
           ? "Đã duyệt yêu cầu đổi / trả."
           : decision === "REJECT"
             ? "Đã từ chối yêu cầu đổi / trả."
-            : "Đã hoàn tất hoàn tiền và ghi nhật ký kiểm toán.";
+            : "Đã hoàn tất hoàn tiền và ghi lịch sử thao tác.";
       setMessage(label);
-      await loadData();
+      setReturnNotes((prev) => {
+        const next = { ...prev };
+        delete next[returnId];
+        return next;
+      });
+      setRefreshTick((t) => t + 1);
     } catch {
       setError("Lỗi kết nối khi duyệt yêu cầu trả hàng.");
     } finally {
@@ -386,24 +530,94 @@ export function OrdersManager() {
 
   return (
     <div className="space-y-5">
+      {/* KPI Summary Strip */}
+      {tab === "orders" ? (
+        <section
+          aria-label="Tổng quan đơn hàng"
+          className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        >
+          <div className="rounded-xl border border-stone-200 bg-white p-3.5">
+            <p className="text-[11px] font-medium text-stone-500">Tổng đơn theo bộ lọc</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-stone-950">
+              {total.toLocaleString("vi-VN")}
+            </p>
+          </div>
+          <div className="rounded-xl border border-stone-200 bg-white p-3.5">
+            <p className="text-[11px] font-medium text-stone-500">Giá trị trang hiện tại</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-stone-950">
+              {formatVnd(orderKpis.pageGmv)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-3.5">
+            <p className="text-[11px] font-medium text-amber-800">Chờ thu tiền / COD</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-amber-900">
+              {orderKpis.unpaidCount.toLocaleString("vi-VN")}
+              <span className="ml-1 text-xs font-normal text-amber-700">đơn</span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5">
+            <p className="text-[11px] font-medium text-emerald-800">Đã ký hóa đơn điện tử</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-emerald-900">
+              {orderKpis.signedCount.toLocaleString("vi-VN")}
+              <span className="ml-1 text-xs font-normal text-emerald-700">
+                / {orders.length} đơn
+              </span>
+            </p>
+          </div>
+        </section>
+      ) : (
+        <section
+          aria-label="Tổng quan đổi trả"
+          className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        >
+          <div className="rounded-xl border border-stone-200 bg-white p-3.5">
+            <p className="text-[11px] font-medium text-stone-500">Tổng yêu cầu đổi / trả</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-stone-950">
+              {total.toLocaleString("vi-VN")}
+            </p>
+          </div>
+          <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-3.5">
+            <p className="text-[11px] font-medium text-amber-800">Đang chờ duyệt / kiểm định</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-amber-900">
+              {returnKpis.pendingCount.toLocaleString("vi-VN")}
+            </p>
+          </div>
+          <div className="rounded-xl border border-stone-200 bg-white p-3.5">
+            <p className="text-[11px] font-medium text-stone-500">Tổng hoàn tiền trang này</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-stone-950">
+              {formatVnd(returnKpis.pageRefund)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-red-200/80 bg-red-50/40 p-3.5">
+            <p className="text-[11px] font-medium text-red-800">Hàng lỗi / Quá hạn 48h</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-red-900">
+              {returnKpis.defectiveOrOverdue.toLocaleString("vi-VN")}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* Primary Tab Bar + Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl border border-stone-200 bg-white p-1">
           <button
             type="button"
             onClick={() => switchTab("orders")}
-            className={`min-h-[38px] rounded-lg px-4 text-xs font-medium transition-colors ${
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-4 text-xs font-medium transition-colors ${
               tab === "orders" ? "bg-stone-900 text-white" : "text-stone-700 hover:bg-stone-100"
             }`}
           >
+            <Package className="h-3.5 w-3.5" aria-hidden="true" />
             Đơn hàng
           </button>
           <button
             type="button"
             onClick={() => switchTab("returns")}
-            className={`min-h-[38px] rounded-lg px-4 text-xs font-medium transition-colors ${
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-4 text-xs font-medium transition-colors ${
               tab === "returns" ? "bg-stone-900 text-white" : "text-stone-700 hover:bg-stone-100"
             }`}
           >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             Yêu cầu đổi / trả
           </button>
         </div>
@@ -417,12 +631,22 @@ export function OrdersManager() {
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              Xuất trang hiện tại (.csv)
+              Xuất CSV đơn hàng
             </button>
-          ) : null}
+          ) : (
+            <button
+              type="button"
+              disabled={returns.length === 0}
+              onClick={handleExportReturnsCsv}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Xuất CSV đổi trả
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => void loadData()}
+            onClick={() => setRefreshTick((t) => t + 1)}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-100"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
@@ -431,6 +655,7 @@ export function OrdersManager() {
         </div>
       </div>
 
+      {/* Quick Status Pills / SLA Banner */}
       {tab === "orders" ? (
         <div
           className="flex flex-wrap items-center gap-1.5"
@@ -460,13 +685,14 @@ export function OrdersManager() {
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-950">
           <Clock className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
           <span>
-            Tiêu chuẩn xử lý đổi / trả: phản hồi duyệt và kiểm tra hàng hoàn trong vòng{" "}
-            <strong>48 giờ</strong> kể từ khi nhận kiện hàng hoàn. Hàng lỗi cần tách riêng khỏi tồn
-            bán mới.
+            Tiêu chuẩn SLA đổi / trả: phản hồi duyệt và kiểm định QC hàng hoàn trong vòng{" "}
+            <strong>48 giờ</strong>. Hàng lỗi tách riêng khỏi tồn bán mới; đơn đã xuất hóa đơn điện
+            tử cần lập hóa đơn điều chỉnh theo NĐ 70/2025/NĐ-CP.
           </span>
         </div>
       )}
 
+      {/* Search & Facet Filter Bar */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-stone-200 bg-white p-3">
         {tab === "orders" ? (
           <>
@@ -496,6 +722,19 @@ export function OrdersManager() {
               >
                 Tìm
               </button>
+              {appliedQuery ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput("");
+                    setAppliedQuery("");
+                    setPage(1);
+                  }}
+                  className="min-h-[38px] rounded-lg border border-stone-200 px-2.5 text-xs text-stone-600 hover:bg-stone-100"
+                >
+                  Xóa lọc
+                </button>
+              ) : null}
             </form>
 
             <select
@@ -525,8 +764,11 @@ export function OrdersManager() {
             >
               <option value="">Tất cả thanh toán</option>
               <option value="PAID">Đã thanh toán</option>
+              <option value="UNPAID_COD">COD chưa thu</option>
               <option value="UNPAID">Chưa thanh toán</option>
+              <option value="PARTIALLY_PAID">Thanh toán một phần</option>
               <option value="REFUNDED">Đã hoàn tiền</option>
+              <option value="PARTIALLY_REFUNDED">Hoàn một phần</option>
             </select>
           </>
         ) : (
@@ -581,17 +823,18 @@ export function OrdersManager() {
         </p>
       ) : null}
 
+      {/* Main Data Table */}
       {loading ? (
         <div className="h-48 animate-pulse rounded-xl border border-stone-200 bg-white" />
       ) : tab === "orders" ? (
         <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
-          <table className="w-full min-w-[860px] text-left text-xs">
+          <table className="w-full min-w-[900px] text-left text-xs">
             <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
               <tr>
                 <th className="px-4 py-3 font-semibold">Mã đơn</th>
                 <th className="px-4 py-3 font-semibold">Người nhận / Kênh bán</th>
                 <th className="px-4 py-3 font-semibold">Kho xử lý</th>
-                <th className="px-4 py-3 text-right font-semibold">Tổng tiền</th>
+                <th className="px-4 py-3 text-right font-semibold">Thanh toán &amp; HĐĐT</th>
                 <th className="px-4 py-3 font-semibold">Trạng thái</th>
                 <th className="px-4 py-3 text-right font-semibold">Thao tác</th>
               </tr>
@@ -613,6 +856,7 @@ export function OrdersManager() {
                     label: order.payment_status,
                     className: "text-stone-500",
                   };
+                  const isBopis = order.fulfillment_method === "BOPIS";
                   return (
                     <tr key={order.id} className="align-top hover:bg-stone-50/70">
                       <td className="px-4 py-3">
@@ -625,9 +869,17 @@ export function OrdersManager() {
                         <p className="font-medium text-stone-900">
                           {order.shipping_recipient || "Khách tại quầy"}
                         </p>
-                        <p className="text-[11px] text-stone-500">
-                          {CHANNEL_LABELS[order.channel] ?? order.channel} ·{" "}
-                          {FULFILLMENT_LABELS[order.fulfillment_method] ?? order.fulfillment_method}
+                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500">
+                          <span>{CHANNEL_LABELS[order.channel] ?? order.channel}</span>
+                          <span>·</span>
+                          <span
+                            className={
+                              isBopis ? "inline-flex items-center gap-1 font-medium text-indigo-700" : ""
+                            }
+                          >
+                            {isBopis ? <Store className="h-3 w-3" aria-hidden="true" /> : null}
+                            {FULFILLMENT_LABELS[order.fulfillment_method] ?? order.fulfillment_method}
+                          </span>
                         </p>
                       </td>
                       <td className="px-4 py-3 text-stone-700">
@@ -645,6 +897,18 @@ export function OrdersManager() {
                         <p className={`text-[11px] font-medium ${payMeta.className}`}>
                           {payMeta.label}
                         </p>
+                        <p className="mt-0.5">
+                          {order.has_receipt_signature ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                              <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
+                              HĐĐT đã ký
+                            </span>
+                          ) : (
+                            <span className="inline-block rounded bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-500">
+                              Chưa ký HĐ
+                            </span>
+                          )}
+                        </p>
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -657,7 +921,10 @@ export function OrdersManager() {
                         <div className="flex flex-wrap justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setSelectedOrder(order)}
+                            onClick={() => {
+                              setSelectedOrder(order);
+                              setOrderNote("");
+                            }}
                             className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-stone-200 bg-white px-2.5 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
                           >
                             <Eye className="h-3 w-3" aria-hidden="true" />
@@ -673,17 +940,25 @@ export function OrdersManager() {
                               Xác nhận
                             </button>
                           ) : null}
-                          {order.status === "CONFIRMED" ? (
+                          {order.status === "CONFIRMED" || order.status === "PACKING" ? (
                             <button
                               type="button"
                               disabled={busyId === order.id}
-                              onClick={() => void handleOrderStatus(order.id, "SHIPPING", false)}
+                              onClick={() =>
+                                void handleOrderStatus(
+                                  order.id,
+                                  isBopis ? "READY_FOR_PICKUP" : "SHIPPING",
+                                  false,
+                                )
+                              }
                               className="min-h-[30px] rounded-md bg-stone-900 px-2.5 text-[11px] font-medium text-white hover:bg-stone-700 disabled:opacity-50"
                             >
-                              Giao hàng
+                              {isBopis ? "Sẵn sàng nhận" : "Giao hàng"}
                             </button>
                           ) : null}
-                          {order.status === "SHIPPING" || order.status === "READY_FOR_PICKUP" ? (
+                          {order.status === "SHIPPING" ||
+                          order.status === "READY_FOR_PICKUP" ||
+                          order.status === "DELIVERED" ? (
                             <button
                               type="button"
                               disabled={busyId === order.id}
@@ -691,7 +966,7 @@ export function OrdersManager() {
                                 void handleOrderStatus(
                                   order.id,
                                   "COMPLETED",
-                                  order.payment_status !== "PAID",
+                                  UNPAID_SET.has(order.payment_status),
                                 )
                               }
                               className="min-h-[30px] rounded-md bg-emerald-700 px-2.5 text-[11px] font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
@@ -710,13 +985,13 @@ export function OrdersManager() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
-          <table className="w-full min-w-[820px] text-left text-xs">
+          <table className="w-full min-w-[900px] text-left text-xs">
             <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
               <tr>
-                <th className="px-4 py-3 font-semibold">Mã đơn gốc</th>
+                <th className="px-4 py-3 font-semibold">Mã đơn gốc &amp; SLA</th>
                 <th className="px-4 py-3 font-semibold">Kho xử lý</th>
-                <th className="px-4 py-3 font-semibold">Loại &amp; Lý do</th>
-                <th className="px-4 py-3 text-right font-semibold">Giá trị đơn / Hoàn tiền</th>
+                <th className="px-4 py-3 font-semibold">Loại, lý do &amp; kiểm định QC</th>
+                <th className="px-4 py-3 text-right font-semibold">Hoàn tiền</th>
                 <th className="px-4 py-3 font-semibold">Trạng thái</th>
                 <th className="px-4 py-3 text-right font-semibold">Xử lý</th>
               </tr>
@@ -734,6 +1009,11 @@ export function OrdersManager() {
                     label: ret.status,
                     className: "border-stone-200 bg-stone-100 text-stone-700",
                   };
+                  const sla = getReturnSlaInfo(ret.created_at, ret.status, nowMs);
+                  const canAction =
+                    ret.status === "REQUESTED" ||
+                    ret.status === "APPROVED" ||
+                    ret.status === "RECEIVED";
                   return (
                     <tr key={ret.id} className="align-top hover:bg-stone-50/70">
                       <td className="px-4 py-3">
@@ -741,6 +1021,18 @@ export function OrdersManager() {
                         <p className="text-[11px] tabular-nums text-stone-500">
                           {formatDate(ret.created_at)}
                         </p>
+                        {sla ? (
+                          <span
+                            className={`mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${sla.className}`}
+                          >
+                            {sla.overdue ? (
+                              <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                            ) : (
+                              <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+                            )}
+                            {sla.label}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3">
                         <p className="font-medium text-stone-800">
@@ -757,9 +1049,13 @@ export function OrdersManager() {
                         </p>
                         {ret.is_defective ? (
                           <span className="mt-1 inline-block rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">
-                            Hàng lỗi — không nhập lại kho bán mới
+                            Hàng lỗi — tách riêng, không nhập tồn bán mới
                           </span>
-                        ) : null}
+                        ) : (
+                          <span className="mt-1 inline-block rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                            Đủ điều kiện kiểm định nhập lại kho
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <p className="font-semibold tabular-nums text-stone-900">
@@ -777,39 +1073,53 @@ export function OrdersManager() {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex flex-wrap justify-end gap-1.5">
-                          {ret.status === "REQUESTED" ? (
-                            <>
+                        <div className="flex flex-col items-end gap-1.5">
+                          {canAction ? (
+                            <input
+                              type="text"
+                              value={returnNotes[ret.id] ?? ""}
+                              onChange={(e) =>
+                                setReturnNotes((prev) => ({ ...prev, [ret.id]: e.target.value }))
+                              }
+                              placeholder="Ghi chú QC / đối soát…"
+                              aria-label={`Ghi chú xử lý yêu cầu ${ret.order_code}`}
+                              className="w-44 rounded-md border border-stone-200 bg-stone-50/70 px-2 py-1 text-[11px] focus:border-stone-900 focus:bg-white focus:outline-none"
+                            />
+                          ) : null}
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            {ret.status === "REQUESTED" ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyId === ret.id}
+                                  onClick={() => void handleReviewReturn(ret.id, "APPROVE")}
+                                  className="inline-flex min-h-[30px] items-center gap-1 rounded-md bg-stone-900 px-2.5 text-[11px] font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+                                >
+                                  <Check className="h-3 w-3" aria-hidden="true" />
+                                  Duyệt
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === ret.id}
+                                  onClick={() => void handleReviewReturn(ret.id, "REJECT")}
+                                  className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-red-200 px-2.5 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                >
+                                  <X className="h-3 w-3" aria-hidden="true" />
+                                  Từ chối
+                                </button>
+                              </>
+                            ) : null}
+                            {ret.status === "APPROVED" || ret.status === "RECEIVED" ? (
                               <button
                                 type="button"
                                 disabled={busyId === ret.id}
-                                onClick={() => void handleReviewReturn(ret.id, "APPROVE")}
-                                className="inline-flex min-h-[30px] items-center gap-1 rounded-md bg-stone-900 px-2.5 text-[11px] font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+                                onClick={() => void handleReviewReturn(ret.id, "COMPLETE")}
+                                className="min-h-[30px] rounded-md bg-emerald-700 px-2.5 text-[11px] font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
                               >
-                                <Check className="h-3 w-3" aria-hidden="true" />
-                                Duyệt
+                                Hoàn tất hoàn tiền
                               </button>
-                              <button
-                                type="button"
-                                disabled={busyId === ret.id}
-                                onClick={() => void handleReviewReturn(ret.id, "REJECT")}
-                                className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-red-200 px-2.5 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                              >
-                                <X className="h-3 w-3" aria-hidden="true" />
-                                Từ chối
-                              </button>
-                            </>
-                          ) : null}
-                          {ret.status === "APPROVED" || ret.status === "RECEIVED" ? (
-                            <button
-                              type="button"
-                              disabled={busyId === ret.id}
-                              onClick={() => void handleReviewReturn(ret.id, "COMPLETE")}
-                              className="min-h-[30px] rounded-md bg-emerald-700 px-2.5 text-[11px] font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
-                            >
-                              Hoàn tất hoàn tiền
-                            </button>
-                          ) : null}
+                            ) : null}
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -821,6 +1131,7 @@ export function OrdersManager() {
         </div>
       )}
 
+      {/* Pagination */}
       {!loading && totalPages > 1 ? (
         <div className="flex items-center justify-center gap-2">
           <button
@@ -895,6 +1206,14 @@ export function OrdersManager() {
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
+                <dt className="text-stone-500">Hóa đơn điện tử</dt>
+                <dd className="font-medium text-stone-800">
+                  {selectedOrder.has_receipt_signature
+                    ? "Đã ký số (NĐ 70/2025: điều chỉnh nếu phát sinh hoàn trả)"
+                    : "Chưa ký số — tự động ký khi xác nhận thu tiền"}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
                 <dt className="text-stone-500">Kênh bán / Hình thức</dt>
                 <dd className="font-medium text-stone-800">
                   {CHANNEL_LABELS[selectedOrder.channel] ?? selectedOrder.channel} ·{" "}
@@ -946,7 +1265,25 @@ export function OrdersManager() {
               </div>
             </dl>
 
-            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-stone-100 pt-4">
+            {/* Ghi chú vận hành */}
+            <div className="mt-4 border-t border-stone-100 pt-3">
+              <label
+                htmlFor="order-status-note"
+                className="block text-[11px] font-medium text-stone-600"
+              >
+                Ghi chú xử lý (lưu vào lịch sử thao tác)
+              </label>
+              <input
+                id="order-status-note"
+                type="text"
+                value={orderNote}
+                onChange={(e) => setOrderNote(e.target.value)}
+                placeholder="VD: Đã gọi xác nhận COD, bàn giao GHN mã vận đơn..."
+                className="mt-1 min-h-[36px] w-full rounded-lg border border-stone-200 bg-stone-50/70 px-3 text-xs focus:border-stone-900 focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-stone-100 pt-4">
               {selectedOrder.has_receipt_signature ? (
                 <a
                   href={`/api/backend/api/v1/orders/${encodeURIComponent(selectedOrder.id)}/receipt.pdf`}
@@ -956,11 +1293,25 @@ export function OrdersManager() {
                   Tải hoá đơn PDF
                 </a>
               ) : null}
+              {CANCELLABLE_STATUSES.has(selectedOrder.status) ? (
+                <button
+                  type="button"
+                  disabled={busyId === selectedOrder.id}
+                  onClick={() =>
+                    void handleOrderStatus(selectedOrder.id, "CANCELLED", false, orderNote)
+                  }
+                  className="min-h-[36px] rounded-lg border border-red-200 px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                >
+                  Huỷ đơn
+                </button>
+              ) : null}
               {selectedOrder.status === "PENDING_PAYMENT" ? (
                 <button
                   type="button"
                   disabled={busyId === selectedOrder.id}
-                  onClick={() => void handleOrderStatus(selectedOrder.id, "CONFIRMED", false)}
+                  onClick={() =>
+                    void handleOrderStatus(selectedOrder.id, "CONFIRMED", false, orderNote)
+                  }
                   className="min-h-[36px] rounded-lg bg-stone-900 px-3.5 text-xs font-medium text-white hover:bg-stone-700 disabled:opacity-50"
                 >
                   Xác nhận đơn
@@ -970,14 +1321,38 @@ export function OrdersManager() {
                 <button
                   type="button"
                   disabled={busyId === selectedOrder.id}
-                  onClick={() => void handleOrderStatus(selectedOrder.id, "SHIPPING", false)}
+                  onClick={() =>
+                    void handleOrderStatus(selectedOrder.id, "PACKING", false, orderNote)
+                  }
+                  className="min-h-[36px] rounded-lg border border-stone-300 px-3 text-xs font-medium text-stone-800 hover:bg-stone-100 disabled:opacity-50"
+                >
+                  Đóng gói
+                </button>
+              ) : null}
+              {selectedOrder.status === "CONFIRMED" || selectedOrder.status === "PACKING" ? (
+                <button
+                  type="button"
+                  disabled={busyId === selectedOrder.id}
+                  onClick={() =>
+                    void handleOrderStatus(
+                      selectedOrder.id,
+                      selectedOrder.fulfillment_method === "BOPIS"
+                        ? "READY_FOR_PICKUP"
+                        : "SHIPPING",
+                      false,
+                      orderNote,
+                    )
+                  }
                   className="min-h-[36px] rounded-lg bg-stone-900 px-3.5 text-xs font-medium text-white hover:bg-stone-700 disabled:opacity-50"
                 >
-                  Chuyển giao hàng
+                  {selectedOrder.fulfillment_method === "BOPIS"
+                    ? "Báo sẵn sàng nhận"
+                    : "Chuyển giao hàng"}
                 </button>
               ) : null}
               {selectedOrder.status === "SHIPPING" ||
-              selectedOrder.status === "READY_FOR_PICKUP" ? (
+              selectedOrder.status === "READY_FOR_PICKUP" ||
+              selectedOrder.status === "DELIVERED" ? (
                 <button
                   type="button"
                   disabled={busyId === selectedOrder.id}
@@ -985,7 +1360,8 @@ export function OrdersManager() {
                     void handleOrderStatus(
                       selectedOrder.id,
                       "COMPLETED",
-                      selectedOrder.payment_status !== "PAID",
+                      UNPAID_SET.has(selectedOrder.payment_status),
+                      orderNote,
                     )
                   }
                   className="min-h-[36px] rounded-lg bg-emerald-700 px-3.5 text-xs font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
