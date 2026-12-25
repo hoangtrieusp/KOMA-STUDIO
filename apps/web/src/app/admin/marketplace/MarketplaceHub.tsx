@@ -10,12 +10,14 @@ import {
   FileWarning,
   Info,
   RefreshCw,
+  ShieldCheck,
   Upload,
   Webhook,
   X,
 } from "lucide-react";
 
 type Channel = "SHOPEE" | "TIKTOK";
+type ReconcileFilter = "ALL" | "MATCHED" | "MISMATCH";
 
 interface WebhookSimulateResponse {
   status: "SYNCED" | "DUPLICATE_SKIPPED" | "DRY_RUN_OK";
@@ -89,7 +91,12 @@ const CHANNEL_LABEL: Record<Channel, string> = {
   TIKTOK: "TikTok Shop",
 };
 
-const DAY_OPTIONS = [7, 30, 90] as const;
+const DAY_OPTIONS = [7, 30, 90, 365] as const;
+
+function getRowDiff(row: PayoutRow): number {
+  const expected = row.gross_vnd - row.fee_vnd - row.tax_withheld_vnd;
+  return Math.round(row.net_payout_vnd - expected);
+}
 
 const EXPORT_COLUMNS_PREVIEW: Record<Channel, string[]> = {
   SHOPEE: [
@@ -148,6 +155,8 @@ function csvSafe(value: string | number): string {
 export function MarketplaceHub() {
   const [filterChannel, setFilterChannel] = useState<"" | Channel>("");
   const [days, setDays] = useState<number>(30);
+  const [reconcileFilter, setReconcileFilter] = useState<ReconcileFilter>("ALL");
+  const [refreshTick, setRefreshTick] = useState(0);
   const [payouts, setPayouts] = useState<PayoutResponse | null>(null);
   const [loadingPayouts, setLoadingPayouts] = useState(true);
   const [payoutError, setPayoutError] = useState<string | null>(null);
@@ -179,63 +188,82 @@ export function MarketplaceHub() {
   const [whResult, setWhResult] = useState<WebhookSimulateResponse | null>(null);
   const [whError, setWhError] = useState<string | null>(null);
 
-  const loadPayouts = useCallback(async () => {
-    setLoadingPayouts(true);
-    setPayoutError(null);
-    try {
-      const qs = new URLSearchParams({ days: String(days) });
-      if (filterChannel) qs.set("channel", filterChannel);
-      const res = await fetch(`/api/backend/api/v1/admin/marketplace/payouts?${qs.toString()}`, {
-        credentials: "include",
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        throw new Error(`Không tải được dữ liệu đối soát (${res.status})`);
-      }
-      const data = (await res.json()) as PayoutResponse;
-      setPayouts(data);
-    } catch (err) {
-      setPayoutError(err instanceof Error ? err.message : "Lỗi tải đối soát sàn.");
-    } finally {
-      setLoadingPayouts(false);
-    }
-  }, [days, filterChannel]);
+  const loadPayouts = useCallback(() => {
+    setRefreshTick((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     const qs = new URLSearchParams({ days: String(days) });
     if (filterChannel) qs.set("channel", filterChannel);
-    fetch(`/api/backend/api/v1/admin/marketplace/payouts?${qs.toString()}`, {
-      credentials: "include",
-      cache: "no-store",
-    })
-      .then(async (res) => {
+
+    async function fetchPayouts() {
+      setLoadingPayouts(true);
+      setPayoutError(null);
+      try {
+        const res = await fetch(`/api/backend/api/v1/admin/marketplace/payouts?${qs.toString()}`, {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!res.ok) {
           throw new Error(`Không tải được dữ liệu đối soát (${res.status})`);
         }
-        return (await res.json()) as PayoutResponse;
-      })
-      .then((data) => {
-        if (!cancelled) {
-          setPayouts(data);
-          setPayoutError(null);
+        const data = (await res.json()) as PayoutResponse;
+        setPayouts(data);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setPayoutError(err instanceof Error ? err.message : "Lỗi tải đối soát sàn.");
+      } finally {
+        if (!controller.signal.aborted) {
           setLoadingPayouts(false);
         }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setPayoutError(err instanceof Error ? err.message : "Lỗi tải đối soát sàn.");
-          setLoadingPayouts(false);
-        }
-      });
+      }
+    }
+
+    void fetchPayouts();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [days, filterChannel]);
+  }, [days, filterChannel, refreshTick]);
+
+  const kpiOverview = useMemo(() => {
+    const summaries = payouts?.summaries ?? [];
+    const totalOrders = summaries.reduce((sum, s) => sum + s.total_orders, 0);
+    const gross = summaries.reduce((sum, s) => sum + s.gross_vnd, 0);
+    const fee = summaries.reduce((sum, s) => sum + s.fee_vnd, 0);
+    const tax = summaries.reduce((sum, s) => sum + s.tax_withheld_vnd, 0);
+    const net = summaries.reduce((sum, s) => sum + s.net_payout_vnd, 0);
+    const feePct = gross > 0 ? (fee / gross) * 100 : 0;
+    const taxPct = gross > 0 ? (tax / gross) * 100 : 0;
+    const totalCostPct = gross > 0 ? ((fee + tax) / gross) * 100 : 0;
+    return { totalOrders, gross, fee, tax, net, feePct, taxPct, totalCostPct };
+  }, [payouts]);
+
+  const reconcileCounts = useMemo(() => {
+    const rows = payouts?.daily_rows ?? [];
+    let matched = 0;
+    let mismatch = 0;
+    for (const row of rows) {
+      if (getRowDiff(row) === 0) matched += 1;
+      else mismatch += 1;
+    }
+    return { all: rows.length, matched, mismatch };
+  }, [payouts]);
+
+  const filteredDailyRows = useMemo(() => {
+    const rows = payouts?.daily_rows ?? [];
+    if (reconcileFilter === "MATCHED") {
+      return rows.filter((row) => getRowDiff(row) === 0);
+    }
+    if (reconcileFilter === "MISMATCH") {
+      return rows.filter((row) => getRowDiff(row) !== 0);
+    }
+    return rows;
+  }, [payouts, reconcileFilter]);
 
   const payoutTotals = useMemo(() => {
-    const rows = payouts?.daily_rows ?? [];
-    return rows.reduce(
+    return filteredDailyRows.reduce(
       (acc, r) => ({
         gross: acc.gross + r.gross_vnd,
         fee: acc.fee + r.fee_vnd,
@@ -244,12 +272,11 @@ export function MarketplaceHub() {
       }),
       { gross: 0, fee: 0, tax: 0, net: 0 },
     );
-  }, [payouts]);
+  }, [filteredDailyRows]);
 
   const visibleRows = useMemo(() => {
-    const rows = payouts?.daily_rows ?? [];
-    return showAllRows ? rows : rows.slice(0, 14);
-  }, [payouts, showAllRows]);
+    return showAllRows ? filteredDailyRows : filteredDailyRows.slice(0, 14);
+  }, [filteredDailyRows, showAllRows]);
 
   const importStep = useMemo(() => {
     if (importResult && !importResult.dry_run) return 4;
@@ -259,7 +286,7 @@ export function MarketplaceHub() {
   }, [selectedFile, importResult]);
 
   function handleExportPayoutCsv() {
-    if (!payouts || payouts.daily_rows.length === 0) return;
+    if (filteredDailyRows.length === 0) return;
     const headers = [
       "Ngày",
       "Sàn",
@@ -272,9 +299,8 @@ export function MarketplaceHub() {
     ];
     const lines = [
       headers.map(csvSafe).join(","),
-      ...payouts.daily_rows.map((row) => {
-        const expected = row.gross_vnd - row.fee_vnd - row.tax_withheld_vnd;
-        const diff = row.net_payout_vnd - expected;
+      ...filteredDailyRows.map((row) => {
+        const diff = getRowDiff(row);
         return [
           formatViDate(row.order_date),
           CHANNEL_LABEL[row.channel],
@@ -282,7 +308,7 @@ export function MarketplaceHub() {
           Math.round(row.fee_vnd),
           Math.round(row.tax_withheld_vnd),
           Math.round(row.net_payout_vnd),
-          Math.round(diff),
+          diff,
           diff === 0 ? "Khớp số liệu" : "Có chênh lệch",
         ]
           .map(csvSafe)
@@ -504,7 +530,7 @@ export function MarketplaceHub() {
             <button
               type="button"
               onClick={handleExportPayoutCsv}
-              disabled={!payouts || payouts.daily_rows.length === 0}
+              disabled={filteredDailyRows.length === 0}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-800 hover:bg-stone-100 disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -512,7 +538,7 @@ export function MarketplaceHub() {
             </button>
             <button
               type="button"
-              onClick={() => void loadPayouts()}
+              onClick={() => loadPayouts()}
               disabled={loadingPayouts}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50"
             >
@@ -540,6 +566,7 @@ export function MarketplaceHub() {
                 aria-pressed={filterChannel === opt.value}
                 onClick={() => {
                   setFilterChannel(opt.value);
+                  setReconcileFilter("ALL");
                   setShowAllRows(false);
                 }}
                 className={`min-h-[34px] rounded-full px-3.5 text-xs font-medium transition-colors ${
@@ -565,6 +592,7 @@ export function MarketplaceHub() {
                 aria-pressed={days === d}
                 onClick={() => {
                   setDays(d);
+                  setReconcileFilter("ALL");
                   setShowAllRows(false);
                 }}
                 className={`min-h-[34px] rounded-full px-3.5 text-xs font-medium transition-colors ${
@@ -585,7 +613,68 @@ export function MarketplaceHub() {
 
         {payouts && (
           <>
-            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+            {/* 4-card KPI tổng quan */}
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+                <p className="text-[11px] font-medium text-stone-500">Tổng doanh thu gộp</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-stone-900">
+                  {formatVnd(kpiOverview.gross)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-stone-500">
+                  {kpiOverview.totalOrders.toLocaleString("vi-VN")} đơn trong {days} ngày
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+                <p className="text-[11px] font-medium text-stone-500">Tổng phí sàn</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-amber-700">
+                  {formatVnd(kpiOverview.fee)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-stone-500">
+                  Chiếm {formatViPercent(kpiOverview.feePct)} doanh thu gộp
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+                <p className="text-[11px] font-medium text-stone-500">
+                  Thuế khấu trừ (NĐ 117/2025)
+                </p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-stone-800">
+                  {formatVnd(kpiOverview.tax)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-stone-500">
+                  Chiếm {formatViPercent(kpiOverview.taxPct)} · chuẩn hàng hóa 1,50%
+                </p>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+                <p className="text-[11px] font-medium text-emerald-800">Thực nhận về ví</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-emerald-700">
+                  {formatVnd(kpiOverview.net)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-emerald-800/80">
+                  Tổng chi phí sàn + thuế {formatViPercent(kpiOverview.totalCostPct)}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-start gap-2 rounded-xl border border-stone-200 bg-stone-50/80 px-3.5 py-2.5 text-xs text-stone-600">
+              <ShieldCheck
+                className="mt-0.5 h-4 w-4 shrink-0 text-stone-500"
+                aria-hidden="true"
+              />
+              <p>
+                <strong className="font-medium text-stone-800">
+                  Đối soát thuế theo Nghị định 117/2025/NĐ-CP:
+                </strong>{" "}
+                từ 01/07/2025, sàn TMĐT có chức năng thanh toán khấu trừ tại nguồn{" "}
+                <strong className="font-medium text-stone-800">1% GTGT + 0,5% TNCN (1,5%)</strong>{" "}
+                trên doanh thu bán hàng hóa. Bảng dưới tự kiểm tra công thức{" "}
+                <span className="font-medium text-stone-700">
+                  Thực nhận = Doanh thu gộp − Phí sàn − Thuế khấu trừ
+                </span>
+                .
+              </p>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
               {payouts.summaries.map((s) => (
                 <div
                   key={s.channel}
@@ -630,7 +719,50 @@ export function MarketplaceHub() {
               ))}
             </div>
 
-            <div className="mt-5 overflow-x-auto">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Lọc trạng thái đối soát"
+              >
+                {(
+                  [
+                    { value: "ALL", label: `Tất cả (${reconcileCounts.all})` },
+                    { value: "MATCHED", label: `Khớp số liệu (${reconcileCounts.matched})` },
+                    { value: "MISMATCH", label: `Có chênh lệch (${reconcileCounts.mismatch})` },
+                  ] as const
+                ).map((opt) => {
+                  const isActive = reconcileFilter === opt.value;
+                  const highlightMismatch =
+                    opt.value === "MISMATCH" && reconcileCounts.mismatch > 0 && !isActive;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        setReconcileFilter(opt.value);
+                        setShowAllRows(false);
+                      }}
+                      className={`min-h-[32px] rounded-full px-3 text-xs font-medium transition-colors ${
+                        isActive
+                          ? "bg-stone-900 text-white"
+                          : highlightMismatch
+                            ? "border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                            : "border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-stone-500">
+                Hiển thị {visibleRows.length}/{filteredDailyRows.length} phiên quyết toán theo ngày
+              </p>
+            </div>
+
+            <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[720px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-stone-200 text-stone-500">
@@ -645,8 +777,7 @@ export function MarketplaceHub() {
                 </thead>
                 <tbody>
                   {visibleRows.map((row) => {
-                    const expected = row.gross_vnd - row.fee_vnd - row.tax_withheld_vnd;
-                    const diff = Math.round(row.net_payout_vnd - expected);
+                    const diff = getRowDiff(row);
                     return (
                       <tr
                         key={`${row.order_date}-${row.channel}`}
@@ -684,19 +815,21 @@ export function MarketplaceHub() {
                       </tr>
                     );
                   })}
-                  {payouts.daily_rows.length === 0 && (
+                  {filteredDailyRows.length === 0 && (
                     <tr>
                       <td colSpan={7} className="py-6 text-center text-stone-500">
-                        Chưa có dữ liệu đối soát trong khoảng thời gian đã chọn.
+                        {reconcileFilter === "MISMATCH"
+                          ? "Không có dòng chênh lệch nào trong khoảng thời gian đã chọn."
+                          : "Chưa có dữ liệu đối soát trong khoảng thời gian đã chọn."}
                       </td>
                     </tr>
                   )}
                 </tbody>
-                {payouts.daily_rows.length > 0 && (
+                {filteredDailyRows.length > 0 && (
                   <tfoot>
                     <tr className="border-t-2 border-stone-200 bg-stone-50 font-semibold text-stone-900">
                       <td colSpan={2} className="py-2.5 pr-3">
-                        Tổng cộng ({payouts.daily_rows.length} dòng)
+                        Tổng cộng ({filteredDailyRows.length} dòng)
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">
                         {formatVnd(payoutTotals.gross)}
@@ -719,7 +852,7 @@ export function MarketplaceHub() {
               </table>
             </div>
 
-            {payouts.daily_rows.length > 14 && (
+            {filteredDailyRows.length > 14 && (
               <div className="mt-3 flex justify-center">
                 <button
                   type="button"
@@ -734,7 +867,7 @@ export function MarketplaceHub() {
                   ) : (
                     <>
                       <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      Xem tất cả {payouts.daily_rows.length} dòng
+                      Xem tất cả {filteredDailyRows.length} dòng
                     </>
                   )}
                 </button>
