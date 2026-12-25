@@ -55,7 +55,7 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
               </li>
               <li>
                 <Link href="/search" className="hover:text-neutral-900 hover:underline">
-                  Tìm kiếm bằng AI
+                  Tìm kiếm sản phẩm
                 </Link>
               </li>
               <li>
@@ -65,7 +65,7 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
               </li>
               <li>
                 <Link href="/marketing" className="hover:text-neutral-900 hover:underline">
-                  Ưu đãi & Bản tin
+                  Ưu đãi và Bản tin
                 </Link>
               </li>
               <li>
@@ -75,7 +75,7 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
               </li>
               <li>
                 <Link href="/account" className="hover:text-neutral-900 hover:underline">
-                  Tài khoản & Lịch sử đơn hàng
+                  Tài khoản và Đơn hàng
                 </Link>
               </li>
             </ul>
