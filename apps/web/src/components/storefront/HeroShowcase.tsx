@@ -57,12 +57,12 @@ export function HeroShowcase() {
         <KomaImage
           src=""
           alt="Bộ sưu tập KOMA STUDIO 2026"
-          priority
+          lcp
           sizes="(max-width: 768px) 100vw, 45vw"
           containerClassName="rounded-2xl"
         />
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 text-white">
-          <p className="text-xs tracking-wider uppercase opacity-80">Lookbook 2026</p>
+          <p className="text-xs tracking-wider uppercase opacity-90">Lookbook 2026</p>
           <p className="text-sm font-semibold">Xem toàn bộ bộ sưu tập →</p>
         </div>
       </Link>
@@ -82,13 +82,13 @@ export function HeroShowcase() {
           <KomaImage
             src={item.image_key ?? ""}
             alt={item.name}
-            priority={idx === 0}
+            lcp={idx === 0}
             sizes="(max-width: 768px) 50vw, 25vw"
             containerClassName="rounded-t-2xl"
             className="transition duration-500 group-hover:scale-105"
           />
           <div className="p-3">
-            <p className="truncate text-[11px] font-medium text-neutral-500">
+            <p className="truncate text-[11px] font-medium text-neutral-600">
               {item.category_name ?? "Mới về"}
             </p>
             <p className="mt-0.5 line-clamp-1 text-xs font-semibold text-neutral-900 sm:text-sm">

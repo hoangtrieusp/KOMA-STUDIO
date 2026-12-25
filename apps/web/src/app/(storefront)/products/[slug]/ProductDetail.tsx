@@ -452,7 +452,7 @@ export function ProductDetail({ slug }: ProductDetailProps) {
           <KomaImage
             src={primaryImageKey}
             alt={selectedColor ? `${product.name} - màu ${selectedColor}` : product.name}
-            priority
+            lcp
             sizes="(max-width: 768px) 100vw, 50vw"
             containerClassName="rounded-xl border border-neutral-200"
           />

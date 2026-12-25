@@ -17,6 +17,12 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-koma-paper)] text-[var(--color-koma-ink)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+      >
+        Chuyển đến nội dung chính
+      </a>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(organization) }}
@@ -33,18 +39,20 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
         <StorefrontHeader />
       </Suspense>
 
-      <div className="flex-1">{children}</div>
+      <div id="main-content" className="flex-1">
+        {children}
+      </div>
 
       <footer className="border-t border-neutral-200 bg-white">
         <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-8 text-sm sm:grid-cols-3">
           <div>
             <p className="font-semibold">KOMA STUDIO</p>
-            <p className="mt-1 text-xs text-neutral-500">
+            <p className="mt-1 text-xs text-neutral-600">
               Thời trang & phụ kiện đa kênh — TP. Hồ Chí Minh và Hà Nội.
             </p>
           </div>
           <div>
-            <p className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">
+            <p className="text-xs font-semibold tracking-wide text-neutral-600 uppercase">
               Mua sắm
             </p>
             <ul className="mt-2 space-y-1.5 text-xs text-neutral-600">
@@ -81,7 +89,7 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
             </ul>
           </div>
           <div>
-            <p className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">
+            <p className="text-xs font-semibold tracking-wide text-neutral-600 uppercase">
               Quyền riêng tư
             </p>
             <p className="mt-2 text-xs text-neutral-600">
