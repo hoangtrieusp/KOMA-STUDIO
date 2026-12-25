@@ -77,7 +77,7 @@ export function ExportButtons({ filters, mode = "all", compact = false }: Export
           message:
             body?.detail ||
             body?.message ||
-            "Không thể xuất báo cáo CSV lúc này. Vui lòng thử lại sau.",
+            "Không thể xuất báo cáo lúc này. Vui lòng thử lại sau.",
         });
         return;
       }
@@ -98,7 +98,7 @@ export function ExportButtons({ filters, mode = "all", compact = false }: Export
     } catch {
       setFeedback({
         tone: "error",
-        message: "Lỗi kết nối khi tải báo cáo CSV. Vui lòng thử lại.",
+        message: "Lỗi kết nối khi tải báo cáo. Vui lòng thử lại.",
       });
     } finally {
       setBusyKind(null);

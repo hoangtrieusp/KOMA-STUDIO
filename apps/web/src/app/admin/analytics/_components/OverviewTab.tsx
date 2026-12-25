@@ -1,11 +1,20 @@
 "use client";
 
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Info } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Download, Info } from "lucide-react";
 import type { AnalyticsQueryFilters, OverviewResponseV2 } from "@/lib/analytics/contracts";
 import { formatInt, formatPct, formatVnd, formatVndCompact } from "@/lib/analytics/format";
 import type { ProblemDetails } from "@/lib/analytics/problem";
 import { ProblemBanner } from "./ProblemBanner";
 import { RevenueChart } from "./RevenueChart";
+
+function csvCell(value: string | number): string {
+  const text = String(value);
+  const guarded = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  if (/[",\n\r]/.test(guarded)) {
+    return `"${guarded.replaceAll('"', '""')}"`;
+  }
+  return guarded;
+}
 
 interface OverviewTabProps {
   data: OverviewResponseV2 | null;
@@ -140,6 +149,59 @@ export function OverviewTab({
   ]
     .filter(Boolean)
     .join(" · ");
+
+  function handleExportOverviewCsv() {
+    if (isEmptySelection) return;
+    const rows: Array<Array<string | number>> = [
+      ["BÁO CÁO TỔNG QUAN KINH DOANH ĐA KÊNH - KOMA STUDIO"],
+      ["Kỳ báo cáo", `${filters.start_date} đến ${filters.end_date}`],
+      ["Phạm vi", scopeLabel || "Tất cả chi nhánh · Tất cả kênh"],
+      [],
+      ["CHỈ TIÊU TỔNG HỢP", "GIÁ TRỊ"],
+      ["Số đơn hàng", kpis.order_count],
+      ["Giá trị đơn trung bình (VND)", Math.round(kpis.aov_vnd)],
+      ["Tổng giá trị đơn hàng (VND)", Math.round(grossBeforeDiscount)],
+      ["Giảm giá & hoàn tiền (VND)", -Math.round(kpis.discount_total_vnd + kpis.refund_total_vnd)],
+      ["Doanh thu thuần (VND)", Math.round(kpis.net_revenue_vnd)],
+      ["Phí sàn & thuế khấu trừ (VND)", -Math.round(totalPlatformFees)],
+      ["Tiền thực nhận về ví (VND)", Math.round(kpis.net_payout_vnd)],
+      ["Giá vốn hàng bán (VND)", -Math.round(kpis.cogs_vnd)],
+      ["Lợi nhuận sau phí (VND)", Math.round(kpis.cm1_vnd)],
+      ["Biên lợi nhuận gộp (%)", Number(kpis.gross_margin_pct.toFixed(2))],
+      ["Tỷ lệ hủy đơn (%)", Number(kpis.cancel_rate_pct.toFixed(2))],
+      ["Tỷ lệ trả hàng (%)", Number(kpis.return_rate_pct.toFixed(2))],
+      [],
+      [
+        "Kênh bán",
+        "Số đơn",
+        "Doanh thu thuần (VND)",
+        "Phí sàn (%)",
+        "Lợi nhuận sau phí (VND)",
+        "Tỉ suất (%)",
+      ],
+      ...channel_breakdown.map((row) => {
+        const feeRate = row.gross_revenue_vnd > 0 ? (row.fee_vnd / row.gross_revenue_vnd) * 100 : 0;
+        return [
+          CHANNEL_NAME_MAP[row.channel] ?? row.channel,
+          row.order_count,
+          Math.round(row.gross_revenue_vnd),
+          Number(feeRate.toFixed(2)),
+          Math.round(row.cm1_vnd),
+          Number(row.cm1_margin_pct.toFixed(2)),
+        ];
+      }),
+    ];
+    const csvBody = rows.map((line) => line.map(csvCell).join(",")).join("\n");
+    const blob = new Blob(["\ufeff" + csvBody], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `koma-bao-cao-tong-quan-${filters.start_date}-${filters.end_date}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <div className={`space-y-6 transition-opacity ${isLoading ? "opacity-60" : "opacity-100"}`}>
@@ -339,12 +401,23 @@ export function OverviewTab({
 
         <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-stone-900">Hiệu quả theo kênh bán</h2>
-            {scopeLabel ? (
-              <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
-                {scopeLabel}
-              </span>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-stone-900">Hiệu quả theo kênh bán</h2>
+              {scopeLabel ? (
+                <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+                  {scopeLabel}
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={handleExportOverviewCsv}
+              disabled={isEmptySelection}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Xuất báo cáo tổng quan (.csv)
+            </button>
           </div>
 
           {(() => {
@@ -439,8 +512,9 @@ export function OverviewTab({
             </table>
           </div>
 
-          <p className="mt-4 text-[11px] text-stone-400">
-            Thuế sàn khấu trừ được tính theo Nghị định 252/2026/NĐ-CP. Toàn bộ số tiền hiển thị theo đơn vị VND.
+          <p className="mt-4 text-[11px] text-stone-500">
+            Thuế sàn khấu trừ tại nguồn áp dụng theo Nghị định 117/2025/NĐ-CP (1% GTGT + 0,5% TNCN =
+            1,5% trên doanh thu bán hàng hóa từ 01/07/2025). Toàn bộ số tiền hiển thị theo đơn vị VND.
           </p>
         </section>
       </div>

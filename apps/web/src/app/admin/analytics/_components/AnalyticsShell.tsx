@@ -36,6 +36,12 @@ export function AnalyticsShell({ lockedWarehouseCode }: AnalyticsShellProps) {
 
   const overview = useOverviewData(filters, overviewEnabled, validationError);
   const deadStock = useDeadStockCursor(filters.warehouse_code, merchandisingEnabled, 20);
+  const showFilterBar = overviewEnabled || merchandisingEnabled || growthEnabled;
+  const scopeHint = merchandisingEnabled
+    ? "Mục Tồn kho áp dụng bộ lọc Chi nhánh theo tồn khả dụng hiện tại (không lọc theo khoảng ngày hay kênh bán)."
+    : growthEnabled
+      ? "Mục Kênh bán áp dụng khoảng ngày Từ ngày – Đến ngày trên dữ liệu hành vi website."
+      : null;
 
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -50,18 +56,8 @@ export function AnalyticsShell({ lockedWarehouseCode }: AnalyticsShellProps) {
         </div>
       </header>
 
-      <FilterBar
-        filters={filters}
-        activeDays={activeDays}
-        validationError={validationError}
-        isLoading={overviewEnabled ? overview.isLoading : deadStock.state.status === "loading_initial"}
-        lockedWarehouseCode={lockedWarehouseCode}
-        onChange={setFilters}
-        onPreset={applyPreset}
-        onReset={resetFilters}
-      />
-
       <nav
+        role="tablist"
         aria-label="Chuyển mục phân tích"
         className="flex flex-wrap gap-2 border-b border-stone-200 pb-2"
       >
@@ -71,7 +67,8 @@ export function AnalyticsShell({ lockedWarehouseCode }: AnalyticsShellProps) {
             <button
               key={tab.id}
               type="button"
-              aria-current={isActive ? "page" : undefined}
+              role="tab"
+              aria-selected={isActive}
               onClick={() => setFilters({ tab: tab.id })}
               className={`min-h-[44px] rounded-xl px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 ${
                 isActive
@@ -84,6 +81,32 @@ export function AnalyticsShell({ lockedWarehouseCode }: AnalyticsShellProps) {
           );
         })}
       </nav>
+
+      {showFilterBar ? (
+        <div className="space-y-2">
+          <FilterBar
+            filters={filters}
+            activeDays={activeDays}
+            validationError={validationError}
+            isLoading={
+              overviewEnabled ? overview.isLoading : deadStock.state.status === "loading_initial"
+            }
+            lockedWarehouseCode={lockedWarehouseCode}
+            onChange={setFilters}
+            onPreset={applyPreset}
+            onReset={resetFilters}
+          />
+          {scopeHint ? (
+            <p className="px-1 text-xs text-stone-500">{scopeHint}</p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-xs text-stone-600 shadow-2xs">
+          {vocEnabled
+            ? "Mục Đánh giá tổng hợp toàn bộ cảm nhận khách hàng và cảnh báo chất lượng trên hệ thống theo thời gian thực."
+            : "Mục Cảnh báo hiển thị các tín hiệu rủi ro đơn hàng, gian lận và tình trạng vận hành toàn hệ thống theo thời gian thực."}
+        </p>
+      )}
 
       {merchandisingEnabled ? (
         <div className="space-y-6">
