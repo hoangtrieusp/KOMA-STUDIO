@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Cpu, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Cpu, Eye, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { fetchSecurityHealthV2 } from "@/lib/analytics/client";
 import type { AnomalyAlertItemV2, SecurityHealthResponseV2 } from "@/lib/analytics/contracts";
 import { formatInt, formatPct } from "@/lib/analytics/format";
@@ -52,6 +52,35 @@ const ANOMALY_TYPE_LABEL: Record<string, string> = {
   return_abuse: "Lạm dụng trả hàng hoàn tiền",
   payment_failure_spike: "Thanh toán lỗi tăng đột biến",
   high_value_order_anomaly: "Đơn giá trị cao bất thường",
+  suspicious_login_burst: "Đăng nhập bất thường liên tiếp",
+  abnormal_cancel_spike: "Hủy đơn tăng đột biến",
+  click_fraud_affiliate: "Nghi ngờ gian lận lượt nhấp tiếp thị",
+  account_takeover: "Nghi ngờ chiếm đoạt tài khoản",
+  promo_abuse: "Lạm dụng chương trình khuyến mãi",
+  inventory_shrinkage: "Hao hụt tồn kho bất thường",
+};
+
+const ANOMALY_GUIDANCE: Record<string, string> = {
+  cod_refusal_ring:
+    "Kiểm tra lịch sử từ chối nhận hàng, địa chỉ giao hàng và số điện thoại trùng lặp trước khi duyệt xuất kho COD.",
+  pos_discount_anomaly:
+    "Đối chiếu hóa đơn tại quầy với mức chiết khấu tối đa được phép và nhân viên thu ngân thực hiện ca đó.",
+  voucher_abuse:
+    "Kiểm tra các đơn hàng dùng cùng mã ưu đãi từ nhiều tài khoản trùng địa chỉ hoặc thiết bị.",
+  slow_drift_shrinkage:
+    "Đối chiếu biên bản kiểm kho gần nhất và lịch sử xuất nhập kho tại chi nhánh phát sinh chênh lệch.",
+  return_abuse:
+    "Kiểm tra tỷ lệ hoàn trả bất thường và tình trạng sản phẩm thực tế khi nhận lại từ khách.",
+  payment_failure_spike:
+    "Kiểm tra log cổng thanh toán và các lần thử thanh toán thất bại liên tiếp từ cùng một đơn hoặc tài khoản.",
+  high_value_order_anomaly:
+    "Gọi xác nhận trực tiếp với khách hàng trước khi đóng gói và xuất kho cho đơn giá trị lớn.",
+  suspicious_login_burst:
+    "Kiểm tra tần suất đăng nhập thất bại liên tiếp; cân nhắc khóa tạm thời hoặc yêu cầu đặt lại mật khẩu.",
+  abnormal_cancel_spike:
+    "Kiểm tra lý do hủy đơn đột biến tại kênh bán hoặc chi nhánh (hết hàng ảo, lỗi giá hoặc đơn ảo).",
+  click_fraud_affiliate:
+    "Đối chiếu tỷ lệ nhấp trên đơn hàng thực tế của mã tiếp thị liên kết trước khi duyệt chi trả hoa hồng.",
 };
 
 const ENTITY_TYPE_LABEL: Record<string, string> = {
@@ -142,6 +171,7 @@ export function RiskTab({ enabled }: RiskTabProps) {
   const [error, setError] = useState<ProblemDetails | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [pendingAlertId, setPendingAlertId] = useState<string | null>(null);
+  const [selectedAlert, setSelectedAlert] = useState<AnomalyAlertItemV2 | null>(null);
   const [feedback, setFeedback] = useState<TriageFeedback | null>(null);
   const seqRef = useRef(0);
 
@@ -420,9 +450,18 @@ export function RiskTab({ enabled }: RiskTabProps) {
                       {formatRiskScore(alert.score)}
                     </td>
                     <td className="py-3 pl-3 text-right">
-                      {actions.length > 0 ? (
-                        <div className="inline-flex flex-wrap justify-end gap-1.5">
-                          {actions.map((action) => (
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAlert(alert)}
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100"
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          Chi tiết
+                        </button>
+                        {actions
+                          .filter((a) => a.next !== "REVIEWING")
+                          .map((action) => (
                             <button
                               key={action.next}
                               type="button"
@@ -431,18 +470,13 @@ export function RiskTab({ enabled }: RiskTabProps) {
                               className={`min-h-[34px] rounded-lg border px-2.5 text-xs font-medium transition-colors disabled:opacity-50 ${
                                 action.next === "CONFIRMED"
                                   ? "border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100"
-                                  : action.next === "FALSE_POSITIVE"
-                                    ? "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
-                                    : "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                                  : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
                               }`}
                             >
                               {isBusy ? "..." : action.label}
                             </button>
                           ))}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-stone-400">Đã xử lý</span>
-                      )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -458,6 +492,113 @@ export function RiskTab({ enabled }: RiskTabProps) {
           </table>
         </div>
       </section>
+
+      {selectedAlert ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="risk-alert-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedAlert(null);
+          }}
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+            <div className="flex items-start justify-between gap-4 border-b border-stone-100 pb-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                  Chi tiết cảnh báo rủi ro
+                </p>
+                <h3
+                  id="risk-alert-modal-title"
+                  className="mt-0.5 text-base font-semibold text-stone-900"
+                >
+                  {formatAnomalyType(selectedAlert.anomaly_type)}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedAlert(null)}
+                aria-label="Đóng chi tiết cảnh báo"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <dt className="text-stone-500">Mức độ rủi ro</dt>
+                <dd className="mt-1 font-mono text-base font-semibold text-stone-900 tabular-nums">
+                  {formatRiskScore(selectedAlert.score)}
+                </dd>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <dt className="text-stone-500">Trạng thái hiện tại</dt>
+                <dd className="mt-1 text-sm font-semibold text-stone-900">
+                  {STATUS_LABEL[selectedAlert.status.toUpperCase()] ?? selectedAlert.status}
+                </dd>
+              </div>
+              <div className="col-span-2 rounded-xl border border-stone-200 bg-white p-3">
+                <dt className="text-stone-500">Đối tượng liên quan</dt>
+                <dd className="mt-1 flex flex-wrap items-center justify-between gap-2 font-medium text-stone-900">
+                  <span>{formatAlertContext(selectedAlert) || "Hệ thống vận hành"}</span>
+                  {selectedAlert.order_code ? (
+                    <Link
+                      href="/admin/orders"
+                      className="text-xs font-semibold text-stone-900 underline hover:text-stone-600"
+                    >
+                      Mở trang Đơn hàng →
+                    </Link>
+                  ) : null}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs leading-relaxed text-amber-950">
+              <p className="font-semibold">Hướng dẫn kiểm tra thực tế</p>
+              <p className="mt-1">
+                {ANOMALY_GUIDANCE[selectedAlert.anomaly_type.trim().toLowerCase()] ??
+                  "Kiểm tra lịch sử đơn hàng, thông tin khách hàng và chứng từ liên quan trước khi xác nhận hoặc bỏ qua cảnh báo."}
+              </p>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-stone-100 pt-4">
+              {getAllowedActions(selectedAlert.status).map((action) => (
+                <button
+                  key={action.next}
+                  type="button"
+                  disabled={pendingAlertId === selectedAlert.id}
+                  onClick={async () => {
+                    await handleTriage(selectedAlert, action.next);
+                    setSelectedAlert(null);
+                  }}
+                  className={`min-h-[40px] rounded-xl border px-3.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                    action.next === "CONFIRMED"
+                      ? "border-rose-300 bg-rose-600 text-white hover:bg-rose-700"
+                      : action.next === "REVIEWING"
+                        ? "border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"
+                        : "border-stone-300 bg-white text-stone-800 hover:bg-stone-100"
+                  }`}
+                >
+                  {action.next === "REVIEWING"
+                    ? "Nhận kiểm tra"
+                    : action.next === "CONFIRMED"
+                      ? "Xác nhận bất thường"
+                      : "Bỏ qua (hợp lệ)"}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setSelectedAlert(null)}
+                className="min-h-[40px] rounded-xl border border-stone-200 bg-stone-50 px-3.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
