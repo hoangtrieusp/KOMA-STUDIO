@@ -178,15 +178,16 @@ export function NewsletterSignup() {
                 className="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 accent-neutral-900"
               />
               <span>
-                Tôi đồng ý nhận email khuyến mãi từ KOMA STUDIO và đã đọc{" "}
+                Tôi đồng ý nhận email khuyến mãi (nhãn tiêu đề <strong>[QC]</strong>, tần suất tối
+                đa <strong>2 email/tuần</strong>) từ KOMA STUDIO và đã đọc{" "}
                 <button
                   type="button"
                   onClick={() => setShowPolicy((prev) => !prev)}
                   className="font-medium text-neutral-950 underline underline-offset-2 hover:text-neutral-700"
                 >
-                  chính sách bảo vệ dữ liệu cá nhân (Luật 91/2025)
+                  điều khoản tiếp thị &amp; bảo vệ dữ liệu cá nhân (Luật 91/2025 &amp; NĐ 91/2020)
                 </button>
-                . Có thể hủy đăng ký bất cứ lúc nào.
+                . Có thể hủy đăng ký 1 chạm bất cứ lúc nào.
               </span>
             </label>
 
@@ -194,20 +195,33 @@ export function NewsletterSignup() {
               <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-xs leading-relaxed text-neutral-700">
                 <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-neutral-900">
                   <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                  <span>Tóm tắt chính sách bảo vệ dữ liệu cá nhân (Luật 91/2025)</span>
+                  <span>
+                    Công bố tiếp thị &amp; bảo vệ dữ liệu cá nhân (Luật 91/2025/QH15 &amp; NĐ 91/2020/NĐ-CP)
+                  </span>
                 </div>
                 <ul className="list-disc space-y-1 pl-4">
                   <li>
-                    <strong>Dữ liệu thu thập:</strong> Địa chỉ email bạn cung cấp và mã băm ẩn danh
-                    từ địa chỉ IP để chống đăng ký tự động.
+                    <strong>Nội dung &amp; mục đích:</strong> Thông báo bộ sưu tập mới, Flash Sale và
+                    mã ưu đãi thành viên của KOMA STUDIO. Không chia sẻ dữ liệu cho bên thứ ba.
                   </li>
                   <li>
-                    <strong>Mục đích sử dụng:</strong> Gửi thông báo bộ sưu tập mới, mã ưu đãi thành
-                    viên và chương trình khuyến mãi của KOMA STUDIO. Không chia sẻ cho bên thứ ba.
+                    <strong>Phương thức &amp; hình thức:</strong> Gửi qua thư điện tử (Email) có gắn
+                    nhãn <strong>[QC]</strong> ở đầu tiêu đề, kèm đầy đủ tên, email, điện thoại và
+                    địa chỉ trụ sở KOMA STUDIO ở chân thư theo Điều 18–19 NĐ 91/2020/NĐ-CP.
                   </li>
                   <li>
-                    <strong>Quyền của bạn:</strong> Bạn có thể rút lại sự đồng ý bất cứ lúc nào ngay
-                    tại mục <em>Hủy đăng ký</em> ở phía trên.
+                    <strong>Tần suất gửi:</strong> Tối đa <strong>2 email/tuần</strong> (luôn đảm
+                    bảo không quá 3 email quảng cáo trong 24 giờ). Nhật ký đồng ý được lưu tối thiểu
+                    1 năm theo quy định.
+                  </li>
+                  <li>
+                    <strong>Dữ liệu thu thập:</strong> Chỉ lưu địa chỉ email bạn cung cấp và mã băm
+                    ẩn danh IP để chống đăng ký tự động.
+                  </li>
+                  <li>
+                    <strong>Quyền hủy đăng ký 1 chạm:</strong> Rút lại sự đồng ý bất cứ lúc nào tại
+                    mục <em>Hủy đăng ký</em> ở phía trên hoặc nút hủy cuối mỗi email (hệ thống chỉ
+                    gửi duy nhất 1 email xác nhận hủy không kèm nội dung quảng cáo).
                   </li>
                 </ul>
               </div>

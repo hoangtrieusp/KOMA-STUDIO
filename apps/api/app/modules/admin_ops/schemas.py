@@ -105,6 +105,13 @@ class VoucherCreateRequest(BaseModel):
     usage_limit: int | None = Field(default=None, gt=0)
     per_user_limit: int = Field(default=1, gt=0)
     max_discount_vnd: VndAmount | None = None
+    is_concentrated_promo: bool = Field(
+        default=False,
+        description=(
+            "Chương trình khuyến mại tập trung hợp lệ theo NĐ 81/2018 & NĐ 239/2026 "
+            "(cho phép giảm >50% đến 100%)."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check_rules(self) -> "VoucherCreateRequest":
@@ -114,8 +121,14 @@ class VoucherCreateRequest(BaseModel):
             raise ValueError("end_at must be after start_at")
         if self.discount_value <= 0:
             raise ValueError("discount_value must be positive")
-        if self.discount_type == "PERCENT" and self.discount_value > 100:
-            raise ValueError("percent discount must be within 1..100")
+        if self.discount_type == "PERCENT":
+            if self.discount_value > 100:
+                raise ValueError("percent discount must be within 1..100")
+            if self.discount_value > 50 and not self.is_concentrated_promo:
+                raise ValueError(
+                    "percent discount cannot exceed 50% unless is_concentrated_promo is enabled "
+                    "(VN Decree 81/2018 & 239/2026)"
+                )
         return self
 
 

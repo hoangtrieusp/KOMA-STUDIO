@@ -304,7 +304,9 @@ async def create_voucher(
 ) -> VoucherCreateResponse:
     async with pool.acquire() as conn:
         async with conn.transaction():
-            row = await repo.insert_voucher(conn, **payload.model_dump())
+            row = await repo.insert_voucher(
+                conn, **payload.model_dump(exclude={"is_concentrated_promo"})
+            )
             if row is None:
                 raise_api_error(409, ErrorCode.CONFLICT, "Mã voucher đã tồn tại.")
             event_hash = await append_audit_event(
@@ -317,6 +319,7 @@ async def create_voucher(
                     "code": row["code"],
                     "discount_type": row["discount_type"],
                     "discount_value": int(row["discount_value"]),
+                    "is_concentrated_promo": payload.is_concentrated_promo,
                 },
             )
     return VoucherCreateResponse(

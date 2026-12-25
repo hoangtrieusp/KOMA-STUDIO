@@ -5905,6 +5905,12 @@ export interface components {
              * Format: date-time
              */
             end_at: string;
+            /**
+             * Is Concentrated Promo
+             * @description Chương trình khuyến mại tập trung hợp lệ theo NĐ 81/2018 & NĐ 239/2026 (cho phép giảm >50% đến 100%).
+             * @default false
+             */
+            is_concentrated_promo: boolean;
             /** Max Discount Vnd */
             max_discount_vnd?: number | null;
             /**

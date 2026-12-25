@@ -338,6 +338,9 @@ export function MarketingCampaignHub() {
                         : "Áp dụng cho mọi đơn hàng"}
                       {v.max_discount_vnd ? ` · Giảm tối đa ${formatVnd(v.max_discount_vnd)}` : ""}
                     </p>
+                    <p className="mt-1 text-[11px] text-stone-500">
+                      Áp dụng 1 mã/đơn · Không cộng dồn mã khác · Tính trên tiền hàng sau giảm giá
+                    </p>
 
                     {claimedPct !== null ? (
                       <div className="mt-3">
