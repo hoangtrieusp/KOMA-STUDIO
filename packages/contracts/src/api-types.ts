@@ -11,7 +11,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Affiliates Endpoint */
+        get: operations["admin_affiliates_list"];
         put?: never;
         /** Create Affiliate Endpoint */
         post: operations["admin_affiliate_create"];
@@ -19,6 +20,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/affiliates/{affiliate_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Affiliate Status Endpoint */
+        patch: operations["admin_affiliate_status_update"];
         trace?: never;
     };
     "/api/v1/admin/anomaly-alerts": {
@@ -352,7 +370,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Vouchers Endpoint */
+        get: operations["admin_vouchers_list"];
         put?: never;
         /** Create Voucher Endpoint */
         post: operations["admin_voucher_create"];
@@ -360,6 +379,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/vouchers/{voucher_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Voucher Status Endpoint */
+        patch: operations["admin_voucher_status_update"];
         trace?: never;
     };
     "/api/v1/ai/absa/predict": {
@@ -1663,6 +1699,73 @@ export interface components {
              */
             warehouse_id: string;
         };
+        /** AdminAffiliateItem */
+        AdminAffiliateItem: {
+            /** Code */
+            code: string;
+            /** Commission Rate Bps */
+            commission_rate_bps: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Orders Count
+             * @default 0
+             */
+            orders_count: number;
+            /** Status */
+            status: string;
+            /**
+             * Total Commission Vnd
+             * Format: int64
+             * @default 0
+             */
+            total_commission_vnd: number;
+            /**
+             * Total Net Vnd
+             * Format: int64
+             * @default 0
+             */
+            total_net_vnd: number;
+        };
+        /** AdminAffiliateListResponse */
+        AdminAffiliateListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminAffiliateItem"][];
+            /** Total */
+            total: number;
+        };
+        /** AdminAffiliateStatusUpdateRequest */
+        AdminAffiliateStatusUpdateRequest: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ACTIVE" | "PAUSED" | "SUSPENDED";
+        };
+        /** AdminAffiliateStatusUpdateResponse */
+        AdminAffiliateStatusUpdateResponse: {
+            /** Audit Event Hash */
+            audit_event_hash: string;
+            /** Code */
+            code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Status */
+            status: string;
+        };
         /** AdminAnomalyAlertItem */
         AdminAnomalyAlertItem: {
             /** Anomaly Type */
@@ -2073,6 +2176,80 @@ export interface components {
             sale_price_vnd?: number | null;
             /** Unit Cost Vnd */
             unit_cost_vnd?: number | null;
+        };
+        /** AdminVoucherItem */
+        AdminVoucherItem: {
+            /** Code */
+            code: string;
+            /** Discount Type */
+            discount_type: string;
+            /**
+             * Discount Value
+             * Format: int64
+             */
+            discount_value: number;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Max Discount Vnd */
+            max_discount_vnd?: number | null;
+            /**
+             * Min Order Vnd
+             * Format: int64
+             */
+            min_order_vnd: number;
+            /**
+             * Per User Limit
+             * @default 1
+             */
+            per_user_limit: number;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /** Usage Limit */
+            usage_limit?: number | null;
+            /**
+             * Used Count
+             * @default 0
+             */
+            used_count: number;
+        };
+        /** AdminVoucherListResponse */
+        AdminVoucherListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminVoucherItem"][];
+            /** Total */
+            total: number;
+        };
+        /** AdminVoucherStatusUpdateRequest */
+        AdminVoucherStatusUpdateRequest: {
+            /** Is Active */
+            is_active: boolean;
+        };
+        /** AdminVoucherStatusUpdateResponse */
+        AdminVoucherStatusUpdateResponse: {
+            /** Audit Event Hash */
+            audit_event_hash: string;
+            /** Code */
+            code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
         };
         /** AffiliateCreateRequest */
         AffiliateCreateRequest: {
@@ -5648,6 +5825,44 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    admin_affiliates_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAffiliateListResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     admin_affiliate_create: {
         parameters: {
             query?: never;
@@ -5681,6 +5896,68 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_affiliate_status_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                affiliate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminAffiliateStatusUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAffiliateStatusUpdateResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6865,6 +7142,44 @@ export interface operations {
             };
         };
     };
+    admin_vouchers_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVoucherListResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     admin_voucher_create: {
         parameters: {
             query?: never;
@@ -6907,6 +7222,68 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_voucher_status_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voucher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminVoucherStatusUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVoucherStatusUpdateResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11357,6 +11734,7 @@ export const pathsApiV1CatalogProductsGetParametersQuerySortValues: ReadonlyArra
 export const pathsApiV1InventoryBalancesGetParametersQueryStock_statusAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/inventory/balances"]["get"]["parameters"]["query"]["stock_status"]> = ["ALERT", "LOW_STOCK", "OUT_OF_STOCK", "IN_STOCK"];
 export const absaPredictResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AbsaPredictResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
 export const adjustmentRequestReason_codeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdjustmentRequest"]["reason_code"]> = ["CYCLE_COUNT", "DAMAGE_QUARANTINE", "QUARANTINE_RELEASE", "QUARANTINE_WRITE_OFF", "SHRINKAGE", "FOUND_STOCK", "CORRECTION"];
+export const adminAffiliateStatusUpdateRequestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminAffiliateStatusUpdateRequest"]["status"]> = ["ACTIVE", "PAUSED", "SUSPENDED"];
 export const adminOrderStatusUpdateRequestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminOrderStatusUpdateRequest"]["status"]> = ["DRAFT", "PENDING_PAYMENT", "CONFIRMED", "PACKING", "READY_FOR_PICKUP", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED", "RETURN_REQUESTED", "RETURNED"];
 export const adminReturnReviewRequestDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminReturnReviewRequest"]["decision"]> = ["APPROVE", "REJECT", "COMPLETE"];
 export const alertTriageRequestExpected_statusAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AlertTriageRequest"]["expected_status"]> = ["OPEN", "REVIEWING", "CONFIRMED", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"];

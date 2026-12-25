@@ -15,6 +15,10 @@ from koma_contracts import ErrorCode, UserRole
 from app.core.deps import CurrentUser, enforce_branch_scope, raise_api_error
 from app.modules.admin_ops import repo
 from app.modules.admin_ops.schemas import (
+    AdminAffiliateItem,
+    AdminAffiliateListResponse,
+    AdminAffiliateStatusUpdateRequest,
+    AdminAffiliateStatusUpdateResponse,
     AdminAnomalyAlertItem,
     AdminMutationResponse,
     AdminOrderItem,
@@ -32,6 +36,10 @@ from app.modules.admin_ops.schemas import (
     AdminVariantCreateRequest,
     AdminVariantItem,
     AdminVariantUpdateRequest,
+    AdminVoucherItem,
+    AdminVoucherListResponse,
+    AdminVoucherStatusUpdateRequest,
+    AdminVoucherStatusUpdateResponse,
     AffiliateCreateRequest,
     AffiliateCreateResponse,
     AnomalyAlertListResponse,
@@ -314,6 +322,59 @@ async def create_voucher(
     )
 
 
+async def list_vouchers(pool: asyncpg.Pool) -> AdminVoucherListResponse:
+    async with pool.acquire() as conn:
+        rows = await repo.list_vouchers(conn, limit=100)
+    items = [
+        AdminVoucherItem(
+            id=r["id"],
+            code=r["code"],
+            discount_type=r["discount_type"],
+            discount_value=int(r["discount_value"]),
+            min_order_vnd=int(r["min_order_vnd"] or 0),
+            max_discount_vnd=int(r["max_discount_vnd"])
+            if r["max_discount_vnd"] is not None
+            else None,
+            usage_limit=int(r["usage_limit"]) if r["usage_limit"] is not None else None,
+            used_count=int(r["used_count"] or 0),
+            per_user_limit=int(r["per_user_limit"] or 1),
+            start_at=r["start_at"],
+            end_at=r["end_at"],
+            is_active=bool(r["is_active"]),
+        )
+        for r in rows
+    ]
+    return AdminVoucherListResponse(items=items, total=len(items))
+
+
+async def update_voucher_status(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    voucher_id: UUID,
+    payload: AdminVoucherStatusUpdateRequest,
+) -> AdminVoucherStatusUpdateResponse:
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            row = await repo.set_voucher_active(conn, voucher_id, payload.is_active)
+            if row is None:
+                raise_api_error(404, ErrorCode.NOT_FOUND, "Không tìm thấy mã giảm giá.")
+            event_hash = await append_audit_event(
+                conn,
+                actor_id=user.user_id,
+                action="VOUCHER_ACTIVATED" if payload.is_active else "VOUCHER_PAUSED",
+                entity_type="voucher",
+                entity_id=row["id"],
+                payload={"code": row["code"], "is_active": bool(row["is_active"])},
+            )
+    return AdminVoucherStatusUpdateResponse(
+        id=row["id"],
+        code=row["code"],
+        is_active=bool(row["is_active"]),
+        audit_event_hash=event_hash,
+    )
+
+
 async def create_affiliate(
     pool: asyncpg.Pool, *, user: CurrentUser, payload: AffiliateCreateRequest
 ) -> AffiliateCreateResponse:
@@ -342,6 +403,54 @@ async def create_affiliate(
         code=row["code"],
         display_name=row["display_name"],
         commission_rate_bps=int(row["commission_rate_bps"]),
+        status=row["status"],
+        audit_event_hash=event_hash,
+    )
+
+
+async def list_affiliates(pool: asyncpg.Pool) -> AdminAffiliateListResponse:
+    async with pool.acquire() as conn:
+        rows = await repo.list_affiliates(conn, limit=100)
+    items = [
+        AdminAffiliateItem(
+            id=r["id"],
+            code=r["code"],
+            display_name=r["display_name"],
+            commission_rate_bps=int(r["commission_rate_bps"]),
+            status=r["status"],
+            orders_count=int(r["orders_count"] or 0),
+            total_net_vnd=int(r["total_net_vnd"] or 0),
+            total_commission_vnd=int(r["total_commission_vnd"] or 0),
+            created_at=r["created_at"],
+        )
+        for r in rows
+    ]
+    return AdminAffiliateListResponse(items=items, total=len(items))
+
+
+async def update_affiliate_status(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    affiliate_id: UUID,
+    payload: AdminAffiliateStatusUpdateRequest,
+) -> AdminAffiliateStatusUpdateResponse:
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            row = await repo.set_affiliate_status(conn, affiliate_id, payload.status)
+            if row is None:
+                raise_api_error(404, ErrorCode.NOT_FOUND, "Không tìm thấy đối tác tiếp thị.")
+            event_hash = await append_audit_event(
+                conn,
+                actor_id=user.user_id,
+                action="AFFILIATE_STATUS_UPDATED",
+                entity_type="affiliate_partner",
+                entity_id=row["id"],
+                payload={"code": row["code"], "status": row["status"]},
+            )
+    return AdminAffiliateStatusUpdateResponse(
+        id=row["id"],
+        code=row["code"],
         status=row["status"],
         audit_event_hash=event_hash,
     )

@@ -149,6 +149,35 @@ async def insert_voucher(
     )
 
 
+async def list_vouchers(conn: asyncpg.Connection, *, limit: int = 100) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT id, code, discount_type, discount_value, min_order_vnd,
+               max_discount_vnd, usage_limit, used_count, per_user_limit,
+               start_at, end_at, is_active
+        FROM public.vouchers
+        ORDER BY start_at DESC, code ASC
+        LIMIT $1
+        """,
+        limit,
+    )
+
+
+async def set_voucher_active(
+    conn: asyncpg.Connection, voucher_id: UUID, is_active: bool
+) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        """
+        UPDATE public.vouchers
+        SET is_active = $2
+        WHERE id = $1
+        RETURNING id, code, is_active
+        """,
+        voucher_id,
+        is_active,
+    )
+
+
 async def insert_affiliate(
     conn: asyncpg.Connection,
     *,
@@ -170,6 +199,38 @@ async def insert_affiliate(
         display_name,
         user_id,
         commission_rate_bps,
+    )
+
+
+async def list_affiliates(conn: asyncpg.Connection, *, limit: int = 100) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT p.id, p.code, p.display_name, p.commission_rate_bps, p.status, p.created_at,
+               COUNT(a.id)::int AS orders_count,
+               COALESCE(SUM(a.order_net_vnd), 0)::bigint AS total_net_vnd,
+               COALESCE(SUM(a.commission_vnd), 0)::bigint AS total_commission_vnd
+        FROM public.affiliate_partners p
+        LEFT JOIN public.affiliate_attributions a ON a.partner_id = p.id
+        GROUP BY p.id, p.code, p.display_name, p.commission_rate_bps, p.status, p.created_at
+        ORDER BY p.created_at DESC, p.code ASC
+        LIMIT $1
+        """,
+        limit,
+    )
+
+
+async def set_affiliate_status(
+    conn: asyncpg.Connection, affiliate_id: UUID, status: str
+) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        """
+        UPDATE public.affiliate_partners
+        SET status = $2
+        WHERE id = $1
+        RETURNING id, code, status
+        """,
+        affiliate_id,
+        status,
     )
 
 
