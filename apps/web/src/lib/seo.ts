@@ -1,5 +1,6 @@
 /**
  * Technical SEO JSON-LD builders & canonical site URL for KOMA STUDIO Storefront.
+ * Compliant with Google Search Central 2025-2026 Merchant Listings & ProductGroup specs.
  */
 
 export interface ProductReviewSeoInput {
@@ -7,6 +8,14 @@ export interface ProductReviewSeoInput {
   rating: number;
   comment: string;
   createdAt?: string | null;
+}
+
+export interface ProductVariantSeoInput {
+  sku: string;
+  color?: string | null;
+  size?: string | null;
+  priceVnd: number;
+  inStock: boolean;
 }
 
 export interface ProductSeoInput {
@@ -17,8 +26,10 @@ export interface ProductSeoInput {
   imageUrl?: string;
   imageUrls?: string[];
   sku: string;
+  productGroupId?: string | null;
   inStock: boolean;
   categoryName?: string | null;
+  variants?: ProductVariantSeoInput[];
   ratingValue?: number;
   reviewCount?: number;
   reviews?: ProductReviewSeoInput[];
@@ -27,6 +38,70 @@ export interface ProductSeoInput {
 export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || "https://koma-studio-gold.vercel.app"
 ).replace(/\/$/, "");
+
+function buildMerchantReturnPolicy(): Record<string, unknown> {
+  return {
+    "@type": "MerchantReturnPolicy",
+    applicableCountry: "VN",
+    returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+    merchantReturnDays: 7,
+    returnMethod: "https://schema.org/ReturnByMail",
+    returnFees: "https://schema.org/FreeReturn",
+  };
+}
+
+function buildOfferSchema(params: {
+  url: string;
+  priceVnd: number;
+  inStock: boolean;
+  priceValidUntil: string;
+}): Record<string, unknown> {
+  const price = Math.max(0, Math.trunc(params.priceVnd));
+  const shippingCost = price >= 500_000 ? 0 : 30_000;
+  return {
+    "@type": "Offer",
+    url: params.url,
+    priceCurrency: "VND",
+    price,
+    priceValidUntil: params.priceValidUntil,
+    itemCondition: "https://schema.org/NewCondition",
+    availability: params.inStock
+      ? "https://schema.org/InStock"
+      : "https://schema.org/OutOfStock",
+    seller: {
+      "@type": "Organization",
+      name: "KOMA STUDIO",
+    },
+    hasMerchantReturnPolicy: buildMerchantReturnPolicy(),
+    shippingDetails: {
+      "@type": "OfferShippingDetails",
+      shippingRate: {
+        "@type": "MonetaryAmount",
+        value: shippingCost,
+        currency: "VND",
+      },
+      shippingDestination: {
+        "@type": "DefinedRegion",
+        addressCountry: "VN",
+      },
+      deliveryTime: {
+        "@type": "ShippingDeliveryTime",
+        handlingTime: {
+          "@type": "QuantitativeValue",
+          minValue: 0,
+          maxValue: 1,
+          unitCode: "DAY",
+        },
+        transitTime: {
+          "@type": "QuantitativeValue",
+          minValue: 1,
+          maxValue: 4,
+          unitCode: "DAY",
+        },
+      },
+    },
+  };
+}
 
 export function buildOrganizationJsonLd(): Record<string, unknown> {
   return {
@@ -43,14 +118,7 @@ export function buildOrganizationJsonLd(): Record<string, unknown> {
       areaServed: "VN",
       availableLanguage: ["vi", "en"],
     },
-    hasMerchantReturnPolicy: {
-      "@type": "MerchantReturnPolicy",
-      applicableCountry: "VN",
-      returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
-      merchantReturnDays: 7,
-      returnMethod: "https://schema.org/ReturnByMail",
-      returnFees: "https://schema.org/FreeReturn",
-    },
+    hasMerchantReturnPolicy: buildMerchantReturnPolicy(),
   };
 }
 
@@ -72,71 +140,14 @@ export function buildProductJsonLd(input: ProductSeoInput): Record<string, unkno
     absoluteImages.push(`${SITE_URL}/opengraph-image`);
   }
 
-  const price = Math.max(0, Math.trunc(input.priceVnd));
-  const shippingCost = price >= 500_000 ? 0 : 30_000;
+  const productUrl = `${SITE_URL}/products/${input.slug}`;
+  const priceValidUntil = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
 
-  const schema: Record<string, unknown> = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: input.name,
-    description: input.description,
-    image: absoluteImages,
-    sku: input.sku,
-    brand: { "@type": "Brand", name: "KOMA STUDIO" },
-    ...(input.categoryName ? { category: input.categoryName } : {}),
-    offers: {
-      "@type": "Offer",
-      url: `${SITE_URL}/products/${input.slug}`,
-      priceCurrency: "VND",
-      price,
-      itemCondition: "https://schema.org/NewCondition",
-      availability: input.inStock
-        ? "https://schema.org/InStock"
-        : "https://schema.org/OutOfStock",
-      seller: {
-        "@type": "Organization",
-        name: "KOMA STUDIO",
-      },
-      hasMerchantReturnPolicy: {
-        "@type": "MerchantReturnPolicy",
-        applicableCountry: "VN",
-        returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
-        merchantReturnDays: 7,
-        returnMethod: "https://schema.org/ReturnByMail",
-        returnFees: "https://schema.org/FreeReturn",
-      },
-      shippingDetails: {
-        "@type": "OfferShippingDetails",
-        shippingRate: {
-          "@type": "MonetaryAmount",
-          value: shippingCost,
-          currency: "VND",
-        },
-        shippingDestination: {
-          "@type": "DefinedRegion",
-          addressCountry: "VN",
-        },
-        deliveryTime: {
-          "@type": "ShippingDeliveryTime",
-          handlingTime: {
-            "@type": "QuantitativeValue",
-            minValue: 0,
-            maxValue: 1,
-            unitCode: "DAY",
-          },
-          transitTime: {
-            "@type": "QuantitativeValue",
-            minValue: 1,
-            maxValue: 4,
-            unitCode: "DAY",
-          },
-        },
-      },
-    },
-  };
-
+  const ratingBlock: Record<string, unknown> = {};
   if (input.ratingValue && input.reviewCount && input.reviewCount > 0) {
-    schema.aggregateRating = {
+    ratingBlock.aggregateRating = {
       "@type": "AggregateRating",
       ratingValue: Number(input.ratingValue.toFixed(2)),
       reviewCount: input.reviewCount,
@@ -144,9 +155,8 @@ export function buildProductJsonLd(input: ProductSeoInput): Record<string, unkno
       worstRating: 1,
     };
   }
-
   if (input.reviews && input.reviews.length > 0) {
-    schema.review = input.reviews.slice(0, 5).map((r) => ({
+    ratingBlock.review = input.reviews.slice(0, 5).map((r) => ({
       "@type": "Review",
       author: {
         "@type": "Person",
@@ -163,7 +173,63 @@ export function buildProductJsonLd(input: ProductSeoInput): Record<string, unkno
     }));
   }
 
-  return schema;
+  // Emit Google ProductGroup + hasVariant when apparel item has multiple size/color variants
+  const variants = (input.variants ?? []).filter((v) => v.sku && v.priceVnd > 0);
+  if (variants.length >= 2) {
+    const variesBy: string[] = [];
+    if (new Set(variants.map((v) => v.color).filter(Boolean)).size > 1) {
+      variesBy.push("https://schema.org/color");
+    }
+    if (new Set(variants.map((v) => v.size).filter(Boolean)).size > 1) {
+      variesBy.push("https://schema.org/size");
+    }
+    if (variesBy.length === 0) variesBy.push("https://schema.org/size");
+
+    return {
+      "@context": "https://schema.org",
+      "@type": "ProductGroup",
+      name: input.name,
+      description: input.description,
+      url: productUrl,
+      productGroupID: input.productGroupId || input.sku,
+      brand: { "@type": "Brand", name: "KOMA STUDIO" },
+      ...(input.categoryName ? { category: input.categoryName } : {}),
+      variesBy,
+      ...ratingBlock,
+      hasVariant: variants.slice(0, 20).map((v) => ({
+        "@type": "Product",
+        sku: v.sku,
+        name: [input.name, v.color, v.size].filter(Boolean).join(" - "),
+        image: absoluteImages,
+        ...(v.color ? { color: v.color } : {}),
+        ...(v.size ? { size: v.size } : {}),
+        offers: buildOfferSchema({
+          url: productUrl,
+          priceVnd: v.priceVnd,
+          inStock: v.inStock,
+          priceValidUntil,
+        }),
+      })),
+    };
+  }
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: input.name,
+    description: input.description,
+    image: absoluteImages,
+    sku: input.sku,
+    brand: { "@type": "Brand", name: "KOMA STUDIO" },
+    ...(input.categoryName ? { category: input.categoryName } : {}),
+    offers: buildOfferSchema({
+      url: productUrl,
+      priceVnd: input.priceVnd,
+      inStock: input.inStock,
+      priceValidUntil,
+    }),
+    ...ratingBlock,
+  };
 }
 
 export function buildBreadcrumbJsonLd(

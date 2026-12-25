@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { KomaImage } from "@/components/KomaImage";
 import { formatVnd } from "@/lib/format";
 
-interface FeaturedProduct {
+export interface FeaturedProduct {
   id: string;
   slug: string;
   name: string;
@@ -14,11 +14,17 @@ interface FeaturedProduct {
   price_from_vnd: number;
 }
 
-export function HeroShowcase() {
-  const [items, setItems] = useState<FeaturedProduct[]>([]);
-  const [loading, setLoading] = useState(true);
+interface HeroShowcaseProps {
+  initialItems?: FeaturedProduct[];
+}
+
+export function HeroShowcase({ initialItems = [] }: HeroShowcaseProps) {
+  const hasInitial = initialItems.length > 0;
+  const [items, setItems] = useState<FeaturedProduct[]>(initialItems);
+  const [loading, setLoading] = useState(!hasInitial);
 
   useEffect(() => {
+    if (hasInitial) return;
     const controller = new AbortController();
     fetch("/api/backend/api/v1/catalog/products?sort=newest&page=1&page_size=2", {
       credentials: "include",
@@ -37,7 +43,7 @@ export function HeroShowcase() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, []);
+  }, [hasInitial]);
 
   if (loading) {
     return (

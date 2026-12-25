@@ -7,7 +7,7 @@ import { CatalogBrowser } from "@/components/storefront/CatalogBrowser";
 import { buildBreadcrumbJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Bộ sưu tập sản phẩm | KOMA STUDIO",
+  title: "Bộ sưu tập sản phẩm",
   description:
     "Khám phá bộ sưu tập thời trang và phụ kiện KOMA STUDIO, lọc theo danh mục, kích cỡ và màu sắc.",
   alternates: { canonical: "/products" },
@@ -16,6 +16,15 @@ export const metadata: Metadata = {
     description: "Bộ sưu tập thời trang và phụ kiện đa kênh KOMA STUDIO.",
     url: "/products",
     type: "website",
+    locale: "vi_VN",
+    siteName: "KOMA STUDIO",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "KOMA STUDIO" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Bộ sưu tập sản phẩm | KOMA STUDIO",
+    description: "Bộ sưu tập thời trang và phụ kiện đa kênh KOMA STUDIO.",
+    images: ["/opengraph-image"],
   },
 };
 

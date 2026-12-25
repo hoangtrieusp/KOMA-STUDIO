@@ -4,10 +4,11 @@
  * Digital Marketing Event Tracking & 30-Day UTM / Affiliate Attribution.
  * - Persists both First-Touch and Last Non-Direct Click attribution for 30 days
  *   across localStorage and a first-party SameSite=Lax cookie.
- * - Routes strictly through same-origin BFF (/api/backend/api/v1/reviews-cms/events)
- *   to stay resilient against ad-blockers that block /track, /pixel, /collect paths.
- * - Flushes queued events via navigator.sendBeacon on visibilitychange (hidden)
- *   and supports purchase deduplication by order_id + optional GA4 (VND) bridge.
+ * - Normalizes UTM source aliases (fb/l.facebook.com -> facebook, tt -> tiktok, etc.)
+ *   and classifies untagged organic/social document.referrer while ignoring payment gateways.
+ * - Routes strictly through same-origin BFF (/api/backend/api/v1/reviews-cms/events).
+ * - Flushes queued events via navigator.sendBeacon on visibilitychange (hidden),
+ *   deduplicates purchase by order_id, and pushes GA4 Enhanced Ecommerce items[] (VND).
  */
 
 export type MarketingEventType =
@@ -35,6 +36,15 @@ export interface AttributionSnapshot {
 
 export type MarketingDeviceType = "desktop" | "mobile" | "tablet" | "unknown";
 
+export interface Ga4EcommerceItem {
+  item_id: string;
+  item_name: string;
+  item_variant?: string;
+  item_category?: string;
+  price: number;
+  quantity: number;
+}
+
 export interface TrackEventInput {
   event_type: MarketingEventType;
   source_surface?: string;
@@ -43,9 +53,11 @@ export interface TrackEventInput {
   rec_request_id?: string;
   /** Used client-side for purchase deduplication and optional GA4 transaction_id. */
   order_id?: string;
-  /** Used client-side for optional GA4 value in VND. */
+  /** Used client-side for optional GA4 value in integer VND. */
   value_vnd?: number;
-  /** Prefer navigator.sendBeacon when available (e.g. before navigation). */
+  /** GA4 Enhanced Ecommerce items[] required for Monetization > Ecommerce reports. */
+  items?: Ga4EcommerceItem[];
+  /** Prefer navigator.sendBeacon when available (e.g. before PayOS redirect). */
   use_beacon?: boolean;
 }
 
@@ -92,10 +104,78 @@ const PURCHASE_DEDUP_KEY = "koma_purchase_dedup_v1";
 const PURCHASE_DEDUP_MAX_IDS = 100;
 const ATTRIBUTION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ATTRIBUTION_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
-const BEACON_MAX_BYTES = 60 * 1024; // Safety margin below 64 KiB spec cap
+const BEACON_MAX_BYTES = 60 * 1024;
+
+const SOURCE_ALIAS_MAP: Record<string, string> = {
+  fb: "facebook",
+  "facebook.com": "facebook",
+  meta: "facebook",
+  ig: "instagram",
+  "instagram.com": "instagram",
+  tt: "tiktok",
+  "tiktok.com": "tiktok",
+  gg: "google",
+  "google.com": "google",
+  "google.com.vn": "google",
+  "zalo.me": "zalo_oa",
+  zalo: "zalo_oa",
+  "shopee.vn": "shopee",
+};
+
+const IGNORED_REFERRER_HOSTS = [
+  "payos.vn",
+  "pay.payos.vn",
+  "next.payos.vn",
+  "vnpay.vn",
+  "momo.vn",
+  "koma-studio-gold.vercel.app",
+  "localhost",
+  "127.0.0.1",
+];
 
 const pendingBeaconPayloads: BackendTrackingPayload[] = [];
 let visibilityListenerAttached = false;
+
+export function normalizeUtmSource(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^(www|m|l|lm|vm)\./, "");
+  return SOURCE_ALIAS_MAP[cleaned] ?? cleaned;
+}
+
+function deriveReferrerAttribution(): MarketingAttribution | null {
+  if (typeof document === "undefined" || !document.referrer) return null;
+  try {
+    const refUrl = new URL(document.referrer);
+    const host = refUrl.hostname.toLowerCase();
+    if (
+      (typeof window !== "undefined" && host === window.location.hostname.toLowerCase()) ||
+      IGNORED_REFERRER_HOSTS.some((ignored) => host === ignored || host.endsWith(`.${ignored}`))
+    ) {
+      return null;
+    }
+    if (host.includes("google.")) return { utm_source: "google", utm_medium: "organic" };
+    if (host.includes("bing.com") || host.includes("coccoc.com")) {
+      return { utm_source: normalizeUtmSource(host), utm_medium: "organic" };
+    }
+    if (host.includes("facebook.com") || host.includes("fb.com")) {
+      return { utm_source: "facebook", utm_medium: "organic_social" };
+    }
+    if (host.includes("tiktok.com")) {
+      return { utm_source: "tiktok", utm_medium: "organic_social" };
+    }
+    if (host.includes("instagram.com")) {
+      return { utm_source: "instagram", utm_medium: "organic_social" };
+    }
+    if (host.includes("zalo.me")) {
+      return { utm_source: "zalo_oa", utm_medium: "referral" };
+    }
+    return { utm_source: normalizeUtmSource(host).slice(0, 120), utm_medium: "referral" };
+  } catch {
+    return null;
+  }
+}
 
 function hasAttributionFields(attr: MarketingAttribution | null | undefined): boolean {
   if (!attr) return false;
@@ -171,11 +251,33 @@ export function getOrCreateSessionId(): string {
   return created;
 }
 
+function persistAttribution(next: MarketingAttribution): MarketingAttribution {
+  const stamped: MarketingAttribution = {
+    ...next,
+    captured_at: new Date().toISOString(),
+  };
+  try {
+    const existingFirst = readJsonStorage(window.localStorage, FIRST_TOUCH_KEY);
+    if (!existingFirst) {
+      window.localStorage.setItem(FIRST_TOUCH_KEY, JSON.stringify(stamped));
+    }
+    window.localStorage.setItem(LAST_TOUCH_KEY, JSON.stringify(stamped));
+    window.sessionStorage.setItem(LEGACY_ATTRIBUTION_KEY, JSON.stringify(stamped));
+  } catch {
+    // Fallback to cookie only when storage is blocked
+  }
+  writeCookieAttribution(stamped);
+  return stamped;
+}
+
 export function captureAttributionFromUrl(search: string): MarketingAttribution {
   const params = new URLSearchParams(search);
   const next: MarketingAttribution = {};
-  const keys = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"] as const;
-  for (const key of keys) {
+  const rawSource = params.get("utm_source")?.trim();
+  if (rawSource) next.utm_source = normalizeUtmSource(rawSource).slice(0, 120);
+  const rawMedium = params.get("utm_medium")?.trim();
+  if (rawMedium) next.utm_medium = rawMedium.toLowerCase().slice(0, 120);
+  for (const key of ["utm_campaign", "utm_content", "utm_term"] as const) {
     const val = params.get(key)?.trim();
     if (val) next[key] = val.slice(0, 120);
   }
@@ -186,23 +288,15 @@ export function captureAttributionFromUrl(search: string): MarketingAttribution 
     if (!next.utm_medium) next.utm_medium = "affiliate";
   }
 
-  if (typeof window !== "undefined" && hasAttributionFields(next)) {
-    const stamped: MarketingAttribution = {
-      ...next,
-      captured_at: new Date().toISOString(),
-    };
-    try {
-      const existingFirst = readJsonStorage(window.localStorage, FIRST_TOUCH_KEY);
-      if (!existingFirst) {
-        window.localStorage.setItem(FIRST_TOUCH_KEY, JSON.stringify(stamped));
-      }
-      window.localStorage.setItem(LAST_TOUCH_KEY, JSON.stringify(stamped));
-      window.sessionStorage.setItem(LEGACY_ATTRIBUTION_KEY, JSON.stringify(stamped));
-    } catch {
-      // Fallback to cookie only when storage is blocked
+  if (typeof window !== "undefined") {
+    if (hasAttributionFields(next)) {
+      return persistAttribution(next);
     }
-    writeCookieAttribution(stamped);
-    return stamped;
+    // Fall back to external referrer classification only when no URL UTM params are present
+    const fromReferrer = deriveReferrerAttribution();
+    if (fromReferrer && hasAttributionFields(fromReferrer)) {
+      return persistAttribution(fromReferrer);
+    }
   }
 
   return next;
@@ -290,49 +384,60 @@ function pushGa4Event(input: TrackEventInput, attribution: MarketingAttribution)
   const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   if (!gaId) return;
 
+  const hasItems = Array.isArray(input.items) && input.items.length > 0;
   const eventMap: Record<MarketingEventType, string> = {
     page_view: "page_view",
     product_view: "view_item",
-    click: "select_promotion",
+    click: hasItems ? "select_item" : "select_promotion",
     add_to_cart: "add_to_cart",
     begin_checkout: "begin_checkout",
     purchase: "purchase",
   };
   const gaEventName = eventMap[input.event_type];
 
-  window.dataLayer = window.dataLayer || [];
-  if (
-    input.event_type === "product_view" ||
-    input.event_type === "add_to_cart" ||
-    input.event_type === "begin_checkout" ||
-    input.event_type === "purchase"
-  ) {
-    // Clear previous ecommerce object per GA4 official guidance
-    window.dataLayer.push({ ecommerce: null });
-  }
+  const normalizedItems = hasItems
+    ? input.items!.slice(0, 200).map((item) => ({
+        item_id: item.item_id,
+        item_name: item.item_name,
+        ...(item.item_variant ? { item_variant: item.item_variant } : {}),
+        ...(item.item_category ? { item_category: item.item_category } : {}),
+        price: Math.max(0, Math.round(item.price)),
+        quantity: Math.max(1, Math.round(item.quantity)),
+      }))
+    : undefined;
+
+  const computedValue =
+    typeof input.value_vnd === "number" && input.value_vnd >= 0
+      ? Math.round(input.value_vnd)
+      : normalizedItems
+        ? normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
+        : undefined;
 
   const params: Record<string, unknown> = {
     currency: "VND",
+    ...(computedValue !== undefined ? { value: computedValue } : {}),
+    ...(input.event_type === "purchase" && input.order_id
+      ? { transaction_id: input.order_id }
+      : {}),
+    ...(normalizedItems ? { items: normalizedItems } : {}),
     source_surface: input.source_surface || "storefront",
-    utm_source: attribution.utm_source || undefined,
-    utm_medium: attribution.utm_medium || undefined,
-    utm_campaign: attribution.utm_campaign || undefined,
-    utm_content: attribution.utm_content || undefined,
-    utm_term: attribution.utm_term || undefined,
-    ref_code: attribution.ref_code || undefined,
+    ...(attribution.utm_source ? { utm_source: attribution.utm_source } : {}),
+    ...(attribution.utm_medium ? { utm_medium: attribution.utm_medium } : {}),
+    ...(attribution.utm_campaign ? { utm_campaign: attribution.utm_campaign } : {}),
+    ...(attribution.utm_content ? { utm_content: attribution.utm_content } : {}),
+    ...(attribution.utm_term ? { utm_term: attribution.utm_term } : {}),
+    ...(attribution.ref_code ? { ref_code: attribution.ref_code } : {}),
   };
-
-  if (input.event_type === "purchase") {
-    if (input.order_id) params.transaction_id = input.order_id;
-    if (typeof input.value_vnd === "number" && input.value_vnd >= 0) {
-      params.value = Math.round(input.value_vnd);
-    }
-  } else if (typeof input.value_vnd === "number" && input.value_vnd >= 0) {
-    params.value = Math.round(input.value_vnd);
-  }
 
   if (typeof window.gtag === "function") {
     window.gtag("event", gaEventName, params);
+    return;
+  }
+
+  window.dataLayer = window.dataLayer || [];
+  if (normalizedItems) {
+    window.dataLayer.push({ ecommerce: null });
+    window.dataLayer.push({ event: gaEventName, ecommerce: params });
   } else {
     window.dataLayer.push({ event: gaEventName, ...params });
   }
@@ -363,7 +468,6 @@ export async function trackMarketingEvent(input: TrackEventInput): Promise<void>
 
   pushGa4Event(input, attribution);
 
-  // If the page is already hidden or caller prefers beacon, send via sendBeacon first
   if (input.use_beacon || (typeof document !== "undefined" && document.visibilityState === "hidden")) {
     if (sendViaBeacon(payload)) return;
   }
@@ -376,7 +480,6 @@ export async function trackMarketingEvent(input: TrackEventInput): Promise<void>
       keepalive: true,
     });
   } catch {
-    // Queue failed event for unload-safe sendBeacon retry on visibilitychange
     pendingBeaconPayloads.push(payload);
     if (pendingBeaconPayloads.length > 20) pendingBeaconPayloads.shift();
   }

@@ -19,6 +19,7 @@ const API_BASE = (
 
 const CATALOG_PAGE_SIZE = 60; // Backend /api/v1/catalog/products enforces page_size <= 60
 const MAX_SITEMAP_PAGES = 10;
+const STATIC_RELEASE_DATE = new Date("2026-12-25T00:00:00.000Z");
 
 async function fetchCatalogPage(page: number): Promise<CatalogSitemapPage | null> {
   try {
@@ -60,20 +61,17 @@ async function fetchProductSitemapEntries(): Promise<MetadataRoute.Sitemap> {
 
   const entries: MetadataRoute.Sitemap = [];
   const seen = new Set<string>();
-  const fallbackNow = new Date();
 
   for (const item of allItems) {
     const slug = item.slug?.trim();
-    if (!slug || seen.has(slug)) continue;
+    if (!slug || seen.has(slug) || /demo/i.test(slug)) continue;
     seen.add(slug);
     const parsedDate = item.updated_at ? new Date(item.updated_at) : null;
-    const lastModified =
-      parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : fallbackNow;
+    const validLastMod =
+      parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : undefined;
     entries.push({
       url: `${SITE_URL}/products/${encodeURIComponent(slug)}`,
-      lastModified,
-      changeFrequency: "weekly",
-      priority: 0.8,
+      ...(validLastMod ? { lastModified: validLastMod } : {}),
     });
   }
 
@@ -81,38 +79,11 @@ async function fetchProductSitemapEntries(): Promise<MetadataRoute.Sitemap> {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
   const staticEntries: MetadataRoute.Sitemap = [
-    {
-      url: `${SITE_URL}/`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 1,
-    },
-    {
-      url: `${SITE_URL}/products`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.9,
-    },
-    {
-      url: `${SITE_URL}/search`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.7,
-    },
-    {
-      url: `${SITE_URL}/stores`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.7,
-    },
-    {
-      url: `${SITE_URL}/marketing`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
+    { url: `${SITE_URL}/`, lastModified: STATIC_RELEASE_DATE },
+    { url: `${SITE_URL}/products`, lastModified: STATIC_RELEASE_DATE },
+    { url: `${SITE_URL}/stores`, lastModified: STATIC_RELEASE_DATE },
+    { url: `${SITE_URL}/marketing`, lastModified: STATIC_RELEASE_DATE },
   ];
 
   const productEntries = await fetchProductSitemapEntries();

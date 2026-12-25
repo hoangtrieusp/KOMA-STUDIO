@@ -80,7 +80,17 @@ export function CheckoutForm() {
   const [nameLocked, setNameLocked] = useState(false);
 
   useEffect(() => {
-    void trackMarketingEvent({ event_type: "begin_checkout" });
+    const initialCart = readCart();
+    void trackMarketingEvent({
+      event_type: "begin_checkout",
+      items: initialCart.map((line) => ({
+        item_id: line.variant_id,
+        item_name: line.name,
+        item_variant: line.variant_label,
+        price: line.price_vnd,
+        quantity: line.qty,
+      })),
+    });
 
     browserApi
       .GET("/api/v1/catalog/stores", { params: {} })
@@ -295,6 +305,13 @@ export function CheckoutForm() {
         event_type: "purchase",
         order_id: payload.order_id,
         value_vnd: payload.total_vnd,
+        items: lines.map((line) => ({
+          item_id: line.variant_id,
+          item_name: line.name,
+          item_variant: line.variant_label,
+          price: line.price_vnd,
+          quantity: line.qty,
+        })),
         use_beacon: paymentMethod === "PAYOS" && Boolean(paymentUrl),
       });
       if (authUser?.user_id) {

@@ -42,6 +42,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
 
+    if (isOptional && upstream.status === 401) {
+      return NextResponse.json(
+        { authenticated: false, user: null },
+        { status: 200, headers: NO_STORE_HEADERS },
+      );
+    }
+
     const data: unknown = await upstream.json().catch(() => ({
       code: upstream.status === 401 ? "UNAUTHORIZED" : "UPSTREAM_ERROR",
       message: "Không thể xác minh phiên đăng nhập.",
