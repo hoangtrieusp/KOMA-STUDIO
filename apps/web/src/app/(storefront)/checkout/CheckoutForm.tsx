@@ -451,18 +451,18 @@ export function CheckoutForm() {
 
   return (
     <form onSubmit={handleSubmit} className="grid gap-6 md:grid-cols-[1fr_340px]">
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         {authUser ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs">
-            <div className="flex items-center gap-2 text-emerald-950">
-              <UserCheck className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-              <span>
+            <div className="flex min-w-0 items-start gap-2 text-emerald-950">
+              <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+              <span className="min-w-0 break-words">
                 Tài khoản đặt hàng:{" "}
                 <strong className="font-semibold">
                   {authUser.full_name || authUser.email}
                 </strong>
                 {authUser.full_name ? (
-                  <span className="text-emerald-800"> · {authUser.email}</span>
+                  <span className="break-all text-emerald-800"> · {authUser.email}</span>
                 ) : null}
               </span>
             </div>
@@ -764,7 +764,7 @@ export function CheckoutForm() {
         </fieldset>
       </div>
 
-      <aside className="h-fit rounded-xl border border-neutral-200 bg-white p-5">
+      <aside className="h-fit min-w-0 rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-sm font-semibold">Đơn hàng ({lines.length} sản phẩm)</h2>
         <ul className="mt-3 space-y-1.5 text-xs">
           {lines.map((l) => (
