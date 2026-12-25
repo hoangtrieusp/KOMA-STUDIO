@@ -226,6 +226,19 @@ export function ProductDetail({ slug }: ProductDetailProps) {
         void trackMarketingEvent({
           event_type: "product_view",
           variant_id: defaultVariant?.id,
+          value_vnd: defaultVariant?.sale_price_vnd,
+          items: defaultVariant
+            ? [
+                {
+                  item_id: defaultVariant.sku || defaultVariant.id,
+                  item_name: data.name,
+                  item_variant: [defaultVariant.color, defaultVariant.size].filter(Boolean).join(" / ") || undefined,
+                  item_category: data.category_name ?? undefined,
+                  price: defaultVariant.sale_price_vnd,
+                  quantity: 1,
+                },
+              ]
+            : undefined,
         });
       })
       .catch((err: unknown) => {
@@ -419,6 +432,17 @@ export function ProductDetail({ slug }: ProductDetailProps) {
     void trackMarketingEvent({
       event_type: "add_to_cart",
       variant_id: selectedVariant.id,
+      value_vnd: selectedVariant.sale_price_vnd * clampedQty,
+      items: [
+        {
+          item_id: selectedVariant.sku || selectedVariant.id,
+          item_name: product.name,
+          item_variant: variantLabel,
+          item_category: product.category_name ?? undefined,
+          price: selectedVariant.sale_price_vnd,
+          quantity: clampedQty,
+        },
+      ],
     });
     if (redirectToCheckout) {
       router.push("/checkout");

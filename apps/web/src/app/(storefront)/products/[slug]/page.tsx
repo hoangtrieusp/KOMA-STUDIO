@@ -22,6 +22,8 @@ interface ProductImageSeo {
 
 interface ProductVariantSeo {
   sku?: string;
+  color?: string | null;
+  size?: string | null;
   sale_price_vnd?: number;
   list_price_vnd?: number;
   available?: number;
@@ -201,8 +203,18 @@ async function ProductRoute({ params }: PageProps) {
       priceVnd: minPrice,
       imageUrls,
       sku: primarySku,
+      productGroupId: info.spu_code || info.slug,
       inStock,
       categoryName: info.category_name,
+      variants: info.variants
+        .filter((v) => v.sku)
+        .map((v) => ({
+          sku: v.sku!,
+          color: v.color ?? null,
+          size: v.size ?? null,
+          priceVnd: v.sale_price_vnd ?? v.list_price_vnd ?? minPrice,
+          inStock: (v.available ?? 0) > 0,
+        })),
       ratingValue: reviewsSeo?.averageRating ?? undefined,
       reviewCount: reviewsSeo?.total ?? 0,
       reviews: reviewsSeo?.reviews ?? [],

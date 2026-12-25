@@ -1,3 +1,5 @@
+import { safeJsonLd } from "@/lib/json-ld";
+import { buildBreadcrumbJsonLd } from "@/lib/seo";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { MarketingCampaignHub } from "./MarketingCampaignHub";
@@ -8,11 +10,37 @@ export const metadata: Metadata = {
   description:
     "Trung tâm ưu đãi KOMA STUDIO: kho mã giảm giá Flash Sale thời gian thực, chiến dịch UTM, đối tác Affiliate và đăng ký bản tin thành viên.",
   alternates: { canonical: "/marketing" },
+  openGraph: {
+    title: "Ưu đãi, Flash Sale & Chiến dịch | KOMA STUDIO",
+    description:
+      "Trung tâm ưu đãi KOMA STUDIO: kho mã giảm giá Flash Sale thời gian thực, chiến dịch UTM và đối tác Affiliate.",
+    url: "/marketing",
+    type: "website",
+    locale: "vi_VN",
+    siteName: "KOMA STUDIO",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "KOMA STUDIO" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Ưu đãi, Flash Sale & Chiến dịch | KOMA STUDIO",
+    description:
+      "Trung tâm ưu đãi KOMA STUDIO: kho mã giảm giá Flash Sale thời gian thực, chiến dịch UTM và đối tác Affiliate.",
+    images: ["/opengraph-image"],
+  },
 };
 
 export default function MarketingPage() {
+  const breadcrumb = buildBreadcrumbJsonLd([
+    { name: "Trang chủ", path: "/" },
+    { name: "Ưu đãi & Chiến dịch", path: "/marketing" },
+  ]);
+
   return (
     <main className="mx-auto w-full max-w-5xl space-y-8 px-4 py-10">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumb) }}
+      />
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
           Ưu đãi, Flash Sale &amp; Bản tin

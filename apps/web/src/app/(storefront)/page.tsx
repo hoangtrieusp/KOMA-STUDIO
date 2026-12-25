@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { ArrowRight, MapPin, QrCode, Search, Sparkles, Truck } from "lucide-react";
 import { RecommendationsCarousel } from "@/components/ai/RecommendationsCarousel";
-import { HeroShowcase } from "@/components/storefront/HeroShowcase";
+import { HeroShowcase, type FeaturedProduct } from "@/components/storefront/HeroShowcase";
 
 export const metadata: Metadata = {
   title: "KOMA STUDIO — Thời trang và Phụ kiện đa kênh",
@@ -10,6 +11,32 @@ export const metadata: Metadata = {
     "Bộ sưu tập thời trang KOMA STUDIO, gợi ý sản phẩm theo phong cách, nhận hàng tại cửa hàng và thanh toán QR/COD an toàn.",
   alternates: { canonical: "/" },
 };
+
+const API_BASE = (
+  process.env.INTERNAL_API_BASE_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://koma-api-9wbi.onrender.com"
+).replace(/\/$/, "");
+
+async function fetchHeroProducts(): Promise<FeaturedProduct[]> {
+  "use cache";
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/catalog/products?sort=newest&page=1&page_size=2`, {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { items?: FeaturedProduct[] };
+    return Array.isArray(data.items) ? data.items.slice(0, 2) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function HeroShowcaseSsr() {
+  const initialItems = await fetchHeroProducts();
+  return <HeroShowcase initialItems={initialItems} />;
+}
 
 const VALUE_PROPS = [
   {
@@ -76,7 +103,16 @@ export default function StorefrontHomePage() {
             </div>
           </div>
 
-          <HeroShowcase />
+          <Suspense
+            fallback={
+              <div className="grid grid-cols-2 gap-3" aria-busy="true">
+                <div className="aspect-[3/4] animate-pulse rounded-2xl bg-neutral-100" />
+                <div className="mt-6 aspect-[3/4] animate-pulse rounded-2xl bg-neutral-100" />
+              </div>
+            }
+          >
+            <HeroShowcaseSsr />
+          </Suspense>
         </div>
       </section>
 
