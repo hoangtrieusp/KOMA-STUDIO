@@ -1,7 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Download, FileSpreadsheet, RefreshCw, ShieldCheck, Upload, Webhook } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileSpreadsheet,
+  FileWarning,
+  Info,
+  RefreshCw,
+  Upload,
+  Webhook,
+  X,
+} from "lucide-react";
 
 type Channel = "SHOPEE" | "TIKTOK";
 
@@ -77,8 +89,60 @@ const CHANNEL_LABEL: Record<Channel, string> = {
   TIKTOK: "TikTok Shop",
 };
 
+const DAY_OPTIONS = [7, 30, 90] as const;
+
+const EXPORT_COLUMNS_PREVIEW: Record<Channel, string[]> = {
+  SHOPEE: [
+    "Mã SKU",
+    "Tên sản phẩm",
+    "Ngành hàng",
+    "Phân loại (Màu / Size)",
+    "Giá niêm yết (VND)",
+    "Giá bán sàn (VND)",
+    "Tồn kho khả dụng",
+    "EAN-13",
+    "Link ảnh bìa",
+  ],
+  TIKTOK: [
+    "Seller SKU",
+    "Product Name",
+    "Category",
+    "Variation",
+    "Retail Price (VND)",
+    "Sale Price (VND)",
+    "Available Stock",
+    "Barcode",
+    "Main Image URL",
+  ],
+};
+
 function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat("vi-VN").format(Math.round(amount))} ₫`;
+}
+
+function formatViPercent(value: number): string {
+  return `${value.toFixed(2).replace(".", ",")}%`;
+}
+
+function formatViDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) return isoDate;
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1).replace(".", ",")} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2).replace(".", ",")} MB`;
+}
+
+function csvSafe(value: string | number): string {
+  const text = String(value);
+  const guarded = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  if (/[",\n\r]/.test(guarded)) {
+    return `"${guarded.replaceAll('"', '""')}"`;
+  }
+  return guarded;
 }
 
 export function MarketplaceHub() {
@@ -87,76 +151,33 @@ export function MarketplaceHub() {
   const [payouts, setPayouts] = useState<PayoutResponse | null>(null);
   const [loadingPayouts, setLoadingPayouts] = useState(true);
   const [payoutError, setPayoutError] = useState<string | null>(null);
+  const [showAllRows, setShowAllRows] = useState(false);
 
   const [exportChannel, setExportChannel] = useState<Channel>("SHOPEE");
   const [exportWarehouse, setExportWarehouse] = useState<string>("HUB-HCM");
   const [exportFormat, setExportFormat] = useState<"xlsx" | "csv">("xlsx");
   const [exporting, setExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   const [importChannel, setImportChannel] = useState<Channel>("SHOPEE");
   const [importWarehouse, setImportWarehouse] = useState<string>("HUB-HCM");
-  const [dryRun, setDryRun] = useState(true);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResponse | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [devToolsOpen, setDevToolsOpen] = useState(false);
   const [whChannel, setWhChannel] = useState<Channel>("SHOPEE");
   const [whWarehouse, setWhWarehouse] = useState<string>("HUB-HCM");
-  const [whOrderCode, setWhOrderCode] = useState<string>("SP-WH-DEMO-001");
+  const [whOrderCode, setWhOrderCode] = useState<string>("SP-TEST-001");
   const [whSku, setWhSku] = useState<string>("KOMA-001-S");
   const [whQty, setWhQty] = useState<number>(1);
   const [whDryRun, setWhDryRun] = useState<boolean>(true);
   const [whLoading, setWhLoading] = useState<boolean>(false);
   const [whResult, setWhResult] = useState<WebhookSimulateResponse | null>(null);
   const [whError, setWhError] = useState<string | null>(null);
-
-  async function handleWebhookSimulate(e: React.FormEvent) {
-    e.preventDefault();
-    setWhLoading(true);
-    setWhError(null);
-    setWhResult(null);
-    try {
-      const orderCode =
-        whOrderCode.trim() || `${whChannel === "SHOPEE" ? "SP" : "TT"}-WH-DEMO-001`;
-      const res = await fetch("/api/backend/api/v1/admin/marketplace/webhook-simulate", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          channel: whChannel,
-          external_order_code: orderCode,
-          warehouse_code: whWarehouse,
-          items: [{ sku: whSku.trim(), qty: Math.max(1, Number(whQty) || 1) }],
-          platform_fee_vnd: 45000,
-          platform_tax_withheld_vnd: 6500,
-          shipping_recipient: `Khách test ${CHANNEL_LABEL[whChannel]}`,
-          shipping_address: "Đơn giả lập webhook đồng bộ kho trung tâm",
-          shipping_carrier: whChannel === "SHOPEE" ? "SPX Express" : "J&T Express",
-          dry_run: whDryRun,
-        }),
-      });
-      const body = (await res.json().catch(() => null)) as
-        | WebhookSimulateResponse
-        | { message?: string; detail?: string }
-        | null;
-      if (!res.ok) {
-        const msg =
-          (body && "message" in body && body.message) ||
-          (body && "detail" in body && body.detail) ||
-          `HTTP ${res.status}`;
-        throw new Error(msg);
-      }
-      setWhResult(body as WebhookSimulateResponse);
-      if (!whDryRun && (body as WebhookSimulateResponse)?.status === "SYNCED") {
-        void loadPayouts();
-      }
-    } catch (err) {
-      setWhError(err instanceof Error ? err.message : "Không thể giả lập webhook đơn sàn.");
-    } finally {
-      setWhLoading(false);
-    }
-  }
 
   const loadPayouts = useCallback(async () => {
     setLoadingPayouts(true);
@@ -212,8 +233,90 @@ export function MarketplaceHub() {
     };
   }, [days, filterChannel]);
 
+  const payoutTotals = useMemo(() => {
+    const rows = payouts?.daily_rows ?? [];
+    return rows.reduce(
+      (acc, r) => ({
+        gross: acc.gross + r.gross_vnd,
+        fee: acc.fee + r.fee_vnd,
+        tax: acc.tax + r.tax_withheld_vnd,
+        net: acc.net + r.net_payout_vnd,
+      }),
+      { gross: 0, fee: 0, tax: 0, net: 0 },
+    );
+  }, [payouts]);
+
+  const visibleRows = useMemo(() => {
+    const rows = payouts?.daily_rows ?? [];
+    return showAllRows ? rows : rows.slice(0, 14);
+  }, [payouts, showAllRows]);
+
+  const importStep = useMemo(() => {
+    if (importResult && !importResult.dry_run) return 4;
+    if (importResult && importResult.dry_run) return 3;
+    if (selectedFile) return 2;
+    return 1;
+  }, [selectedFile, importResult]);
+
+  function handleExportPayoutCsv() {
+    if (!payouts || payouts.daily_rows.length === 0) return;
+    const headers = [
+      "Ngày",
+      "Sàn",
+      "Doanh thu gộp (VND)",
+      "Phí sàn (VND)",
+      "Thuế khấu trừ (VND)",
+      "Thực nhận về ví (VND)",
+      "Chênh lệch (VND)",
+      "Trạng thái",
+    ];
+    const lines = [
+      headers.map(csvSafe).join(","),
+      ...payouts.daily_rows.map((row) => {
+        const expected = row.gross_vnd - row.fee_vnd - row.tax_withheld_vnd;
+        const diff = row.net_payout_vnd - expected;
+        return [
+          formatViDate(row.order_date),
+          CHANNEL_LABEL[row.channel],
+          Math.round(row.gross_vnd),
+          Math.round(row.fee_vnd),
+          Math.round(row.tax_withheld_vnd),
+          Math.round(row.net_payout_vnd),
+          Math.round(diff),
+          diff === 0 ? "Khớp số liệu" : "Có chênh lệch",
+        ]
+          .map(csvSafe)
+          .join(",");
+      }),
+      [
+        "TỔNG CỘNG",
+        filterChannel ? CHANNEL_LABEL[filterChannel] : "Tất cả sàn",
+        Math.round(payoutTotals.gross),
+        Math.round(payoutTotals.fee),
+        Math.round(payoutTotals.tax),
+        Math.round(payoutTotals.net),
+        Math.round(payoutTotals.net - (payoutTotals.gross - payoutTotals.fee - payoutTotals.tax)),
+        "",
+      ]
+        .map(csvSafe)
+        .join(","),
+    ];
+    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const chTag = filterChannel ? filterChannel.toLowerCase() : "tat-ca-san";
+    a.download = `koma-doi-soat-payout-${chTag}-${days}ngay.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   async function handleExportCatalog() {
     setExporting(true);
+    setExportNotice(null);
+    setPayoutError(null);
     try {
       const qs = new URLSearchParams({
         channel: exportChannel,
@@ -222,7 +325,7 @@ export function MarketplaceHub() {
       });
       const res = await fetch(
         `/api/backend/api/v1/admin/marketplace/catalog-export?${qs.toString()}`,
-        { credentials: "include" }
+        { credentials: "include" },
       );
       if (!res.ok) {
         throw new Error(`Xuất danh mục thất bại (${res.status})`);
@@ -230,12 +333,18 @@ export function MarketplaceHub() {
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
+      const filename = `koma-${exportChannel.toLowerCase()}-mass-upload-${exportWarehouse.toLowerCase()}.${exportFormat}`;
       a.href = url;
-      a.download = `koma-${exportChannel.toLowerCase()}-mass-upload.${exportFormat}`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+      const nowLabel = new Intl.DateTimeFormat("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date());
+      setExportNotice(`Đã tải xuống ${filename} lúc ${nowLabel}.`);
     } catch (err) {
       setPayoutError(err instanceof Error ? err.message : "Lỗi xuất file danh mục.");
     } finally {
@@ -246,7 +355,7 @@ export function MarketplaceHub() {
   function handleDownloadSampleCsv() {
     const sample = [
       "order_code,sku,qty,unit_price_vnd,platform_fee_vnd,platform_tax_withheld_vnd,shipping_recipient,tracking_code",
-      "SP-20261224-0001,KOMA-SADIE-S,1,437000,93955,6555,Nguyễn Minh Anh,SPXVN00123456",
+      `${importChannel === "SHOPEE" ? "SP" : "TT"}-20261225-0001,KOMA-SADIE-S,1,437000,93955,6555,Nguyễn Minh Anh,SPXVN00123456`,
     ].join("\n");
     const blob = new Blob(["\ufeff" + sample], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -259,21 +368,54 @@ export function MarketplaceHub() {
     URL.revokeObjectURL(url);
   }
 
-  async function handleImportSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function handleDownloadErrorCsv(errors: ImportErrorRow[]) {
+    if (errors.length === 0) return;
+    const headers = ["Dòng lỗi", "Mã đơn hàng", "Mã SKU", "Lý do lỗi"];
+    const lines = [
+      headers.map(csvSafe).join(","),
+      ...errors.map((err) =>
+        [err.row_number, err.order_code, err.sku, err.reason].map(csvSafe).join(","),
+      ),
+    ];
+    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `dong-loi-nhap-don-${importChannel.toLowerCase()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function acceptFile(file: File | null) {
+    setImportResult(null);
+    setImportError(null);
+    if (!file) {
+      setSelectedFile(null);
+      return;
+    }
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      setImportError("Chỉ hỗ trợ định dạng CSV (.csv, mã hoá UTF-8).");
+      return;
+    }
+    setSelectedFile(file);
+  }
+
+  async function runImport(isDryRun: boolean) {
     if (!selectedFile) {
-      setImportError("Vui lòng chọn file CSV xuất từ Seller Center.");
+      setImportError("Vui lòng chọn hoặc kéo thả file CSV xuất từ Seller Center.");
       return;
     }
     setImporting(true);
     setImportError(null);
-    setImportResult(null);
+    if (isDryRun) setImportResult(null);
     try {
       const form = new FormData();
       form.append("file", selectedFile);
       form.append("channel", importChannel);
       form.append("warehouse_code", importWarehouse);
-      form.append("dry_run", dryRun ? "true" : "false");
+      form.append("dry_run", isDryRun ? "true" : "false");
       const res = await fetch("/api/backend/api/v1/admin/marketplace/orders/import", {
         method: "POST",
         credentials: "include",
@@ -287,7 +429,7 @@ export function MarketplaceHub() {
         throw new Error(msg);
       }
       setImportResult(body as ImportResponse);
-      if (!dryRun) {
+      if (!isDryRun) {
         void loadPayouts();
       }
     } catch (err) {
@@ -297,48 +439,143 @@ export function MarketplaceHub() {
     }
   }
 
+  async function handleWebhookSimulate(e: React.FormEvent) {
+    e.preventDefault();
+    setWhLoading(true);
+    setWhError(null);
+    setWhResult(null);
+    try {
+      const orderCode =
+        whOrderCode.trim() || `${whChannel === "SHOPEE" ? "SP" : "TT"}-TEST-001`;
+      const res = await fetch("/api/backend/api/v1/admin/marketplace/webhook-simulate", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: whChannel,
+          external_order_code: orderCode,
+          warehouse_code: whWarehouse,
+          items: [{ sku: whSku.trim(), qty: Math.max(1, Number(whQty) || 1) }],
+          platform_fee_vnd: 45000,
+          platform_tax_withheld_vnd: 6500,
+          shipping_recipient: `Khách test ${CHANNEL_LABEL[whChannel]}`,
+          shipping_address: "Đơn kiểm thử đồng bộ kho trung tâm",
+          shipping_carrier: whChannel === "SHOPEE" ? "SPX Express" : "J&T Express",
+          dry_run: whDryRun,
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as
+        | WebhookSimulateResponse
+        | { message?: string; detail?: string }
+        | null;
+      if (!res.ok) {
+        const msg =
+          (body && "message" in body && body.message) ||
+          (body && "detail" in body && body.detail) ||
+          `HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      setWhResult(body as WebhookSimulateResponse);
+      if (!whDryRun && (body as WebhookSimulateResponse)?.status === "SYNCED") {
+        void loadPayouts();
+      }
+    } catch (err) {
+      setWhError(err instanceof Error ? err.message : "Không thể kiểm thử đồng bộ đơn sàn.");
+    } finally {
+      setWhLoading(false);
+    }
+  }
+
   return (
     <div className="space-y-8">
+      {/* 1. Đối soát dòng tiền quyết toán sàn */}
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-stone-900">
-              Đối soát dòng tiền Payout sàn
+              Đối soát dòng tiền quyết toán sàn
             </h2>
-            <p className="text-xs text-stone-500">
-              Tổng hợp doanh thu gộp, phí sàn, thuế khấu trừ tại nguồn và tiền thực nhận mỗi ngày.
+            <p className="mt-0.5 text-xs text-stone-500">
+              Theo dõi doanh thu gộp, phí sàn, thuế khấu trừ tại nguồn và tiền thực nhận về ví mỗi
+              ngày.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Lọc theo sàn"
-              value={filterChannel}
-              onChange={(e) => setFilterChannel(e.target.value as "" | Channel)}
-              className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800"
+            <button
+              type="button"
+              onClick={handleExportPayoutCsv}
+              disabled={!payouts || payouts.daily_rows.length === 0}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-800 hover:bg-stone-100 disabled:opacity-50"
             >
-              <option value="">Tất cả sàn</option>
-              <option value="SHOPEE">Shopee</option>
-              <option value="TIKTOK">TikTok Shop</option>
-            </select>
-            <select
-              aria-label="Khoảng thời gian"
-              value={days}
-              onChange={(e) => setDays(Number(e.target.value))}
-              className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800"
-            >
-              <option value={7}>7 ngày gần nhất</option>
-              <option value={30}>30 ngày gần nhất</option>
-              <option value={90}>90 ngày gần nhất</option>
-            </select>
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Xuất bảng đối soát (.csv)
+            </button>
             <button
               type="button"
               onClick={() => void loadPayouts()}
               disabled={loadingPayouts}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loadingPayouts ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loadingPayouts ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
               Làm mới
             </button>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo sàn">
+            {(
+              [
+                { value: "", label: "Tất cả sàn" },
+                { value: "SHOPEE", label: "Shopee" },
+                { value: "TIKTOK", label: "TikTok Shop" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value || "all"}
+                type="button"
+                aria-pressed={filterChannel === opt.value}
+                onClick={() => {
+                  setFilterChannel(opt.value);
+                  setShowAllRows(false);
+                }}
+                className={`min-h-[34px] rounded-full px-3.5 text-xs font-medium transition-colors ${
+                  filterChannel === opt.value
+                    ? "bg-stone-900 text-white"
+                    : "border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Chọn khoảng ngày"
+          >
+            {DAY_OPTIONS.map((d) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={days === d}
+                onClick={() => {
+                  setDays(d);
+                  setShowAllRows(false);
+                }}
+                className={`min-h-[34px] rounded-full px-3.5 text-xs font-medium transition-colors ${
+                  days === d
+                    ? "bg-stone-900 text-white"
+                    : "border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                }`}
+              >
+                {d} ngày
+              </button>
+            ))}
           </div>
         </div>
 
@@ -354,35 +591,37 @@ export function MarketplaceHub() {
                   key={s.channel}
                   className="rounded-xl border border-stone-200 bg-stone-50/70 p-4"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-stone-900">
                       {CHANNEL_LABEL[s.channel]}
                     </span>
                     <span className="rounded-full bg-stone-200/80 px-2.5 py-0.5 text-[11px] font-medium text-stone-700">
                       {s.total_orders.toLocaleString("vi-VN")} đơn · Phí + thuế{" "}
-                      {s.effective_fee_pct}%
+                      {formatViPercent(s.effective_fee_pct)}
                     </span>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
                     <div>
-                      <p className="text-stone-500">Doanh thu gộp (GMV)</p>
-                      <p className="mt-0.5 font-semibold text-stone-900">
+                      <p className="text-stone-500">Doanh thu gộp</p>
+                      <p className="mt-0.5 font-semibold tabular-nums text-stone-900">
                         {formatVnd(s.gross_vnd)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-stone-500">Thực nhận (Net Payout)</p>
-                      <p className="mt-0.5 font-semibold text-emerald-700">
+                      <p className="text-stone-500">Thực nhận về ví</p>
+                      <p className="mt-0.5 font-semibold tabular-nums text-emerald-700">
                         {formatVnd(s.net_payout_vnd)}
                       </p>
                     </div>
                     <div>
                       <p className="text-stone-500">Phí sàn</p>
-                      <p className="mt-0.5 font-medium text-stone-700">{formatVnd(s.fee_vnd)}</p>
+                      <p className="mt-0.5 font-medium tabular-nums text-amber-700">
+                        {formatVnd(s.fee_vnd)}
+                      </p>
                     </div>
                     <div>
-                      <p className="text-stone-500">Thuế sàn khấu trừ</p>
-                      <p className="mt-0.5 font-medium text-stone-700">
+                      <p className="text-stone-500">Thuế khấu trừ tại nguồn</p>
+                      <p className="mt-0.5 font-medium tabular-nums text-stone-700">
                         {formatVnd(s.tax_withheld_vnd)}
                       </p>
                     </div>
@@ -392,152 +631,287 @@ export function MarketplaceHub() {
             </div>
 
             <div className="mt-5 overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[720px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-stone-200 text-stone-500">
-                    <th className="py-2 pr-3 font-medium">Ngày</th>
-                    <th className="py-2 pr-3 font-medium">Sàn</th>
-                    <th className="py-2 pr-3 text-right font-medium">Doanh thu gộp</th>
-                    <th className="py-2 pr-3 text-right font-medium">Phí sàn</th>
-                    <th className="py-2 pr-3 text-right font-medium">Thuế khấu trừ</th>
-                    <th className="py-2 text-right font-medium">Thực nhận</th>
+                    <th className="py-2.5 pr-3 font-medium">Ngày</th>
+                    <th className="py-2.5 pr-3 font-medium">Sàn</th>
+                    <th className="py-2.5 pr-3 text-right font-medium">Doanh thu gộp</th>
+                    <th className="py-2.5 pr-3 text-right font-medium">Phí sàn</th>
+                    <th className="py-2.5 pr-3 text-right font-medium">Thuế khấu trừ</th>
+                    <th className="py-2.5 pr-3 text-right font-medium">Thực nhận về ví</th>
+                    <th className="py-2.5 text-right font-medium">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {payouts.daily_rows.slice(0, 20).map((row) => (
-                    <tr
-                      key={`${row.order_date}-${row.channel}`}
-                      className="border-b border-stone-100 last:border-b-0"
-                    >
-                      <td className="py-2 pr-3 font-mono text-stone-700">{row.order_date}</td>
-                      <td className="py-2 pr-3 font-medium text-stone-900">
-                        {CHANNEL_LABEL[row.channel]}
-                      </td>
-                      <td className="py-2 pr-3 text-right text-stone-800">
-                        {formatVnd(row.gross_vnd)}
-                      </td>
-                      <td className="py-2 pr-3 text-right text-amber-700">
-                        {formatVnd(row.fee_vnd)}
-                      </td>
-                      <td className="py-2 pr-3 text-right text-stone-600">
-                        {formatVnd(row.tax_withheld_vnd)}
-                      </td>
-                      <td className="py-2 text-right font-semibold text-emerald-700">
-                        {formatVnd(row.net_payout_vnd)}
-                      </td>
-                    </tr>
-                  ))}
+                  {visibleRows.map((row) => {
+                    const expected = row.gross_vnd - row.fee_vnd - row.tax_withheld_vnd;
+                    const diff = Math.round(row.net_payout_vnd - expected);
+                    return (
+                      <tr
+                        key={`${row.order_date}-${row.channel}`}
+                        className="border-b border-stone-100 last:border-b-0"
+                      >
+                        <td className="py-2.5 pr-3 tabular-nums text-stone-700">
+                          {formatViDate(row.order_date)}
+                        </td>
+                        <td className="py-2.5 pr-3 font-medium text-stone-900">
+                          {CHANNEL_LABEL[row.channel]}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-stone-800">
+                          {formatVnd(row.gross_vnd)}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-amber-700">
+                          {formatVnd(row.fee_vnd)}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-stone-600">
+                          {formatVnd(row.tax_withheld_vnd)}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right font-semibold tabular-nums text-emerald-700">
+                          {formatVnd(row.net_payout_vnd)}
+                        </td>
+                        <td className="py-2.5 text-right">
+                          {diff === 0 ? (
+                            <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                              Khớp số liệu
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                              Lệch {formatVnd(diff)}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {payouts.daily_rows.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="py-6 text-center text-stone-500">
+                      <td colSpan={7} className="py-6 text-center text-stone-500">
                         Chưa có dữ liệu đối soát trong khoảng thời gian đã chọn.
                       </td>
                     </tr>
                   )}
                 </tbody>
+                {payouts.daily_rows.length > 0 && (
+                  <tfoot>
+                    <tr className="border-t-2 border-stone-200 bg-stone-50 font-semibold text-stone-900">
+                      <td colSpan={2} className="py-2.5 pr-3">
+                        Tổng cộng ({payouts.daily_rows.length} dòng)
+                      </td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">
+                        {formatVnd(payoutTotals.gross)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-amber-700">
+                        {formatVnd(payoutTotals.fee)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-stone-700">
+                        {formatVnd(payoutTotals.tax)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-emerald-700">
+                        {formatVnd(payoutTotals.net)}
+                      </td>
+                      <td className="py-2.5 text-right text-[11px] font-medium text-stone-500">
+                        Sau phí &amp; thuế
+                      </td>
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
+
+            {payouts.daily_rows.length > 14 && (
+              <div className="mt-3 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllRows((prev) => !prev)}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-stone-200 px-3 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                >
+                  {showAllRows ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      Thu gọn còn 14 dòng
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      Xem tất cả {payouts.daily_rows.length} dòng
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </>
         )}
       </section>
 
+      {/* 2. Xuất danh mục & Nhập đơn hàng */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
           <div className="flex items-start gap-2.5">
-            <FileSpreadsheet className="mt-0.5 h-5 w-5 text-stone-700" />
+            <FileSpreadsheet className="mt-0.5 h-5 w-5 shrink-0 text-stone-700" aria-hidden="true" />
             <div>
               <h2 className="text-base font-semibold text-stone-900">
                 Xuất danh mục đăng hàng loạt
               </h2>
               <p className="mt-0.5 text-xs text-stone-500">
-                Tải file Excel/CSV chuẩn cột Seller Center kèm giá bán, mã EAN-13, link ảnh và tồn
-                kho thực tế để đẩy sản phẩm lên Shopee hoặc TikTok Shop.
+                Tạo file danh mục sản phẩm đang hoạt động kèm giá bán, mã vạch EAN-13, link ảnh và
+                tồn kho khả dụng theo từng kho.
               </p>
             </div>
           </div>
 
-          <div className="mt-4 space-y-3 text-xs">
-            <label className="block">
-              <span className="font-medium text-stone-700">Sàn đích</span>
-              <select
-                value={exportChannel}
-                onChange={(e) => setExportChannel(e.target.value as Channel)}
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
-              >
-                <option value="SHOPEE">Shopee Seller Center</option>
-                <option value="TIKTOK">TikTok Shop Seller Center</option>
-              </select>
-            </label>
+          <div className="mt-4 space-y-3.5 text-xs">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="font-medium text-stone-700">Sàn đích</span>
+                <select
+                  value={exportChannel}
+                  onChange={(e) => setExportChannel(e.target.value as Channel)}
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 text-xs"
+                >
+                  <option value="SHOPEE">Shopee Seller Center</option>
+                  <option value="TIKTOK">TikTok Shop Seller Center</option>
+                </select>
+              </label>
 
-            <label className="block">
-              <span className="font-medium text-stone-700">Kho lấy số tồn khả dụng</span>
-              <select
-                value={exportWarehouse}
-                onChange={(e) => setExportWarehouse(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
-              >
-                {WAREHOUSE_OPTIONS.map((w) => (
-                  <option key={w.code} value={w.code}>
-                    {w.label}
-                  </option>
+              <label className="block">
+                <span className="font-medium text-stone-700">Kho lấy số tồn khả dụng</span>
+                <select
+                  value={exportWarehouse}
+                  onChange={(e) => setExportWarehouse(e.target.value)}
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 text-xs"
+                >
+                  {WAREHOUSE_OPTIONS.map((w) => (
+                    <option key={w.code} value={w.code}>
+                      {w.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div>
+              <span className="font-medium text-stone-700">Định dạng tải xuống</span>
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { value: "xlsx", label: "Excel (.xlsx)" },
+                    { value: "csv", label: "CSV UTF-8 (.csv)" },
+                  ] as const
+                ).map((fmt) => (
+                  <button
+                    key={fmt.value}
+                    type="button"
+                    aria-pressed={exportFormat === fmt.value}
+                    onClick={() => setExportFormat(fmt.value)}
+                    className={`min-h-[38px] rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      exportFormat === fmt.value
+                        ? "border-stone-900 bg-stone-900 text-white"
+                        : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                    }`}
+                  >
+                    {fmt.label}
+                  </button>
                 ))}
-              </select>
-            </label>
+              </div>
+            </div>
 
-            <label className="block">
-              <span className="font-medium text-stone-700">Định dạng file</span>
-              <select
-                value={exportFormat}
-                onChange={(e) => setExportFormat(e.target.value as "xlsx" | "csv")}
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
-              >
-                <option value="xlsx">Excel (.xlsx)</option>
-                <option value="csv">CSV UTF-8 (.csv)</option>
-              </select>
-            </label>
+            <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+              <p className="flex items-center gap-1.5 font-medium text-stone-800">
+                <Info className="h-3.5 w-3.5 text-stone-500" aria-hidden="true" />
+                {EXPORT_COLUMNS_PREVIEW[exportChannel].length} cột sẽ có trong file{" "}
+                {CHANNEL_LABEL[exportChannel]}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {EXPORT_COLUMNS_PREVIEW[exportChannel].map((col) => (
+                  <span
+                    key={col}
+                    className="rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] text-stone-700"
+                  >
+                    {col}
+                  </span>
+                ))}
+              </div>
+              <p className="mt-2 text-[11px] text-stone-500">
+                Lưu ý khi tải lên {CHANNEL_LABEL[exportChannel]}: giữ nguyên dòng tiêu đề, kiểm tra
+                cân nặng đóng gói và ảnh bìa trước khi đăng bán chính thức.
+              </p>
+            </div>
 
             <button
               type="button"
               onClick={() => void handleExportCatalog()}
               disabled={exporting}
-              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-stone-900 px-4 py-2.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
+              className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-stone-900 px-4 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
             >
-              <Download className="h-4 w-4" />
-              {exporting ? "Đang tạo file…" : "Tải file đăng sản phẩm lên sàn"}
+              <Download className="h-4 w-4" aria-hidden="true" />
+              {exporting
+                ? "Đang tạo file xuất…"
+                : `Tải file danh mục ${CHANNEL_LABEL[exportChannel]}`}
             </button>
+
+            {exportNotice && (
+              <p className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {exportNotice}
+              </p>
+            )}
           </div>
         </section>
 
         <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-start gap-2.5">
-              <Upload className="mt-0.5 h-5 w-5 text-stone-700" />
+              <Upload className="mt-0.5 h-5 w-5 shrink-0 text-stone-700" aria-hidden="true" />
               <div>
                 <h2 className="text-base font-semibold text-stone-900">
                   Nhập đơn từ Seller Center
                 </h2>
                 <p className="mt-0.5 text-xs text-stone-500">
-                  Nạp file đơn CSV từ Shopee/TikTok, tự chống trùng mã đơn và trừ tồn kho nguyên tử.
+                  Kiểm tra trước dữ liệu đơn hàng CSV, tự phát hiện mã trùng và trừ tồn kho chính
+                  xác khi xác nhận.
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={handleDownloadSampleCsv}
-              className="shrink-0 text-xs font-medium text-stone-700 underline hover:text-stone-900"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-800 hover:bg-stone-100"
             >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
               Tải file mẫu
             </button>
           </div>
 
-          <form onSubmit={(e) => void handleImportSubmit(e)} className="mt-4 space-y-3 text-xs">
+          <ol className="mt-4 grid grid-cols-4 gap-1.5 text-[11px]" aria-label="Quy trình nhập đơn">
+            {[
+              { step: 1, label: "File mẫu" },
+              { step: 2, label: "Chọn CSV" },
+              { step: 3, label: "Kiểm tra" },
+              { step: 4, label: "Ghi đơn" },
+            ].map((item) => {
+              const active = importStep >= item.step;
+              return (
+                <li
+                  key={item.step}
+                  className={`rounded-lg px-2 py-1.5 text-center font-medium ${
+                    active ? "bg-stone-900 text-white" : "bg-stone-100 text-stone-500"
+                  }`}
+                >
+                  {item.step}. {item.label}
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className="mt-4 space-y-3.5 text-xs">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className="font-medium text-stone-700">Nguồn sàn</span>
                 <select
                   value={importChannel}
                   onChange={(e) => setImportChannel(e.target.value as Channel)}
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 text-xs"
                 >
                   <option value="SHOPEE">Shopee</option>
                   <option value="TIKTOK">TikTok Shop</option>
@@ -549,7 +923,7 @@ export function MarketplaceHub() {
                 <select
                   value={importWarehouse}
                   onChange={(e) => setImportWarehouse(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 text-xs"
                 >
                   {WAREHOUSE_OPTIONS.map((w) => (
                     <option key={w.code} value={w.code}>
@@ -560,39 +934,81 @@ export function MarketplaceHub() {
               </label>
             </div>
 
-            <label className="block">
-              <span className="font-medium text-stone-700">Chọn file CSV đơn hàng</span>
+            <div>
               <input
+                ref={fileInputRef}
                 type="file"
                 accept=".csv,text/csv"
-                onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                className="mt-1 block w-full rounded-lg border border-stone-300 bg-stone-50 px-3 py-1.5 text-xs"
+                onChange={(e) => acceptFile(e.target.files?.[0] ?? null)}
+                className="sr-only"
               />
-            </label>
-
-            <label className="flex items-center gap-2 text-xs text-stone-700">
-              <input
-                type="checkbox"
-                checked={dryRun}
-                onChange={(e) => setDryRun(e.target.checked)}
-                className="h-4 w-4 rounded border-stone-300"
-              />
-              Chạy kiểm tra trước (Dry-run, chưa ghi đơn &amp; chưa trừ tồn kho)
-            </label>
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                  acceptFile(e.dataTransfer.files?.[0] ?? null);
+                }}
+                className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-5 text-center transition-colors ${
+                  isDragging
+                    ? "border-stone-900 bg-stone-100"
+                    : "border-stone-300 bg-stone-50/70 hover:border-stone-400 hover:bg-stone-50"
+                }`}
+              >
+                <Upload className="h-5 w-5 text-stone-500" aria-hidden="true" />
+                {selectedFile ? (
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                    <span className="font-medium text-stone-900">{selectedFile.name}</span>
+                    <span className="text-stone-500">({formatFileSize(selectedFile.size)})</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        acceptFile(null);
+                        if (fileInputRef.current) fileInputRef.current.value = "";
+                      }}
+                      className="inline-flex items-center gap-0.5 rounded-md border border-stone-300 bg-white px-2 py-0.5 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                      Bỏ chọn
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <p className="mt-2 font-medium text-stone-800">
+                      Kéo thả file CSV vào đây hoặc bấm để chọn file
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-stone-500">
+                      Hỗ trợ file .csv xuất từ Shopee / TikTok Shop (mã hoá UTF-8)
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
 
             <button
-              type="submit"
-              disabled={importing}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-stone-900 px-4 py-2.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
+              type="button"
+              onClick={() => void runImport(true)}
+              disabled={importing || !selectedFile}
+              className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-stone-900 px-4 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
             >
-              <Upload className="h-4 w-4" />
-              {importing
-                ? "Đang xử lý CSV…"
-                : dryRun
-                  ? "Kiểm tra file đơn hàng (Dry-run)"
-                  : "Nhập đơn & trừ tồn kho ngay"}
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              {importing ? "Đang kiểm tra file CSV…" : "Kiểm tra trước dữ liệu đơn hàng"}
             </button>
-          </form>
+          </div>
 
           {importError && (
             <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -601,203 +1017,249 @@ export function MarketplaceHub() {
           )}
 
           {importResult && (
-            <div className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
-              <p className="font-semibold text-stone-900">
-                {importResult.dry_run ? "Kết quả kiểm tra (Dry-run)" : "Kết quả nhập đơn"}
-              </p>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                <div>
-                  <span className="text-stone-500">Hợp lệ / đã nhập:</span>{" "}
-                  <strong className="text-emerald-700">{importResult.imported_orders}</strong>
+            <div className="mt-4 space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-stone-900">
+                  {importResult.dry_run
+                    ? "Kết quả kiểm tra trước (chưa ghi đơn)"
+                    : "Đã nhập đơn thành công"}
+                </p>
+                {importResult.errors.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadErrorCsv(importResult.errors)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                  >
+                    <FileWarning className="h-3.5 w-3.5" aria-hidden="true" />
+                    Tải file dòng lỗi (.csv)
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg bg-white p-2 ring-1 ring-stone-200">
+                  <p className="text-[11px] text-stone-500">Hợp lệ / đã nhập</p>
+                  <p className="mt-0.5 text-sm font-semibold text-emerald-700">
+                    {importResult.imported_orders}
+                  </p>
                 </div>
-                <div>
-                  <span className="text-stone-500">Bỏ qua trùng:</span>{" "}
-                  <strong>{importResult.skipped_duplicates}</strong>
+                <div className="rounded-lg bg-white p-2 ring-1 ring-stone-200">
+                  <p className="text-[11px] text-stone-500">Bỏ qua trùng mã</p>
+                  <p className="mt-0.5 text-sm font-semibold text-stone-800">
+                    {importResult.skipped_duplicates}
+                  </p>
                 </div>
-                <div>
-                  <span className="text-stone-500">Lỗi:</span>{" "}
-                  <strong className="text-red-700">{importResult.failed_rows}</strong>
+                <div className="rounded-lg bg-white p-2 ring-1 ring-stone-200">
+                  <p className="text-[11px] text-stone-500">Dòng lỗi</p>
+                  <p className="mt-0.5 text-sm font-semibold text-red-700">
+                    {importResult.failed_rows}
+                  </p>
                 </div>
               </div>
-              <p className="mt-2 text-stone-700">
-                Tổng GMV: <strong>{formatVnd(importResult.total_gross_vnd)}</strong> · Thực nhận dự
-                kiến:{" "}
+
+              <p className="text-stone-700">
+                Tổng doanh thu: <strong>{formatVnd(importResult.total_gross_vnd)}</strong> · Thực
+                nhận dự kiến:{" "}
                 <strong className="text-emerald-700">
                   {formatVnd(importResult.total_net_vnd)}
                 </strong>
               </p>
+
               {importResult.errors.length > 0 && (
-                <ul className="mt-2 space-y-1 text-red-700">
+                <ul className="space-y-1 rounded-lg bg-red-50/70 p-2.5 text-red-800">
                   {importResult.errors.slice(0, 5).map((err) => (
                     <li key={`${err.row_number}-${err.order_code}`}>
                       Dòng {err.row_number} ({err.order_code || "trống"} / {err.sku || "trống"}):{" "}
                       {err.reason}
                     </li>
                   ))}
+                  {importResult.errors.length > 5 && (
+                    <li className="font-medium">
+                      …và {importResult.errors.length - 5} dòng lỗi khác. Bấm &quot;Tải file dòng
+                      lỗi&quot; để xem đầy đủ.
+                    </li>
+                  )}
                 </ul>
+              )}
+
+              {importResult.dry_run && importResult.imported_orders > 0 && (
+                <button
+                  type="button"
+                  disabled={importing}
+                  onClick={() => void runImport(false)}
+                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-xs font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  {importing
+                    ? "Đang ghi đơn…"
+                    : `Xác nhận nhập ${importResult.imported_orders} đơn & trừ tồn kho`}
+                </button>
               )}
             </div>
           )}
         </section>
       </div>
 
-      {/* Giả lập API Webhook Sàn (Shopee / TikTok Shop) chống bán âm kho */}
-      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-stone-900 text-white">
+      {/* 3. Công cụ kiểm thử kỹ thuật (mặc định thu gọn) */}
+      <section className="rounded-2xl border border-stone-200 bg-white shadow-xs">
+        <button
+          type="button"
+          onClick={() => setDevToolsOpen((prev) => !prev)}
+          aria-expanded={devToolsOpen}
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
               <Webhook className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
               <h2 className="text-sm font-semibold text-stone-900">
-                Giả lập API Webhook Sàn (Shopee / TikTok Shop)
+                Công cụ kiểm thử đồng bộ đơn tự động (môi trường thử nghiệm)
               </h2>
-              <p className="mt-0.5 text-xs text-stone-500">
-                Gửi đơn giả lập ký chữ ký HMAC-SHA256 về kho trung tâm (
-                <code className="rounded bg-stone-100 px-1 py-0.5 text-[11px]">
-                  POST /api/v1/webhooks/marketplace/orders
-                </code>
-                ), kiểm tra chống trùng mã đơn (idempotent) và trừ kho nguyên tử chống bán âm kho.
+              <p className="text-xs text-stone-500">
+                Chỉ dành cho quản trị viên kiểm tra luồng nhận đơn và trừ tồn kho từ sàn.
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            HMAC-SHA256 + Atomic Lock
-          </span>
-        </div>
+          {devToolsOpen ? (
+            <ChevronUp className="h-4 w-4 shrink-0 text-stone-500" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-4 w-4 shrink-0 text-stone-500" aria-hidden="true" />
+          )}
+        </button>
 
-        <form onSubmit={(e) => void handleWebhookSimulate(e)} className="mt-4 space-y-3 text-xs">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <label className="block">
-              <span className="font-medium text-stone-700">Sàn nguồn</span>
-              <select
-                value={whChannel}
-                onChange={(e) => {
-                  const ch = e.target.value as Channel;
-                  setWhChannel(ch);
-                  setWhOrderCode(`${ch === "SHOPEE" ? "SP" : "TT"}-WH-DEMO-001`);
-                }}
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
-              >
-                <option value="SHOPEE">Shopee</option>
-                <option value="TIKTOK">TikTok Shop</option>
-              </select>
-            </label>
+        {devToolsOpen && (
+          <div className="border-t border-stone-100 px-5 pb-5 pt-4">
+            <form onSubmit={(e) => void handleWebhookSimulate(e)} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <label className="block">
+                  <span className="font-medium text-stone-700">Sàn nguồn</span>
+                  <select
+                    value={whChannel}
+                    onChange={(e) => {
+                      const ch = e.target.value as Channel;
+                      setWhChannel(ch);
+                      setWhOrderCode(`${ch === "SHOPEE" ? "SP" : "TT"}-TEST-001`);
+                    }}
+                    className="mt-1 min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 text-xs"
+                  >
+                    <option value="SHOPEE">Shopee</option>
+                    <option value="TIKTOK">TikTok Shop</option>
+                  </select>
+                </label>
 
-            <label className="block">
-              <span className="font-medium text-stone-700">Kho đồng bộ</span>
-              <select
-                value={whWarehouse}
-                onChange={(e) => setWhWarehouse(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
-              >
-                {WAREHOUSE_OPTIONS.map((w) => (
-                  <option key={w.code} value={w.code}>
-                    {w.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <label className="block">
+                  <span className="font-medium text-stone-700">Kho đồng bộ</span>
+                  <select
+                    value={whWarehouse}
+                    onChange={(e) => setWhWarehouse(e.target.value)}
+                    className="mt-1 min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 text-xs"
+                  >
+                    {WAREHOUSE_OPTIONS.map((w) => (
+                      <option key={w.code} value={w.code}>
+                        {w.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
-            <label className="block">
-              <span className="font-medium text-stone-700">Mã đơn sàn</span>
-              <input
-                type="text"
-                value={whOrderCode}
-                onChange={(e) => setWhOrderCode(e.target.value)}
-                placeholder="SP-WH-DEMO-001"
-                required
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
-              />
-            </label>
+                <label className="block">
+                  <span className="font-medium text-stone-700">Mã đơn thử nghiệm</span>
+                  <input
+                    type="text"
+                    value={whOrderCode}
+                    onChange={(e) => setWhOrderCode(e.target.value)}
+                    placeholder="SP-TEST-001"
+                    required
+                    className="mt-1 min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 text-xs"
+                  />
+                </label>
 
-            <label className="block">
-              <span className="font-medium text-stone-700">SKU sản phẩm</span>
-              <input
-                type="text"
-                value={whSku}
-                onChange={(e) => setWhSku(e.target.value)}
-                placeholder="KOMA-001-S"
-                required
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
-              />
-            </label>
+                <label className="block">
+                  <span className="font-medium text-stone-700">SKU sản phẩm</span>
+                  <input
+                    type="text"
+                    value={whSku}
+                    onChange={(e) => setWhSku(e.target.value)}
+                    placeholder="KOMA-001-S"
+                    required
+                    className="mt-1 min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 text-xs"
+                  />
+                </label>
 
-            <label className="block">
-              <span className="font-medium text-stone-700">Số lượng</span>
-              <input
-                type="number"
-                min={1}
-                max={500}
-                value={whQty}
-                onChange={(e) => setWhQty(Number(e.target.value) || 1)}
-                required
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
-              />
-            </label>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <label className="flex items-center gap-2 text-xs text-stone-700">
-              <input
-                type="checkbox"
-                checked={whDryRun}
-                onChange={(e) => setWhDryRun(e.target.checked)}
-                className="h-4 w-4 rounded border-stone-300"
-              />
-              Chế độ thử nghiệm (Dry-run: kiểm tra chữ ký &amp; tồn kho, chưa ghi đơn)
-            </label>
-
-            <button
-              type="submit"
-              disabled={whLoading}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-stone-900 px-4 py-2 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
-            >
-              <Webhook className="h-4 w-4" aria-hidden="true" />
-              {whLoading
-                ? "Đang gửi webhook…"
-                : whDryRun
-                  ? "Test Webhook (Dry-run)"
-                  : "Bắn Webhook & trừ kho thật"}
-            </button>
-          </div>
-        </form>
-
-        {whError && (
-          <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-            {whError}
-          </p>
-        )}
-
-        {whResult && (
-          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-semibold text-stone-900">{whResult.message}</p>
-              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
-                {whResult.status}
-              </span>
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-2 text-stone-700 sm:grid-cols-4">
-              <div>
-                <span className="text-stone-500">Kênh:</span>{" "}
-                <strong>{CHANNEL_LABEL[whResult.channel]}</strong>
+                <label className="block">
+                  <span className="font-medium text-stone-700">Số lượng</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={whQty}
+                    onChange={(e) => setWhQty(Number(e.target.value) || 1)}
+                    required
+                    className="mt-1 min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 text-xs"
+                  />
+                </label>
               </div>
-              <div>
-                <span className="text-stone-500">Kho:</span>{" "}
-                <strong>{whResult.warehouse_code}</strong>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label className="flex items-center gap-2 text-xs text-stone-700">
+                  <input
+                    type="checkbox"
+                    checked={whDryRun}
+                    onChange={(e) => setWhDryRun(e.target.checked)}
+                    className="h-4 w-4 rounded border-stone-300"
+                  />
+                  Chỉ chạy kiểm tra (chưa ghi đơn vào hệ thống)
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={whLoading}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg bg-stone-900 px-4 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
+                >
+                  <Webhook className="h-4 w-4" aria-hidden="true" />
+                  {whLoading
+                    ? "Đang kiểm tra…"
+                    : whDryRun
+                      ? "Chạy kiểm tra thử"
+                      : "Gửi đơn thử & trừ tồn"}
+                </button>
               </div>
-              <div>
-                <span className="text-stone-500">GMV:</span>{" "}
-                <strong>{formatVnd(whResult.gross_vnd)}</strong>
+            </form>
+
+            {whError && (
+              <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {whError}
+              </p>
+            )}
+
+            {whResult && (
+              <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs">
+                <p className="font-semibold text-stone-900">{whResult.message}</p>
+                <div className="mt-2 grid grid-cols-2 gap-2 text-stone-700 sm:grid-cols-4">
+                  <div>
+                    <span className="text-stone-500">Kênh:</span>{" "}
+                    <strong>{CHANNEL_LABEL[whResult.channel]}</strong>
+                  </div>
+                  <div>
+                    <span className="text-stone-500">Kho:</span>{" "}
+                    <strong>{whResult.warehouse_code}</strong>
+                  </div>
+                  <div>
+                    <span className="text-stone-500">Doanh thu:</span>{" "}
+                    <strong>{formatVnd(whResult.gross_vnd)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-stone-500">Trừ kho:</span>{" "}
+                    <strong
+                      className={whResult.stock_deducted ? "text-emerald-700" : "text-stone-600"}
+                    >
+                      {whResult.stock_deducted ? "Đã trừ tồn kho" : "Chưa trừ"}
+                    </strong>
+                  </div>
+                </div>
               </div>
-              <div>
-                <span className="text-stone-500">Trừ kho:</span>{" "}
-                <strong className={whResult.stock_deducted ? "text-emerald-700" : "text-stone-600"}>
-                  {whResult.stock_deducted ? "Đã trừ nguyên tử" : "Chưa trừ"}
-                </strong>
-              </div>
-            </div>
+            )}
           </div>
         )}
       </section>
