@@ -16,11 +16,15 @@ from app.modules.inventory.schemas import (
     BalanceListResponse,
     BalanceOut,
     ModulePingResponse,
+    StockStatusFilter,
     TransferCreateRequest,
     TransferDispatchRequest,
     TransferItemOut,
+    TransferListResponse,
     TransferOut,
     TransferReceiveRequest,
+    WarehouseListResponse,
+    WarehouseOut,
 )
 
 _CONFLICT = ErrorCode.CONFLICT
@@ -84,12 +88,30 @@ def _transfer_code() -> str:
 
 
 # ---------------------------------------------------------------- balances
+async def list_warehouses(pool: asyncpg.Pool) -> WarehouseListResponse:
+    async with pool.acquire() as conn:
+        rows = await repo.list_physical_warehouses(conn)
+    return WarehouseListResponse(
+        items=[
+            WarehouseOut(
+                id=r["id"],
+                code=r["code"],
+                name=r["name"],
+                is_hub=bool(r["is_hub"]),
+            )
+            for r in rows
+        ]
+    )
+
+
 async def list_balances(
     pool: asyncpg.Pool,
     user: CurrentUser,
     *,
     warehouse_id: UUID | None,
     variant_id: UUID | None,
+    q: str | None = None,
+    stock_status: StockStatusFilter | None = None,
     page: int,
     page_size: int,
 ) -> BalanceListResponse:
@@ -109,6 +131,8 @@ async def list_balances(
             conn,
             warehouse_id=target,
             variant_id=variant_id,
+            q=q,
+            stock_status=stock_status,
             limit=page_size,
             offset=(page - 1) * page_size,
         )
@@ -118,10 +142,78 @@ async def list_balances(
                 variant_id=r["variant_id"],
                 warehouse_id=r["warehouse_id"],
                 warehouse_code=r["warehouse_code"],
+                warehouse_name=r.get("warehouse_name"),
                 sku=r["sku"],
+                product_name=r.get("product_name"),
+                color=r.get("color"),
+                size=r.get("size"),
                 on_hand=int(r["on_hand"]),
                 reserved=int(r["reserved"]),
                 available=int(r["available"]),
+            )
+            for r in rows
+        ],
+        total=int(rows[0]["total"]) if rows else 0,
+        page=page,
+        page_size=page_size,
+    )
+
+
+async def list_transfers(
+    pool: asyncpg.Pool,
+    user: CurrentUser,
+    *,
+    status: str | None,
+    page: int,
+    page_size: int,
+) -> TransferListResponse:
+    branch_filter: UUID | None = None
+    if user.role != UserRole.SUPER_ADMIN:
+        if user.branch_id is None:
+            raise_api_error(
+                403, ErrorCode.FORBIDDEN_BRANCH_SCOPE, "Access restricted to assigned store branch"
+            )
+        branch_filter = user.branch_id
+
+    async with pool.acquire() as conn:
+        rows = await repo.list_transfers(
+            conn,
+            branch_id=branch_filter,
+            status=status,
+            limit=page_size,
+            offset=(page - 1) * page_size,
+        )
+        transfer_ids = [r["id"] for r in rows]
+        item_rows = await repo.get_transfers_items_batch(conn, transfer_ids)
+
+    items_by_transfer: dict[UUID, list[TransferItemOut]] = {}
+    for i in item_rows:
+        items_by_transfer.setdefault(i["transfer_id"], []).append(
+            TransferItemOut(
+                variant_id=i["variant_id"],
+                sku=i["sku"],
+                qty_requested=int(i["qty_requested"]),
+                qty_shipped=int(i["qty_shipped"] or 0),
+                qty_received=int(i["qty_received"] or 0),
+                qty_damaged=int(i["qty_damaged"] or 0),
+            )
+        )
+
+    return TransferListResponse(
+        items=[
+            TransferOut(
+                id=r["id"],
+                transfer_code=r["transfer_code"],
+                status=r["status"],
+                from_warehouse_id=r["from_warehouse_id"],
+                from_warehouse_code=r["from_warehouse_code"],
+                to_warehouse_id=r["to_warehouse_id"],
+                to_warehouse_code=r["to_warehouse_code"],
+                note=r["note"] or "",
+                created_at=r["created_at"],
+                shipped_at=r["shipped_at"],
+                received_at=r["received_at"],
+                items=items_by_transfer.get(r["id"], []),
             )
             for r in rows
         ],
