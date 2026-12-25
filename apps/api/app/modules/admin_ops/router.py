@@ -7,6 +7,7 @@ from koma_contracts import ErrorCode, ErrorEnvelope, UserRole
 from pydantic import ValidationError
 
 from app.core.deps import CurrentUser, get_db_pool, raise_api_error, require_roles
+from app.core.rate_limit import create_rate_limiter
 from app.modules.admin_ops.marketplace import (
     export_marketplace_catalog,
     get_marketplace_payouts,
@@ -524,8 +525,14 @@ async def admin_post_purchase_notification_send_endpoint(
 webhook_router = APIRouter(prefix="/webhooks/marketplace", tags=["marketplace-webhooks"])
 
 
+_marketplace_webhook_rate_limit = create_rate_limiter(
+    key_prefix="marketplace_webhook", max_requests=60, window_seconds=60
+)
+
+
 @webhook_router.post(
     "/orders",
+    dependencies=[Depends(_marketplace_webhook_rate_limit)],
     operation_id="marketplace_webhook_order_ingest",
     response_model=MarketplaceWebhookOrderResponse,
     responses={

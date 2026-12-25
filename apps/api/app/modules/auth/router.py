@@ -176,8 +176,14 @@ async def refresh(
     return _body(session)
 
 
+_logout_rate_limit = create_rate_limiter(
+    key_prefix="auth_logout", max_requests=30, window_seconds=60
+)
+
+
 @router.post(
     "/logout",
+    dependencies=[Depends(_logout_rate_limit)],
     operation_id="auth_logout",
     response_model=LogoutResponse,
 )
