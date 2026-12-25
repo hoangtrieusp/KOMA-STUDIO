@@ -1,6 +1,11 @@
 from fastapi import APIRouter
 
-from app.modules.admin_ops.router import router as admin_ops_router
+from app.modules.admin_ops.router import (
+    router as admin_ops_router,
+)
+from app.modules.admin_ops.router import (
+    webhook_router as marketplace_webhook_router,
+)
 from app.modules.ai_inference.router import router as ai_inference_router
 from app.modules.analytics_bi.router import router as analytics_bi_router
 from app.modules.auth.router import router as auth_router
@@ -22,3 +27,4 @@ api_v1_router.include_router(reviews_cms_router)
 api_v1_router.include_router(ai_inference_router)
 api_v1_router.include_router(analytics_bi_router)
 api_v1_router.include_router(admin_ops_router)
+api_v1_router.include_router(marketplace_webhook_router)

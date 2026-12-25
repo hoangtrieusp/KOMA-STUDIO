@@ -4716,6 +4716,236 @@
         "title": "MarketplacePayoutRow",
         "type": "object"
       },
+      "MarketplaceWebhookOrderItem": {
+        "properties": {
+          "qty": {
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Qty",
+            "type": "integer"
+          },
+          "sku": {
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Sku",
+            "type": "string"
+          },
+          "unit_price_vnd": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "format": "int64",
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer",
+                "x-currency": "VND"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price Vnd"
+          }
+        },
+        "required": [
+          "sku",
+          "qty"
+        ],
+        "title": "MarketplaceWebhookOrderItem",
+        "type": "object"
+      },
+      "MarketplaceWebhookOrderRequest": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "SHOPEE",
+              "TIKTOK"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "external_order_code": {
+            "maxLength": 64,
+            "minLength": 3,
+            "title": "External Order Code",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MarketplaceWebhookOrderItem"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "platform_fee_vnd": {
+            "default": 0,
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Platform Fee Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "platform_tax_withheld_vnd": {
+            "default": 0,
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Platform Tax Withheld Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "shipping_address": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Shipping Address",
+            "type": "string"
+          },
+          "shipping_carrier": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Shipping Carrier",
+            "type": "string"
+          },
+          "shipping_recipient": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Shipping Recipient",
+            "type": "string"
+          },
+          "tracking_code": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Code"
+          },
+          "warehouse_code": {
+            "default": "HUB-HCM",
+            "maxLength": 32,
+            "minLength": 2,
+            "title": "Warehouse Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "external_order_code",
+          "items"
+        ],
+        "title": "MarketplaceWebhookOrderRequest",
+        "type": "object"
+      },
+      "MarketplaceWebhookOrderResponse": {
+        "properties": {
+          "audit_event_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audit Event Hash"
+          },
+          "channel": {
+            "enum": [
+              "SHOPEE",
+              "TIKTOK"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "gross_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Gross Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "hmac_verified": {
+            "title": "Hmac Verified",
+            "type": "boolean"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "net_payout_vnd": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Net Payout Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
+          "order_code": {
+            "title": "Order Code",
+            "type": "string"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "status": {
+            "enum": [
+              "SYNCED",
+              "DUPLICATE_SKIPPED",
+              "DRY_RUN_OK"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stock_deducted": {
+            "title": "Stock Deducted",
+            "type": "boolean"
+          },
+          "total_items_qty": {
+            "title": "Total Items Qty",
+            "type": "integer"
+          },
+          "warehouse_code": {
+            "title": "Warehouse Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "channel",
+          "order_code",
+          "warehouse_code",
+          "total_items_qty",
+          "gross_vnd",
+          "net_payout_vnd",
+          "stock_deducted",
+          "hmac_verified",
+          "message"
+        ],
+        "title": "MarketplaceWebhookOrderResponse",
+        "type": "object"
+      },
       "MerchandisingResponse": {
         "additionalProperties": false,
         "properties": {
@@ -9679,6 +9909,87 @@
           }
         },
         "summary": "Admin Marketplace Payouts Endpoint",
+        "tags": [
+          "admin_ops"
+        ]
+      }
+    },
+    "/api/v1/admin/marketplace/webhook-simulate": {
+      "post": {
+        "operationId": "admin_marketplace_webhook_simulate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketplaceWebhookOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceWebhookOrderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Admin Marketplace Webhook Simulate Endpoint",
         "tags": [
           "admin_ops"
         ]
@@ -16350,6 +16661,95 @@
         "summary": "Create Review Endpoint",
         "tags": [
           "reviews_cms"
+        ]
+      }
+    },
+    "/api/v1/webhooks/marketplace/orders": {
+      "post": {
+        "operationId": "marketplace_webhook_order_ingest",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Marketplace-Signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Marketplace-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceWebhookOrderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Marketplace Webhook Order Ingest Endpoint",
+        "tags": [
+          "marketplace-webhooks"
         ]
       }
     },

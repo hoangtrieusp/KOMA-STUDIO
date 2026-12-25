@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import hmac
 import io
 from datetime import UTC, datetime
 from typing import Literal
@@ -20,6 +22,8 @@ from app.modules.admin_ops.schemas import (
     MarketplaceOrderImportResponse,
     MarketplacePayoutResponse,
     MarketplacePayoutRow,
+    MarketplaceWebhookOrderRequest,
+    MarketplaceWebhookOrderResponse,
 )
 from app.modules.admin_ops.service import append_audit_event
 from app.modules.analytics_bi.xlsx_builder import build_xlsx_bytes
@@ -595,4 +599,276 @@ async def import_marketplace_orders_csv(
         total_gross_vnd=total_gross,
         total_net_vnd=total_net,
         errors=errors[:50],
+    )
+
+
+def compute_marketplace_webhook_signature(raw_body: bytes) -> str:
+    """Compute HMAC-SHA256 hex digest for Shopee/TikTok Shop webhook payload verification."""
+    secret = get_settings().admin_secret.get_secret_value().encode("utf-8")
+    return hmac.new(secret, raw_body, hashlib.sha256).hexdigest()
+
+
+def verify_marketplace_webhook_signature(raw_body: bytes, signature: str | None) -> bool:
+    """Constant-time verification of X-Marketplace-Signature (accepts optional sha256= prefix)."""
+    if not signature:
+        return False
+    provided = signature.strip()
+    if provided.lower().startswith("sha256="):
+        provided = provided[7:].strip()
+    expected = compute_marketplace_webhook_signature(raw_body)
+    return hmac.compare_digest(expected, provided)
+
+
+async def process_marketplace_webhook_order(
+    pool: asyncpg.Pool,
+    *,
+    payload: MarketplaceWebhookOrderRequest,
+    actor_id: UUID | None,
+    hmac_verified: bool,
+    actor: CurrentUser | None = None,
+) -> MarketplaceWebhookOrderResponse:
+    """Idempotently ingest an external Shopee/TikTok order and atomically deduct hub stock."""
+    wh_code = payload.warehouse_code.strip().upper() or "HUB-HCM"
+    order_code = payload.external_order_code.strip()
+
+    async with pool.acquire() as conn:
+        wh = await conn.fetchrow(
+            "SELECT id, code FROM public.warehouses WHERE code = $1 AND is_active = TRUE",
+            wh_code,
+        )
+        if wh is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, f"Không tìm thấy kho xuất {wh_code}.")
+        warehouse_id: UUID = wh["id"]
+        if actor is not None:
+            enforce_branch_scope(actor, warehouse_id)
+
+        existing_id = await conn.fetchval(
+            "SELECT id FROM public.orders WHERE order_code = $1",
+            order_code,
+        )
+        if existing_id is not None:
+            return MarketplaceWebhookOrderResponse(
+                status="DUPLICATE_SKIPPED",
+                channel=payload.channel,
+                order_code=order_code,
+                order_id=existing_id,
+                warehouse_code=wh_code,
+                total_items_qty=sum(item.qty for item in payload.items),
+                gross_vnd=0,
+                net_payout_vnd=0,
+                stock_deducted=False,
+                hmac_verified=hmac_verified,
+                audit_event_hash=None,
+                message=(
+                    f"Đơn {order_code} đã tồn tại — bỏ qua để chống trừ kho trùng (idempotent)."
+                ),
+            )
+
+        resolved_items: list[tuple[UUID, str, int, int, int]] = []
+        gross_vnd = 0
+        total_qty = 0
+        for item in payload.items:
+            sku = item.sku.strip()
+            variant = await conn.fetchrow(
+                """
+                SELECT id, sku, sale_price, unit_cost
+                FROM public.product_variants
+                WHERE sku = $1 AND is_active = TRUE
+                """,
+                sku,
+            )
+            if variant is None:
+                raise_api_error(
+                    404,
+                    ErrorCode.NOT_FOUND,
+                    f"SKU '{sku}' không tồn tại trong danh mục sản phẩm.",
+                )
+            unit_price = (
+                int(item.unit_price_vnd)
+                if item.unit_price_vnd is not None
+                else int(variant["sale_price"])
+            )
+            unit_cost = int(variant["unit_cost"])
+            resolved_items.append((variant["id"], sku, item.qty, unit_price, unit_cost))
+            gross_vnd += unit_price * item.qty
+            total_qty += item.qty
+
+        platform_fee = int(payload.platform_fee_vnd)
+        platform_tax = int(payload.platform_tax_withheld_vnd)
+        net_payout = max(0, gross_vnd - platform_fee - platform_tax)
+
+        if payload.dry_run:
+            for variant_id, sku, qty, _, _ in resolved_items:
+                bal = await conn.fetchrow(
+                    """
+                    SELECT (qty_on_hand - qty_reserved) AS available_qty
+                    FROM public.inventory_balances
+                    WHERE variant_id = $1 AND warehouse_id = $2
+                    """,
+                    variant_id,
+                    warehouse_id,
+                )
+                if bal is not None and int(bal["available_qty"]) < qty:
+                    raise_api_error(
+                        409,
+                        ErrorCode.CONFLICT,
+                        (
+                            f"Không đủ tồn kho cho SKU {sku} tại {wh_code} "
+                            f"(còn {int(bal['available_qty'])}, cần {qty}) — "
+                            "đã chặn bán âm kho."
+                        ),
+                    )
+            return MarketplaceWebhookOrderResponse(
+                status="DRY_RUN_OK",
+                channel=payload.channel,
+                order_code=order_code,
+                order_id=None,
+                warehouse_code=wh_code,
+                total_items_qty=total_qty,
+                gross_vnd=gross_vnd,
+                net_payout_vnd=net_payout,
+                stock_deducted=False,
+                hmac_verified=hmac_verified,
+                audit_event_hash=None,
+                message=(
+                    f"Kiểm tra webhook {payload.channel} ({order_code}) hợp lệ "
+                    f"— chưa ghi đơn và chưa trừ tồn kho {wh_code}."
+                ),
+            )
+
+        try:
+            async with conn.transaction():
+                order_row = await conn.fetchrow(
+                    """
+                    INSERT INTO public.orders (
+                        order_code,
+                        channel,
+                        fulfillment_method,
+                        warehouse_id,
+                        status,
+                        payment_status,
+                        subtotal_vnd,
+                        discount_amount,
+                        shipping_fee_vnd,
+                        platform_fee_vnd,
+                        platform_tax_withheld_vnd,
+                        total_vnd,
+                        shipping_recipient,
+                        shipping_address,
+                        shipping_carrier,
+                        tracking_code,
+                        paid_at
+                    )
+                    VALUES (
+                        $1, $2, 'SHIPPING', $3, 'CONFIRMED', 'PAID',
+                        $4, 0, 0, $5, $6, $4,
+                        $7, $8, $9, $10, NOW()
+                    )
+                    RETURNING id
+                    """,
+                    order_code,
+                    payload.channel,
+                    warehouse_id,
+                    gross_vnd,
+                    platform_fee,
+                    platform_tax,
+                    payload.shipping_recipient or f"Khách {payload.channel}",
+                    payload.shipping_address or f"Đơn webhook {payload.channel}",
+                    payload.shipping_carrier or payload.channel,
+                    payload.tracking_code,
+                )
+                assert order_row is not None
+                order_id: UUID = order_row["id"]
+
+                for variant_id, _sku, qty, unit_price, unit_cost in resolved_items:
+                    line_subtotal = unit_price * qty
+                    vat_amount = int(
+                        round(line_subtotal * _DEFAULT_VAT_RATE / (1.0 + _DEFAULT_VAT_RATE))
+                    )
+                    await conn.execute(
+                        """
+                        INSERT INTO public.order_items (
+                            order_id, variant_id, qty, unit_price, unit_cost,
+                            vat_rate, vat_amount, voucher_discount_allocated
+                        )
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, 0)
+                        """,
+                        order_id,
+                        variant_id,
+                        qty,
+                        unit_price,
+                        unit_cost,
+                        _DEFAULT_VAT_RATE,
+                        vat_amount,
+                    )
+                    await conn.execute(
+                        (
+                            "SELECT public.pos_deduct_stock_atomic("
+                            "$1::uuid, $2::uuid, $3::int, $4::uuid)"
+                        ),
+                        variant_id,
+                        warehouse_id,
+                        qty,
+                        order_id,
+                    )
+
+                event_hash = await append_audit_event(
+                    conn,
+                    actor_id=actor_id,
+                    action="MARKETPLACE_WEBHOOK_ORDER_SYNCED",
+                    entity_type="order",
+                    entity_id=order_id,
+                    payload={
+                        "channel": payload.channel,
+                        "order_code": order_code,
+                        "warehouse_code": wh_code,
+                        "items": [{"sku": sku, "qty": qty} for _, sku, qty, _, _ in resolved_items],
+                        "hmac_verified": hmac_verified,
+                    },
+                )
+        except asyncpg.PostgresError as exc:
+            raise_api_error(
+                409,
+                ErrorCode.CONFLICT,
+                (
+                    f"Không đủ tồn kho tại kho {wh_code} — đã chặn bán âm kho (overselling). "
+                    f"Chi tiết: {str(exc) or type(exc).__name__}"
+                ),
+            )
+
+    return MarketplaceWebhookOrderResponse(
+        status="SYNCED",
+        channel=payload.channel,
+        order_code=order_code,
+        order_id=order_id,
+        warehouse_code=wh_code,
+        total_items_qty=total_qty,
+        gross_vnd=gross_vnd,
+        net_payout_vnd=net_payout,
+        stock_deducted=True,
+        hmac_verified=hmac_verified,
+        audit_event_hash=event_hash,
+        message=(
+            f"Đã đồng bộ đơn {payload.channel} ({order_code}) và trừ kho nguyên tử "
+            f"{total_qty} sản phẩm tại {wh_code}."
+        ),
+    )
+
+
+async def simulate_marketplace_webhook_order(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    payload: MarketplaceWebhookOrderRequest,
+) -> MarketplaceWebhookOrderResponse:
+    """Admin-triggered end-to-end signed webhook simulation for Shopee / TikTok Shop."""
+    raw_bytes = payload.model_dump_json().encode("utf-8")
+    signature = compute_marketplace_webhook_signature(raw_bytes)
+    verified = verify_marketplace_webhook_signature(raw_bytes, signature)
+    return await process_marketplace_webhook_order(
+        pool,
+        payload=payload,
+        actor_id=user.user_id,
+        hmac_verified=verified,
+        actor=user,
     )

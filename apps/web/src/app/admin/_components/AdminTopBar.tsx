@@ -28,6 +28,14 @@ const WAREHOUSE_SHORT_LABEL: Record<string, string> = {
   "HN-CG": "Cầu Giấy",
 };
 
+const ADMIN_NAV_LINKS = [
+  { href: "/admin", label: "Tổng quan", exact: true },
+  { href: "/admin/analytics", label: "Báo cáo BI", exact: false },
+  { href: "/admin/marketplace", label: "Sàn TMĐT", exact: false },
+  { href: "/admin/orders", label: "Đơn hàng", exact: false },
+  { href: "/admin/inventory", label: "Tồn kho", exact: false },
+] as const;
+
 export function AdminTopBar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -113,9 +121,26 @@ export function AdminTopBar() {
             <span className="truncate text-sm font-semibold tracking-tight">KOMA STUDIO</span>
           </Link>
           <span className="hidden h-4 w-px bg-stone-200 sm:inline-block" aria-hidden="true" />
-          <span className="hidden truncate text-xs font-medium text-stone-500 sm:inline">
-            Quản trị kinh doanh
-          </span>
+          <nav aria-label="Điều hướng quản trị" className="hidden items-center gap-1 md:flex">
+            {ADMIN_NAV_LINKS.map((item) => {
+              const isActive = item.exact
+                ? pathname === item.href
+                : Boolean(pathname?.startsWith(item.href));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                    isActive
+                      ? "bg-stone-900 text-stone-50"
+                      : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5">

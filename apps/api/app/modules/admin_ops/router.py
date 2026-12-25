@@ -2,14 +2,18 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 import asyncpg
-from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
-from koma_contracts import ErrorEnvelope, UserRole
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile
+from koma_contracts import ErrorCode, ErrorEnvelope, UserRole
+from pydantic import ValidationError
 
-from app.core.deps import CurrentUser, get_db_pool, require_roles
+from app.core.deps import CurrentUser, get_db_pool, raise_api_error, require_roles
 from app.modules.admin_ops.marketplace import (
     export_marketplace_catalog,
     get_marketplace_payouts,
     import_marketplace_orders_csv,
+    process_marketplace_webhook_order,
+    simulate_marketplace_webhook_order,
+    verify_marketplace_webhook_signature,
 )
 from app.modules.admin_ops.schemas import (
     AdminMutationResponse,
@@ -33,6 +37,8 @@ from app.modules.admin_ops.schemas import (
     MarketplaceChannel,
     MarketplaceOrderImportResponse,
     MarketplacePayoutResponse,
+    MarketplaceWebhookOrderRequest,
+    MarketplaceWebhookOrderResponse,
     ModulePingResponse,
     QcAlertListResponse,
     VoucherCreateRequest,
@@ -454,4 +460,66 @@ async def admin_marketplace_orders_import_endpoint(
         warehouse_code=warehouse_code,
         csv_bytes=raw_bytes,
         dry_run=dry_run,
+    )
+
+
+@router.post(
+    "/marketplace/webhook-simulate",
+    operation_id="admin_marketplace_webhook_simulate",
+    response_model=MarketplaceWebhookOrderResponse,
+    responses={
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        409: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def admin_marketplace_webhook_simulate_endpoint(
+    payload: MarketplaceWebhookOrderRequest,
+    user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> MarketplaceWebhookOrderResponse:
+    return await simulate_marketplace_webhook_order(pool, user=user, payload=payload)
+
+
+webhook_router = APIRouter(prefix="/webhooks/marketplace", tags=["marketplace-webhooks"])
+
+
+@webhook_router.post(
+    "/orders",
+    operation_id="marketplace_webhook_order_ingest",
+    response_model=MarketplaceWebhookOrderResponse,
+    responses={
+        401: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        409: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def marketplace_webhook_order_ingest_endpoint(
+    request: Request,
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    x_marketplace_signature: Annotated[str | None, Header(alias="X-Marketplace-Signature")] = None,
+) -> MarketplaceWebhookOrderResponse:
+    raw_body = await request.body()
+    if not verify_marketplace_webhook_signature(raw_body, x_marketplace_signature):
+        raise_api_error(
+            401,
+            ErrorCode.UNAUTHORIZED,
+            "Chữ ký webhook X-Marketplace-Signature không hợp lệ hoặc bị thiếu.",
+        )
+    try:
+        payload = MarketplaceWebhookOrderRequest.model_validate_json(raw_body)
+    except ValidationError as exc:
+        raise_api_error(
+            422,
+            ErrorCode.VALIDATION_ERROR,
+            f"Payload webhook đơn sàn không hợp lệ: {exc.errors()[0].get('msg', 'invalid json')}",
+        )
+    return await process_marketplace_webhook_order(
+        pool,
+        payload=payload,
+        actor_id=None,
+        hmac_verified=True,
     )

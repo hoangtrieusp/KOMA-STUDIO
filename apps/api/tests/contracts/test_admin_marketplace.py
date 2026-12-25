@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import date
 from typing import Any
 from uuid import UUID, uuid4
 
+import asyncpg
 from app.core.deps import CurrentUser, get_current_user, get_db_pool
 from app.main import create_app
+from app.modules.admin_ops.marketplace import compute_marketplace_webhook_signature
 from fastapi.testclient import TestClient
 from koma_contracts import UserRole
 
@@ -92,6 +95,8 @@ class _FakeConn:
 
     async def execute(self, query: str, *args: Any) -> str:
         if "pos_deduct_stock_atomic" in query:
+            if self._state.get("fail_stock"):
+                raise asyncpg.RaiseError("INSUFFICIENT_STOCK")
             self._state["stock_deductions"] = self._state.get("stock_deductions", 0) + 1
         return "OK"
 
@@ -169,4 +174,103 @@ def test_marketplace_orders_csv_import_dry_run_and_atomic_deduct() -> None:
     d_real = r_real.json()
     assert d_real["imported_orders"] == 1
     assert d_real["total_gross_vnd"] == 874_000
+    assert pool.state.get("stock_deductions") == 1
+
+
+def test_marketplace_webhook_hmac_idempotency_and_overselling_guard() -> None:
+    state: dict[str, Any] = {"existing_orders": {"TT-DUP-999"}}
+    client, pool = _make_client(state=state)
+
+    body_dict = {
+        "channel": "TIKTOK",
+        "external_order_code": "TT-WH-1001",
+        "warehouse_code": "HUB-HCM",
+        "items": [{"sku": "KOMA-SADIE-S", "qty": 2, "unit_price_vnd": 437000}],
+        "platform_fee_vnd": 104880,
+        "platform_tax_withheld_vnd": 13110,
+        "shipping_recipient": "Nguyễn Minh Anh",
+        "shipping_address": "123 Lê Lợi, Q.1, TP.HCM",
+        "shipping_carrier": "J&T Express",
+    }
+    raw_body = json.dumps(body_dict).encode("utf-8")
+
+    # 1. Missing or invalid HMAC signature -> 401
+    r_bad = client.post(
+        "/api/v1/webhooks/marketplace/orders",
+        content=raw_body,
+        headers={"Content-Type": "application/json", "X-Marketplace-Signature": "deadbeef"},
+    )
+    assert r_bad.status_code == 401
+
+    # 2. Valid HMAC signature -> 200 SYNCED + atomic stock deduction
+    sig = compute_marketplace_webhook_signature(raw_body)
+    r_ok = client.post(
+        "/api/v1/webhooks/marketplace/orders",
+        content=raw_body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Marketplace-Signature": f"sha256={sig}",
+        },
+    )
+    assert r_ok.status_code == 200
+    d_ok = r_ok.json()
+    assert d_ok["status"] == "SYNCED"
+    assert d_ok["stock_deducted"] is True
+    assert d_ok["hmac_verified"] is True
+    assert d_ok["gross_vnd"] == 874_000
+    assert pool.state.get("stock_deductions") == 1
+
+    # 3. Duplicate order_code -> 200 DUPLICATE_SKIPPED (idempotent, no extra deduction)
+    dup_body = json.dumps({**body_dict, "external_order_code": "TT-DUP-999"}).encode("utf-8")
+    dup_sig = compute_marketplace_webhook_signature(dup_body)
+    r_dup = client.post(
+        "/api/v1/webhooks/marketplace/orders",
+        content=dup_body,
+        headers={"Content-Type": "application/json", "X-Marketplace-Signature": dup_sig},
+    )
+    assert r_dup.status_code == 200
+    assert r_dup.json()["status"] == "DUPLICATE_SKIPPED"
+    assert r_dup.json()["stock_deducted"] is False
+    assert pool.state.get("stock_deductions") == 1
+
+    # 4. Overselling guard: pos_deduct_stock_atomic raises PostgresError -> 409 CONFLICT
+    state["fail_stock"] = True
+    oversell_body = json.dumps({**body_dict, "external_order_code": "TT-WH-OVERSELL"}).encode(
+        "utf-8"
+    )
+    oversell_sig = compute_marketplace_webhook_signature(oversell_body)
+    r_over = client.post(
+        "/api/v1/webhooks/marketplace/orders",
+        content=oversell_body,
+        headers={"Content-Type": "application/json", "X-Marketplace-Signature": oversell_sig},
+    )
+    assert r_over.status_code == 409
+
+
+def test_marketplace_webhook_admin_simulator() -> None:
+    state: dict[str, Any] = {}
+    client, pool = _make_client(state=state)
+
+    payload = {
+        "channel": "SHOPEE",
+        "external_order_code": "SP-SIM-2026-01",
+        "warehouse_code": "HUB-HCM",
+        "items": [{"sku": "KOMA-SADIE-S", "qty": 1}],
+        "platform_fee_vnd": 52440,
+        "platform_tax_withheld_vnd": 6555,
+        "dry_run": True,
+    }
+    r_dry = client.post("/api/v1/admin/marketplace/webhook-simulate", json=payload)
+    assert r_dry.status_code == 200
+    assert r_dry.json()["status"] == "DRY_RUN_OK"
+    assert r_dry.json()["hmac_verified"] is True
+    assert pool.state.get("stock_deductions", 0) == 0
+
+    r_live = client.post(
+        "/api/v1/admin/marketplace/webhook-simulate",
+        json={**payload, "dry_run": False},
+    )
+    assert r_live.status_code == 200
+    assert r_live.json()["status"] == "SYNCED"
+    assert r_live.json()["stock_deducted"] is True
     assert pool.state.get("stock_deductions") == 1
