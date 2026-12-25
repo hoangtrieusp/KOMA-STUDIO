@@ -13,7 +13,10 @@ import pytest
 from app.modules.orders import service as orders_service
 from app.modules.orders.schemas import VoucherValidateRequest
 from app.modules.reviews_cms import service as reviews_service
-from app.modules.reviews_cms.schemas import NewsletterSubscribeRequest
+from app.modules.reviews_cms.schemas import (
+    NewsletterSubscribeRequest,
+    NewsletterUnsubscribeRequest,
+)
 from fastapi import HTTPException
 
 
@@ -141,3 +144,33 @@ async def test_subscribe_newsletter_requires_opt_in_and_handles_duplicate() -> N
             ip_hmac="abc123",
         )
     assert exc_dup.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_unsubscribe_newsletter_and_repo_columns() -> None:
+    import inspect
+
+    from app.modules.reviews_cms import repo as reviews_repo
+
+    sql_src = inspect.getsource(reviews_repo.insert_newsletter_subscriber)
+    assert "source" not in sql_src
+
+    pool: Any = _DummyPool(object())
+    with patch(
+        "app.modules.reviews_cms.repo.unsubscribe_newsletter_subscriber",
+        new=AsyncMock(return_value=True),
+    ) as mock_unsub:
+        res = await reviews_service.unsubscribe_newsletter(
+            pool,
+            payload=NewsletterUnsubscribeRequest(email="  Buyer@Koma.VN "),
+        )
+    assert res.email == "buyer@koma.vn"
+    assert res.unsubscribed is True
+    mock_unsub.assert_awaited_once()
+
+    with pytest.raises(HTTPException) as exc_bad:
+        await reviews_service.unsubscribe_newsletter(
+            pool,
+            payload=NewsletterUnsubscribeRequest(email="invalid-email"),
+        )
+    assert exc_bad.value.status_code == 422

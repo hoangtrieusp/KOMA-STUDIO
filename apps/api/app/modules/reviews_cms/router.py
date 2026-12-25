@@ -19,6 +19,8 @@ from app.modules.reviews_cms.schemas import (
     ModulePingResponse,
     NewsletterSubscribeRequest,
     NewsletterSubscribeResponse,
+    NewsletterUnsubscribeRequest,
+    NewsletterUnsubscribeResponse,
     ReviewCreateRequest,
     ReviewCreateResponse,
     ReviewListResponse,
@@ -33,6 +35,7 @@ from app.modules.reviews_cms.service import (
     product_aspect_summary,
     record_tracking_event,
     subscribe_newsletter,
+    unsubscribe_newsletter,
 )
 
 router = APIRouter(prefix="/reviews-cms", tags=["reviews_cms"])
@@ -178,3 +181,22 @@ async def subscribe_newsletter_endpoint(
     ip_hmac: Annotated[str, Depends(get_client_ip_hmac)],
 ) -> NewsletterSubscribeResponse:
     return await subscribe_newsletter(pool, payload=payload, ip_hmac=ip_hmac)
+
+
+@router.post(
+    "/newsletter/unsubscribe",
+    operation_id="reviews_unsubscribe_newsletter",
+    response_model=NewsletterUnsubscribeResponse,
+    status_code=200,
+    dependencies=[Depends(_write_rate_limit)],
+    responses={
+        422: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def unsubscribe_newsletter_endpoint(
+    payload: NewsletterUnsubscribeRequest,
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> NewsletterUnsubscribeResponse:
+    return await unsubscribe_newsletter(pool, payload=payload)

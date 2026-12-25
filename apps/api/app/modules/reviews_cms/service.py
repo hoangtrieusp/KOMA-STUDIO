@@ -21,6 +21,8 @@ from app.modules.reviews_cms.schemas import (
     ModulePingResponse,
     NewsletterSubscribeRequest,
     NewsletterSubscribeResponse,
+    NewsletterUnsubscribeRequest,
+    NewsletterUnsubscribeResponse,
     ReviewCreateRequest,
     ReviewCreateResponse,
     ReviewItem,
@@ -244,9 +246,21 @@ async def subscribe_newsletter(
                 conn,
                 email=email,
                 marketing_opt_in=True,
-                source=payload.source.strip() or "storefront",
                 ip_hmac=ip_hmac,
             )
     except asyncpg.UniqueViolationError:
         raise_api_error(409, ErrorCode.CONFLICT, "Email này đã đăng ký nhận bản tin.")
     return NewsletterSubscribeResponse(id=sub_id, email=email, subscribed=True)
+
+
+async def unsubscribe_newsletter(
+    pool: asyncpg.Pool,
+    *,
+    payload: NewsletterUnsubscribeRequest,
+) -> NewsletterUnsubscribeResponse:
+    email = payload.email.strip().lower()
+    if "@" not in email or "." not in email.split("@", 1)[-1]:
+        raise_api_error(422, ErrorCode.VALIDATION_ERROR, "Địa chỉ email không hợp lệ.")
+    async with pool.acquire() as conn:
+        await repo.unsubscribe_newsletter_subscriber(conn, email=email)
+    return NewsletterUnsubscribeResponse(email=email, unsubscribed=True)

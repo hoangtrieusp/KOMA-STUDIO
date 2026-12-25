@@ -201,19 +201,54 @@ async def insert_newsletter_subscriber(
     *,
     email: str,
     marketing_opt_in: bool,
-    source: str,
     ip_hmac: str,
 ) -> UUID:
-    row = await conn.fetchrow(
+    reactivated = await conn.fetchrow(
         """
-        INSERT INTO public.newsletter_subscribers (
-            email, marketing_opt_in, source, ip_hmac
-        ) VALUES ($1, $2, $3, $4)
+        UPDATE public.newsletter_subscribers
+        SET marketing_opt_in = $2,
+            ip_hmac = $3,
+            subscribed_at = now(),
+            unsubscribed_at = NULL
+        WHERE lower(email) = lower($1)
+          AND unsubscribed_at IS NOT NULL
         RETURNING id
         """,
         email,
         marketing_opt_in,
-        source,
+        ip_hmac,
+    )
+    if reactivated is not None:
+        return reactivated["id"]
+
+    row = await conn.fetchrow(
+        """
+        INSERT INTO public.newsletter_subscribers (
+            email, marketing_opt_in, ip_hmac
+        ) VALUES ($1, $2, $3)
+        RETURNING id
+        """,
+        email,
+        marketing_opt_in,
         ip_hmac,
     )
     return row["id"]
+
+
+async def unsubscribe_newsletter_subscriber(
+    conn: asyncpg.Connection,
+    *,
+    email: str,
+) -> bool:
+    row = await conn.fetchrow(
+        """
+        UPDATE public.newsletter_subscribers
+        SET marketing_opt_in = FALSE,
+            unsubscribed_at = now()
+        WHERE lower(email) = lower($1)
+          AND unsubscribed_at IS NULL
+        RETURNING id
+        """,
+        email,
+    )
+    return row is not None
