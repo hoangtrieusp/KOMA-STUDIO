@@ -1266,6 +1266,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/public/verify-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public Verify Receipt */
+        get: operations["orders_public_verify_receipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/vouchers/public": {
         parameters: {
             query?: never;
@@ -4928,12 +4945,27 @@ export interface components {
         };
         /** ReceiptVerifyResponse */
         ReceiptVerifyResponse: {
+            /** Channel */
+            channel?: string | null;
+            /**
+             * Document Notice
+             * @default Chứng từ điện tử nội bộ có chữ ký số HMAC-SHA256 (không thay thế hóa đơn GTGT có mã CQT).
+             */
+            document_notice: string;
             /** Order Code */
             order_code: string;
+            /** Paid At */
+            paid_at?: string | null;
+            /** Signature Fingerprint */
+            signature_fingerprint?: string | null;
             /** Signature Version */
             signature_version?: string | null;
+            /** Total Vnd */
+            total_vnd?: number | null;
             /** Valid */
             valid: boolean;
+            /** Warehouse Code */
+            warehouse_code?: string | null;
         };
         /** ReceiveItemIn */
         ReceiveItemIn: {
@@ -10729,6 +10761,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModulePingResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    orders_public_verify_receipt: {
+        parameters: {
+            query: {
+                order_code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptVerifyResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Service Unavailable */

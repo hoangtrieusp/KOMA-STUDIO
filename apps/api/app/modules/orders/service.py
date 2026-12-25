@@ -696,21 +696,13 @@ async def receipt_pdf(pool: asyncpg.Pool, user: CurrentUser, order_id: UUID) -> 
         discount_total_vnd=int(o["discount_amount"]),
         shipping_fee_vnd=int(o["shipping_fee_vnd"]),
         total_vnd=int(o["total_vnd"]),
-        verify_url=f"{origin}/api/backend/api/v1/orders/{order_id}/receipt-verify",
+        verify_url=f"{origin}/verify?code={o['order_code']}",
         receipt_signature=o["receipt_signature"],
     )
     return o["order_code"], render_receipt_pdf(payload)
 
 
-async def verify_receipt(
-    pool: asyncpg.Pool, user: CurrentUser, order_id: UUID
-) -> ReceiptVerifyResponse:
-    async with pool.acquire() as conn:
-        o = await repo.get_order(conn, order_id, user.user_id)
-        if o is None:
-            if user.role not in _STAFF:
-                raise_api_error(404, ErrorCode.NOT_FOUND, "Order not found")
-            o = await _staff_receipt_order(conn, user, order_id)
+def _build_receipt_verify(o: asyncpg.Record) -> ReceiptVerifyResponse:
     signature: str | None = o["receipt_signature"]
     if not signature or o["paid_at"] is None:
         return ReceiptVerifyResponse(order_code=o["order_code"], valid=False)
@@ -723,8 +715,35 @@ async def verify_receipt(
         channel=o["channel"],
         secret_key=_receipt_secret(),
     )
+    parts = signature.split(":", 1)
+    digest = parts[1] if len(parts) > 1 else signature
     return ReceiptVerifyResponse(
         order_code=o["order_code"],
         valid=valid,
-        signature_version=signature.split(":", 1)[0],
+        signature_version=parts[0],
+        signature_fingerprint=digest[:16],
+        total_vnd=int(o["total_vnd"]),
+        paid_at=o["paid_at"],
+        channel=o["channel"],
+        warehouse_code=o["warehouse_code"],
     )
+
+
+async def verify_receipt(
+    pool: asyncpg.Pool, user: CurrentUser, order_id: UUID
+) -> ReceiptVerifyResponse:
+    async with pool.acquire() as conn:
+        o = await repo.get_order(conn, order_id, user.user_id)
+        if o is None:
+            if user.role not in _STAFF:
+                raise_api_error(404, ErrorCode.NOT_FOUND, "Order not found")
+            o = await _staff_receipt_order(conn, user, order_id)
+    return _build_receipt_verify(o)
+
+
+async def verify_receipt_public(pool: asyncpg.Pool, order_code: str) -> ReceiptVerifyResponse:
+    async with pool.acquire() as conn:
+        o = await repo.get_order_by_code(conn, order_code)
+    if o is None:
+        raise_api_error(404, ErrorCode.NOT_FOUND, "Không tìm thấy chứng từ cho mã đơn hàng này.")
+    return _build_receipt_verify(o)

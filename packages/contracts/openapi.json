@@ -8021,9 +8021,48 @@
       },
       "ReceiptVerifyResponse": {
         "properties": {
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "document_notice": {
+            "default": "Chứng từ điện tử nội bộ có chữ ký số HMAC-SHA256 (không thay thế hóa đơn GTGT có mã CQT).",
+            "title": "Document Notice",
+            "type": "string"
+          },
           "order_code": {
             "title": "Order Code",
             "type": "string"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "signature_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature Fingerprint"
           },
           "signature_version": {
             "anyOf": [
@@ -8036,9 +8075,35 @@
             ],
             "title": "Signature Version"
           },
+          "total_vnd": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer",
+                "x-currency": "VND"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Vnd"
+          },
           "valid": {
             "title": "Valid",
             "type": "boolean"
+          },
+          "warehouse_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Code"
           }
         },
         "required": [
@@ -16883,6 +16948,100 @@
           }
         },
         "summary": "Ping",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/public/verify-receipt": {
+      "get": {
+        "operationId": "orders_public_verify_receipt",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "order_code",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 4,
+              "title": "Order Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptVerifyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Public Verify Receipt",
         "tags": [
           "orders"
         ]

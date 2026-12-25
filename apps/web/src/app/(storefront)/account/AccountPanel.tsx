@@ -469,6 +469,50 @@ function OrderHistorySection() {
     }
   }
 
+  async function handleRetryPayos(orderId: string) {
+    setActionBusyId(orderId);
+    setError(null);
+    setActionMessage(null);
+    try {
+      const res = await fetch("/api/backend/api/v1/payments/payos/create-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          order_id: orderId,
+          idempotency_key: `retry-${orderId}`,
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          message?: string;
+          detail?: string;
+        } | null;
+        setError(
+          body?.message ??
+            body?.detail ??
+            "Không thể khởi tạo lại liên kết thanh toán payOS (có thể đơn đã hết hạn giữ chỗ).",
+        );
+        return;
+      }
+      const data = (await res.json()) as { checkout_url?: string | null };
+      if (data.checkout_url) {
+        try {
+          window.sessionStorage.setItem("koma_last_payos_order_id", orderId);
+        } catch {
+          // Ignore storage errors.
+        }
+        window.location.assign(data.checkout_url);
+        return;
+      }
+      setError("Máy chủ không trả về đường dẫn thanh toán payOS.");
+    } catch {
+      setError("Không thể kết nối máy chủ thanh toán.");
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
   async function handleCancelOrder(orderId: string) {
     const reason = cancelReason.trim() || "Khách hàng yêu cầu huỷ đơn";
     setActionBusyId(orderId);
@@ -653,6 +697,17 @@ function OrderHistorySection() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {order.status === "PENDING_PAYMENT" ? (
+                    <button
+                      type="button"
+                      disabled={actionBusyId === order.id}
+                      onClick={() => void handleRetryPayos(order.id)}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-teal-700 px-3 text-xs font-medium text-white hover:bg-teal-600 disabled:opacity-50"
+                    >
+                      Thanh toán lại (payOS)
+                    </button>
+                  ) : null}
+
                   <button
                     type="button"
                     disabled={actionBusyId === order.id}
@@ -664,13 +719,22 @@ function OrderHistorySection() {
                   </button>
 
                   {order.payment_status === "PAID" ? (
-                    <a
-                      href={`/api/backend/api/v1/orders/${encodeURIComponent(order.id)}/receipt.pdf`}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-xs font-medium text-white hover:bg-neutral-700"
-                    >
-                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      Tải hoá đơn PDF
-                    </a>
+                    <>
+                      <a
+                        href={`/api/backend/api/v1/orders/${encodeURIComponent(order.id)}/receipt.pdf`}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-xs font-medium text-white hover:bg-neutral-700"
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        Tải hoá đơn PDF
+                      </a>
+                      <Link
+                        href={`/verify?code=${encodeURIComponent(order.order_code)}`}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-neutral-300 px-3 text-xs font-medium text-neutral-800 hover:bg-neutral-100"
+                      >
+                        <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Tra cứu công khai
+                      </Link>
+                    </>
                   ) : null}
 
                   {canCancel ? (

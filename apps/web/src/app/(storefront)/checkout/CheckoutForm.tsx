@@ -51,6 +51,9 @@ interface CheckoutResult {
   order_code: string;
   total_vnd?: number;
   payment_url?: string | null;
+  qr_code?: string | null;
+  expires_at?: string | null;
+  payment_idempotency_key?: string | null;
   payment_warning?: string | null;
 }
 
@@ -272,11 +275,20 @@ export function CheckoutForm() {
         order_id?: string;
         order_code?: string;
         total_vnd?: number;
+        reservation_expires_at?: string | null;
       };
 
       let paymentUrl: string | null = null;
+      let qrCode: string | null = null;
+      let linkExpiresAt: string | null = payload.reservation_expires_at ?? null;
+      const paymentIdempotencyKey = payload.order_id ? `pay-${payload.order_id}` : null;
       let paymentWarning: string | null = null;
-      if (paymentMethod === "PAYOS" && payload.order_id) {
+      if (paymentMethod === "PAYOS" && payload.order_id && paymentIdempotencyKey) {
+        try {
+          window.sessionStorage.setItem("koma_last_payos_order_id", payload.order_id);
+        } catch {
+          // Ignore storage errors.
+        }
         try {
           const linkRes = await fetch("/api/backend/api/v1/payments/payos/create-link", {
             method: "POST",
@@ -284,12 +296,18 @@ export function CheckoutForm() {
             credentials: "include",
             body: JSON.stringify({
               order_id: payload.order_id,
-              idempotency_key: crypto.randomUUID(),
+              idempotency_key: paymentIdempotencyKey,
             }),
           });
           if (linkRes.ok) {
-            const linkData = (await linkRes.json()) as { checkout_url?: string | null };
+            const linkData = (await linkRes.json()) as {
+              checkout_url?: string | null;
+              qr_code?: string | null;
+              expires_at?: string | null;
+            };
             paymentUrl = linkData.checkout_url ?? null;
+            qrCode = linkData.qr_code ?? null;
+            if (linkData.expires_at) linkExpiresAt = linkData.expires_at;
           }
           if (!paymentUrl) {
             paymentWarning =
@@ -331,6 +349,9 @@ export function CheckoutForm() {
         order_code: payload.order_code ?? "(đang cập nhật)",
         total_vnd: payload.total_vnd,
         payment_url: paymentUrl,
+        qr_code: qrCode,
+        expires_at: linkExpiresAt,
+        payment_idempotency_key: paymentIdempotencyKey,
         payment_warning: paymentWarning,
       });
       if (paymentMethod === "PAYOS" && paymentUrl) {
@@ -347,17 +368,38 @@ export function CheckoutForm() {
     if (!success?.order_id || retryingPayment) return;
     setRetryingPayment(true);
     try {
+      const idemKey = success.payment_idempotency_key ?? `pay-${success.order_id}`;
+      try {
+        window.sessionStorage.setItem("koma_last_payos_order_id", success.order_id);
+      } catch {
+        // Ignore storage errors.
+      }
       const linkRes = await fetch("/api/backend/api/v1/payments/payos/create-link", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
           order_id: success.order_id,
-          idempotency_key: crypto.randomUUID(),
+          idempotency_key: idemKey,
         }),
       });
       if (linkRes.ok) {
-        const linkData = (await linkRes.json()) as { checkout_url?: string | null };
+        const linkData = (await linkRes.json()) as {
+          checkout_url?: string | null;
+          qr_code?: string | null;
+          expires_at?: string | null;
+        };
+        if (linkData.qr_code || linkData.expires_at) {
+          setSuccess((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  qr_code: linkData.qr_code ?? prev.qr_code,
+                  expires_at: linkData.expires_at ?? prev.expires_at,
+                }
+              : prev,
+          );
+        }
         if (linkData.checkout_url) {
           window.location.href = linkData.checkout_url;
           return;
@@ -413,6 +455,18 @@ export function CheckoutForm() {
         >
           Mã đơn hàng: <span className="font-mono font-semibold">{success.order_code}</span>
         </p>
+        {success.expires_at ? <PaymentExpiryCountdown expiresAt={success.expires_at} /> : null}
+        {success.qr_code ? (
+          <div className="mx-auto mt-3 max-w-md rounded-lg border border-stone-200 bg-white p-3 text-left text-xs text-stone-700">
+            <p className="flex items-center gap-1.5 font-semibold text-stone-900">
+              <QrCode className="h-4 w-4 text-teal-700" aria-hidden="true" />
+              Mã VietQR động cho đơn {success.order_code}
+            </p>
+            <p className="mt-1 break-all rounded bg-stone-50 px-2 py-1 font-mono text-[11px] text-stone-600">
+              {success.qr_code}
+            </p>
+          </div>
+        ) : null}
         {hasPaymentWarning ? (
           <p role="alert" className="mx-auto mt-2 max-w-md text-xs text-amber-900">
             {success.payment_warning}
@@ -881,5 +935,33 @@ function ChoiceButton({
       {icon}
       {label}
     </button>
+  );
+}
+
+function PaymentExpiryCountdown({ expiresAt }: { expiresAt: string }) {
+  const [remainingSec, setRemainingSec] = useState<number>(() => {
+    const target = Date.parse(expiresAt);
+    return Number.isNaN(target) ? 0 : Math.max(0, Math.floor((target - Date.now()) / 1000));
+  });
+
+  useEffect(() => {
+    const target = Date.parse(expiresAt);
+    if (Number.isNaN(target)) return;
+    const id = window.setInterval(() => {
+      setRemainingSec(Math.max(0, Math.floor((target - Date.now()) / 1000)));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [expiresAt]);
+
+  const mins = Math.floor(remainingSec / 60);
+  const secs = remainingSec % 60;
+  const formatted = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+
+  return (
+    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-white px-3 py-1 font-mono text-xs font-semibold tabular-nums text-amber-900">
+      {remainingSec > 0
+        ? `Thời gian giữ chỗ thanh toán còn lại: ${formatted}`
+        : "Phiên giữ chỗ đã hết hạn — vui lòng tạo lại liên kết hoặc đặt lại đơn"}
+    </p>
   );
 }
