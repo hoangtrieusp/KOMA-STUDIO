@@ -15,6 +15,7 @@ import { type AppliedVoucher, VoucherBox } from "@/components/storefront/Voucher
 import { formatStoreName } from "@/lib/store-display";
 import { formatVnd } from "@/lib/format";
 import { getStoredAttribution, trackMarketingEvent } from "@/lib/tracking";
+import { readStoredVoucher, writeStoredVoucher } from "@/lib/voucher-storage";
 
 type Fulfillment = "DELIVERY" | "BOPIS";
 type PaymentMethod = "COD" | "PAYOS";
@@ -88,7 +89,7 @@ export function CheckoutForm() {
   const [ward, setWard] = useState("");
   const [streetAddress, setStreetAddress] = useState("");
   const [note, setNote] = useState("");
-  const [voucher, setVoucher] = useState<AppliedVoucher | null>(null);
+  const [voucher, setVoucher] = useState<AppliedVoucher | null>(() => readStoredVoucher());
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -250,6 +251,7 @@ export function CheckoutForm() {
 
       void trackMarketingEvent({ event_type: "purchase" });
       clearCart();
+      writeStoredVoucher(null);
       setSuccess({
         order_id: payload.order_id,
         order_code: payload.order_code ?? "(đang cập nhật)",
@@ -530,8 +532,14 @@ export function CheckoutForm() {
         <VoucherBox
           subtotalVnd={subtotal}
           applied={voucher}
-          onApplied={setVoucher}
-          onCleared={() => setVoucher(null)}
+          onApplied={(next) => {
+            setVoucher(next);
+            writeStoredVoucher(next);
+          }}
+          onCleared={() => {
+            setVoucher(null);
+            writeStoredVoucher(null);
+          }}
         />
 
         <fieldset className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5">
