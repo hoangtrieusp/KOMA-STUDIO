@@ -5115,6 +5115,12 @@ export interface components {
         /** TrackingEventRequest */
         TrackingEventRequest: {
             /**
+             * Device Type
+             * @default desktop
+             * @enum {string}
+             */
+            device_type: "desktop" | "mobile" | "tablet" | "unknown";
+            /**
              * Event Type
              * @enum {string}
              */
@@ -10963,6 +10969,7 @@ export const sortOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["s
 export const stockUpdatedPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StockUpdatedPayload"]["event_type"]> = ["stock_updated"];
 export const systemAlertPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SystemAlertPayload"]["event_type"]> = ["system_alert"];
 export const systemAlertPayloadSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SystemAlertPayload"]["severity"]> = ["info", "warning", "critical"];
+export const trackingEventRequestDevice_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrackingEventRequest"]["device_type"]> = ["desktop", "mobile", "tablet", "unknown"];
 export const trackingEventRequestEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrackingEventRequest"]["event_type"]> = ["page_view", "product_view", "click", "add_to_cart", "begin_checkout", "purchase", "PAGE_VIEW", "VIEW_PRODUCT", "CLICK", "ADD_TO_CART", "CHECKOUT", "PURCHASE"];
 export const userRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UserRole"]> = ["CUSTOMER", "POS_STAFF", "STORE_MANAGER", "SUPER_ADMIN"];
 export const voucherCreateRequestDiscount_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VoucherCreateRequest"]["discount_type"]> = ["PERCENT", "FIXED"];

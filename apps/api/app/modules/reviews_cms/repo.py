@@ -141,14 +141,15 @@ async def insert_event(
     utm_campaign: str | None,
     utm_content: str | None,
     ref_code: str | None,
+    device_type: str = "desktop",
 ) -> UUID:
     row = await conn.fetchrow(
         """
         INSERT INTO public.user_events (
             user_id, session_id, event_type, source_surface, rec_request_id,
             variant_id, ip_hmac, utm_source, utm_medium, utm_campaign,
-            utm_content, ref_code
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            utm_content, ref_code, device_type
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         RETURNING id
         """,
         user_id,
@@ -163,6 +164,7 @@ async def insert_event(
         utm_campaign,
         utm_content,
         ref_code,
+        device_type,
     )
     return row["id"]
 

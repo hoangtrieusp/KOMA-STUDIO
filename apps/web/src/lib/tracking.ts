@@ -21,11 +21,25 @@ export interface MarketingAttribution {
   ref_code?: string;
 }
 
+export type MarketingDeviceType = "desktop" | "mobile" | "tablet" | "unknown";
+
 export interface TrackEventInput {
   event_type: MarketingEventType;
   source_surface?: string;
+  device_type?: MarketingDeviceType;
   variant_id?: string;
   rec_request_id?: string;
+}
+
+export function detectDeviceType(): MarketingDeviceType {
+  if (typeof window === "undefined") return "unknown";
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  if (/iPad|Tablet|PlayBook|Silk|(Android(?!.*Mobile))/i.test(ua)) return "tablet";
+  if (/Mobi|Android|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) return "mobile";
+  const width = window.innerWidth;
+  if (width > 0 && width < 768) return "mobile";
+  if (width >= 768 && width <= 1024) return "tablet";
+  return "desktop";
 }
 
 const ATTRIBUTION_KEY = "koma_marketing_attribution_v1";
@@ -78,6 +92,7 @@ export async function trackMarketingEvent(input: TrackEventInput): Promise<void>
     session_id: getOrCreateSessionId(),
     event_type: input.event_type,
     source_surface: input.source_surface || "storefront",
+    device_type: input.device_type ?? detectDeviceType(),
     variant_id: input.variant_id || null,
     rec_request_id: input.rec_request_id || null,
     ...attribution,
