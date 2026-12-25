@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -22,7 +24,7 @@ class _FakeTx:
 
 
 class _FakeConn:
-    def __init__(self, user_row: dict[str, object]) -> None:
+    def __init__(self, user_row: dict[str, Any]) -> None:
         self.user_row = user_row
         self.revoked_all = False
         self.bumped_version = False
@@ -30,7 +32,7 @@ class _FakeConn:
     def transaction(self) -> _FakeTx:
         return _FakeTx()
 
-    async def fetchrow(self, sql: str, *args: object) -> dict[str, object] | None:
+    async def fetchrow(self, sql: str, *args: object) -> dict[str, Any] | None:
         if "UPDATE public.users" in sql and "SET full_name" in sql:
             self.user_row["full_name"] = args[1]
             return dict(self.user_row)
