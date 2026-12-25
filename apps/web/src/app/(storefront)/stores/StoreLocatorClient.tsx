@@ -1,18 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { components } from "@koma/contracts/api-types";
 import { browserApi } from "@/lib/api/browser-client";
-import { StoreMap } from "./StoreMap";
+import {
+  buildGoogleMapsDirectionsUrl,
+  formatOpeningHours,
+  formatStoreName,
+} from "@/lib/store-display";
+import { StoreMap, type UserCoordinates } from "./StoreMap";
 
 type StoreLocationItem = components["schemas"]["StoreLocationItem"];
 
 export function StoreLocatorClient() {
   const [stores, setStores] = useState<StoreLocationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [userCoords, setUserCoords] = useState<UserCoordinates | null>(null);
+  const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  const mapSectionRef = useRef<HTMLDivElement | null>(null);
 
-  async function loadStores(coords?: { lat: number; lng: number }) {
+  async function loadStores(coords?: UserCoordinates) {
     setLoading(true);
     setError(null);
     try {
@@ -24,6 +33,10 @@ export function StoreLocatorClient() {
         return;
       }
       setStores(data.items);
+      if (coords && data.items.length > 0) {
+        const nearestRetail = data.items.find((s) => !s.is_hub) ?? data.items[0];
+        setSelectedCode(nearestRetail.code);
+      }
     } catch {
       setError("Không thể kết nối máy chủ cửa hàng.");
     } finally {
@@ -59,15 +72,46 @@ export function StoreLocatorClient() {
       setError("Trình duyệt không hỗ trợ định vị.");
       return;
     }
+    setLocating(true);
+    setError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        void loadStores({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setUserCoords(coords);
+        setLocating(false);
+        void loadStores(coords);
       },
       () => {
-        setError("Không lấy được vị trí hiện tại.");
+        setLocating(false);
+        setError(
+          "Không lấy được vị trí hiện tại. Vui lòng cho phép quyền vị trí trên trình duyệt và thử lại.",
+        );
       },
+      { enableHighAccuracy: true, timeout: 10000 },
     );
   }
+
+  function handleFocusStore(code: string) {
+    setSelectedCode(code);
+    mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  const mapPoints = useMemo(
+    () =>
+      stores
+        .filter((s) => s.latitude != null && s.longitude != null)
+        .map((s) => ({
+          code: s.code,
+          name: formatStoreName(s.code, s.name),
+          latitude: s.latitude as number,
+          longitude: s.longitude as number,
+          supports_bopis: s.supports_bopis,
+          is_hub: s.is_hub,
+          address: s.address,
+          opening_hours: formatOpeningHours(s.opening_hours),
+        })),
+    [stores],
+  );
 
   return (
     <section className="mx-auto max-w-4xl px-4 py-8">
@@ -75,15 +119,16 @@ export function StoreLocatorClient() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Hệ thống cửa hàng KOMA STUDIO</h1>
           <p className="text-sm text-neutral-600">
-            Mua trực tuyến, nhận tại cửa hàng (BOPIS) hoặc trải nghiệm trực tiếp tại chi nhánh.
+            Đặt trực tuyến, nhận nhanh tại cửa hàng hoặc ghé trải nghiệm trực tiếp tại chi nhánh.
           </p>
         </div>
         <button
           type="button"
           onClick={handleLocateMe}
-          className="inline-flex min-h-[44px] items-center rounded-md bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700"
+          disabled={locating}
+          className="inline-flex min-h-[44px] items-center rounded-md bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
         >
-          Tìm chi nhánh gần tôi
+          {locating ? "Đang xác định vị trí..." : "Tìm chi nhánh gần tôi"}
         </button>
       </div>
 
@@ -92,7 +137,7 @@ export function StoreLocatorClient() {
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => void loadStores()}
+            onClick={() => void loadStores(userCoords ?? undefined)}
             className="inline-flex min-h-[44px] items-center rounded-md border border-red-300 bg-white px-3.5 text-xs font-medium text-red-800 hover:bg-red-100"
           >
             Thử lại
@@ -104,67 +149,84 @@ export function StoreLocatorClient() {
         <p className="text-sm text-neutral-500">Đang tải danh sách chi nhánh...</p>
       ) : (
         <>
-        <div className="mb-6">
-          <StoreMap
-            points={stores
-              .filter((s) => s.latitude != null && s.longitude != null)
-              .map((s) => ({
-                code: s.code,
-                name: s.name,
-                latitude: s.latitude as number,
-                longitude: s.longitude as number,
-                supports_bopis: s.supports_bopis,
-                address: s.address,
-              }))}
-          />
-        </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          {stores.map((store) => (
-            <article
-              key={store.code}
-              className="rounded-lg border border-neutral-200 bg-white p-4 shadow-xs"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-semibold text-neutral-900">{store.name}</h2>
-                <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-                  {store.code}
-                </span>
-              </div>
-              {store.supports_bopis ? (
-                <p className="mt-1 text-xs font-medium text-emerald-700">
-                  Hỗ trợ nhận hàng tại cửa hàng (BOPIS)
-                </p>
-              ) : null}
-              {store.address ? (
-                <p className="mt-2 text-sm text-neutral-700">{store.address}</p>
-              ) : null}
-              {store.opening_hours ? (
-                <p className="mt-1 text-xs text-neutral-500">Giờ mở cửa: {store.opening_hours}</p>
-              ) : null}
-              <div className="mt-3 flex items-center justify-between text-xs">
-                {typeof store.distance_km === "number" ? (
-                  <span className="font-medium text-neutral-800">
-                    Cách bạn khoảng {store.distance_km} km
-                  </span>
-                ) : (
-                  <span className="text-neutral-400">
-                    {store.is_hub ? "Kho trung tâm" : "Cửa hàng chính thức"}
-                  </span>
-                )}
-                {store.latitude != null && store.longitude != null ? (
-                  <a
-                    href={`https://www.openstreetmap.org/?mlat=${store.latitude}&mlon=${store.longitude}#map=16/${store.latitude}/${store.longitude}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-medium text-neutral-900 underline"
-                  >
-                    Xem bản đồ
-                  </a>
-                ) : null}
-              </div>
-            </article>
-          ))}
-        </div>
+          <div ref={mapSectionRef} className="mb-6">
+            <StoreMap
+              points={mapPoints}
+              selectedCode={selectedCode}
+              userCoords={userCoords}
+              onSelectStore={setSelectedCode}
+            />
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {stores.map((store) => {
+              const displayName = formatStoreName(store.code, store.name);
+              const hours = formatOpeningHours(store.opening_hours);
+              const isSelected = selectedCode === store.code;
+              const directionsUrl =
+                store.latitude != null && store.longitude != null
+                  ? buildGoogleMapsDirectionsUrl(store.latitude, store.longitude, userCoords)
+                  : null;
+
+              return (
+                <article
+                  key={store.code}
+                  className={`rounded-lg border bg-white p-4 shadow-xs transition-colors ${
+                    isSelected
+                      ? "border-emerald-600 ring-1 ring-emerald-600/20"
+                      : "border-neutral-200 hover:border-neutral-300"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="font-semibold text-neutral-900">{displayName}</h2>
+                    <span className="shrink-0 rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                      {store.is_hub ? "Kho phân phối" : "Cửa hàng"}
+                    </span>
+                  </div>
+                  {store.supports_bopis ? (
+                    <p className="mt-1 text-xs font-medium text-emerald-700">
+                      Hỗ trợ đặt trực tuyến, nhận tại cửa hàng
+                    </p>
+                  ) : null}
+                  {store.address ? (
+                    <p className="mt-2 text-sm text-neutral-700">{store.address}</p>
+                  ) : null}
+                  {hours ? (
+                    <p className="mt-1 text-xs text-neutral-500">Giờ mở cửa: {hours}</p>
+                  ) : null}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3 text-xs">
+                    {typeof store.distance_km === "number" ? (
+                      <span className="font-medium text-neutral-800">
+                        Cách bạn khoảng {store.distance_km} km
+                      </span>
+                    ) : (
+                      <span className="text-neutral-500">
+                        {store.is_hub ? "Trung tâm phân phối" : "Cửa hàng chính thức"}
+                      </span>
+                    )}
+                    {directionsUrl ? (
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => handleFocusStore(store.code)}
+                          className="min-h-[36px] font-medium text-neutral-700 underline underline-offset-2 hover:text-neutral-950"
+                        >
+                          Xem trên bản đồ
+                        </button>
+                        <a
+                          href={directionsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[36px] items-center rounded-md bg-neutral-900 px-3 font-medium text-white hover:bg-neutral-700"
+                        >
+                          Chỉ đường
+                        </a>
+                      </div>
+                    ) : null}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </>
       )}
     </section>

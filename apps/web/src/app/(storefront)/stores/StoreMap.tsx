@@ -1,8 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Map as LeafletMap, Marker as LeafletMarker } from "leaflet";
+import type {
+  Map as LeafletMap,
+  Marker as LeafletMarker,
+  Polyline as LeafletPolyline,
+} from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { buildGoogleMapsDirectionsUrl } from "@/lib/store-display";
 
 export interface StoreMapPoint {
   code: string;
@@ -10,10 +15,25 @@ export interface StoreMapPoint {
   latitude: number;
   longitude: number;
   supports_bopis: boolean;
+  is_hub?: boolean;
   address?: string | null;
+  opening_hours?: string | null;
 }
 
-const VIETNAM_CENTER: [number, number] = [16.0, 106.5];
+export interface UserCoordinates {
+  lat: number;
+  lng: number;
+}
+
+interface RouteSummary {
+  storeName: string;
+  distanceKm: number;
+  durationMin: number | null;
+  isRoadRoute: boolean;
+  directionsUrl: string;
+}
+
+const VIETNAM_CENTER: [number, number] = [10.8231, 106.74];
 
 const TILE_PROVIDERS = [
   {
@@ -32,17 +52,55 @@ const TILE_PROVIDERS = [
   },
 ] as const;
 
+function haversineKm(a: UserCoordinates, b: UserCoordinates): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 /**
- * Free interactive map (Carto Voyager CDN primary + OpenStreetMap fallback, no Google Maps API cost)
- * with clean DOM teardown if both tile providers fail.
- * Leaflet is imported dynamically so it never runs during SSR.
+ * Interactive store map (Esri World Street Map primary + OpenStreetMap fallback)
+ * with visible store pins, user location dot, and OSRM road routing.
  */
-export function StoreMap({ points }: { points: StoreMapPoint[] }) {
+export function StoreMap({
+  points,
+  selectedCode,
+  userCoords,
+  onSelectStore,
+}: {
+  points: StoreMapPoint[];
+  selectedCode: string | null;
+  userCoords: UserCoordinates | null;
+  onSelectStore?: (code: string) => void;
+}) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
-  const markersRef = useRef<LeafletMarker[]>([]);
-  const [failed, setFailed] = useState(false);
+  const markersRef = useRef<Map<string, LeafletMarker>>(new Map());
+  const userMarkerRef = useRef<LeafletMarker | null>(null);
+  const routeLineRef = useRef<LeafletPolyline | null>(null);
+  const onSelectRef = useRef(onSelectStore);
+  useEffect(() => {
+    onSelectRef.current = onSelectStore;
+  }, [onSelectStore]);
 
+  const [mapReady, setMapReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null);
+
+  // 1. Initialize Leaflet map once on mount.
   useEffect(() => {
     let cancelled = false;
 
@@ -52,8 +110,8 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
         if (cancelled || !containerRef.current || mapRef.current) return;
 
         const map = L.map(containerRef.current, { scrollWheelZoom: false }).setView(
-          points.length > 0 ? [points[0].latitude, points[0].longitude] : VIETNAM_CENTER,
-          points.length > 0 ? 13 : 5,
+          VIETNAM_CENTER,
+          12,
         );
 
         const attachProvider = (index: number) => {
@@ -83,6 +141,10 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
 
         attachProvider(0);
         mapRef.current = map;
+        setMapReady(true);
+        window.setTimeout(() => {
+          if (!cancelled) map.invalidateSize();
+        }, 120);
       } catch {
         if (!cancelled) {
           mapRef.current?.remove();
@@ -95,50 +157,229 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
     return () => {
       cancelled = true;
     };
-  }, [points]);
+  }, []);
 
-  // Keep markers in sync with the store list without recreating the map.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const map = mapRef.current;
-      if (!map || failed) return;
-      const L = await import("leaflet");
-      if (cancelled) return;
-
-      const pinIcon = L.divIcon({
-        className: "koma-map-pin",
-        html: '<span style="display:block;width:16px;height:16px;border-radius:9999px;background:#171717;border:3px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></span>',
-        iconSize: [16, 16],
-        iconAnchor: [8, 8],
-        popupAnchor: [0, -10],
-      });
-
-      markersRef.current.forEach((marker) => marker.remove());
-      markersRef.current = points.map((point) => {
-        const label = point.supports_bopis ? `${point.name} (BOPIS)` : point.name;
-        return L.marker([point.latitude, point.longitude], { icon: pinIcon })
-          .addTo(map)
-          .bindPopup(
-            `<strong>${escapeHtml(label)}</strong><br/>${escapeHtml(point.address ?? point.code)}`,
-          );
-      });
-
-      if (points.length > 0) {
-        map.setView([points[0].latitude, points[0].longitude], 13);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [points, failed]);
-
+  // Cleanup on unmount.
   useEffect(() => {
     return () => {
       mapRef.current?.remove();
       mapRef.current = null;
     };
   }, []);
+
+  // 2. Render store markers & user location marker whenever mapReady, points, selectedCode, or userCoords change.
+  useEffect(() => {
+    if (!mapReady || failed) return;
+    let cancelled = false;
+
+    (async () => {
+      const map = mapRef.current;
+      if (!map) return;
+      const L = await import("leaflet");
+      if (cancelled) return;
+
+      markersRef.current.forEach((marker) => marker.remove());
+      markersRef.current.clear();
+
+      for (const point of points) {
+        const isSelected = point.code === selectedCode;
+        const bg = isSelected ? "#047857" : point.is_hub ? "#525252" : "#111111";
+        const size = isSelected ? 22 : 18;
+        const ring = isSelected ? "0 0 0 5px rgba(4,120,87,0.25), 0 3px 8px rgba(0,0,0,0.4)" : "0 2px 6px rgba(0,0,0,0.35)";
+
+        const pinIcon = L.divIcon({
+          className: "koma-map-pin",
+          html: `<span style="display:block;width:${size}px;height:${size}px;border-radius:9999px;background:${bg};border:3px solid #ffffff;box-shadow:${ring};"></span>`,
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2],
+          popupAnchor: [0, -(size / 2 + 4)],
+        });
+
+        const dirUrl = buildGoogleMapsDirectionsUrl(point.latitude, point.longitude, userCoords);
+        const badge = point.supports_bopis
+          ? `<div style="color:#047857;font-size:11px;font-weight:600;margin-top:2px;">Nhận hàng tại cửa hàng</div>`
+          : point.is_hub
+            ? `<div style="color:#525252;font-size:11px;margin-top:2px;">Trung tâm phân phối</div>`
+            : "";
+        const hours = point.opening_hours
+          ? `<div style="color:#525252;font-size:11px;margin-top:2px;">Giờ mở cửa: ${escapeHtml(point.opening_hours)}</div>`
+          : "";
+        const popupHtml = `
+          <div style="min-width:190px;line-height:1.4;">
+            <strong style="font-size:13px;color:#111111;">${escapeHtml(point.name)}</strong>
+            ${badge}
+            <div style="font-size:12px;color:#404040;margin-top:4px;">${escapeHtml(point.address ?? point.code)}</div>
+            ${hours}
+            <a href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:8px;padding:5px 10px;border-radius:6px;background:#111111;color:#ffffff;font-size:11px;font-weight:600;text-decoration:none;">
+              Chỉ đường Google Maps
+            </a>
+          </div>
+        `;
+
+        const marker = L.marker([point.latitude, point.longitude], {
+          icon: pinIcon,
+          zIndexOffset: isSelected ? 500 : 100,
+        })
+          .addTo(map)
+          .bindTooltip(escapeHtml(point.name), {
+            permanent: true,
+            direction: "top",
+            offset: [0, -(size / 2 + 4)],
+            className: "koma-store-tooltip",
+          })
+          .bindPopup(popupHtml);
+
+        marker.on("click", () => {
+          onSelectRef.current?.(point.code);
+        });
+
+        markersRef.current.set(point.code, marker);
+      }
+
+      // User location dot.
+      if (userMarkerRef.current) {
+        userMarkerRef.current.remove();
+        userMarkerRef.current = null;
+      }
+      if (userCoords) {
+        const userIcon = L.divIcon({
+          className: "koma-user-pin",
+          html: '<span style="display:block;width:16px;height:16px;border-radius:9999px;background:#2563eb;border:3px solid #ffffff;box-shadow:0 0 0 6px rgba(37,99,235,0.25);"></span>',
+          iconSize: [16, 16],
+          iconAnchor: [8, 8],
+        });
+        userMarkerRef.current = L.marker([userCoords.lat, userCoords.lng], {
+          icon: userIcon,
+          zIndexOffset: 700,
+        })
+          .addTo(map)
+          .bindTooltip("Vị trí của bạn", {
+            permanent: true,
+            direction: "bottom",
+            offset: [0, 10],
+            className: "koma-store-tooltip",
+          });
+      }
+
+      // Frame camera sensibly.
+      const selectedPoint = points.find((p) => p.code === selectedCode) ?? null;
+      if (selectedPoint && !userCoords) {
+        map.setView([selectedPoint.latitude, selectedPoint.longitude], 15, { animate: true });
+        markersRef.current.get(selectedPoint.code)?.openPopup();
+      } else if (!userCoords && points.length > 0) {
+        // Default view: frame HCM stores cleanly (avoid zooming out to the whole country if HN is far away).
+        const hcmPoints = points.filter((p) => p.latitude < 15);
+        const focusPoints = hcmPoints.length > 0 ? hcmPoints : points;
+        const bounds = L.latLngBounds(
+          focusPoints.map((p) => [p.latitude, p.longitude] as [number, number]),
+        );
+        map.fitBounds(bounds, { padding: [48, 48], maxZoom: 13 });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mapReady, points, selectedCode, userCoords, failed]);
+
+  // 3. Draw real road route from userCoords to target store (selected or nearest).
+  useEffect(() => {
+    if (!mapReady || failed) return;
+    let cancelled = false;
+    const controller = new AbortController();
+
+    (async () => {
+      const map = mapRef.current;
+      if (!map) return;
+
+      if (routeLineRef.current) {
+        routeLineRef.current.remove();
+        routeLineRef.current = null;
+      }
+
+      const target =
+        points.find((p) => p.code === selectedCode) ?? (points.length > 0 ? points[0] : null);
+
+      if (!userCoords || !target) {
+        setRouteSummary(null);
+        return;
+      }
+
+      const L = await import("leaflet");
+      if (cancelled) return;
+
+      const directionsUrl = buildGoogleMapsDirectionsUrl(
+        target.latitude,
+        target.longitude,
+        userCoords,
+      );
+
+      let latLngs: [number, number][] = [
+        [userCoords.lat, userCoords.lng],
+        [target.latitude, target.longitude],
+      ];
+      let distanceKm = Math.round(haversineKm(userCoords, { lat: target.latitude, lng: target.longitude }) * 10) / 10;
+      let durationMin: number | null = null;
+      let isRoadRoute = false;
+
+      const timeoutId = window.setTimeout(() => controller.abort(), 4500);
+      try {
+        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${userCoords.lng},${userCoords.lat};${target.longitude},${target.latitude}?overview=full&geometries=geojson`;
+        const res = await fetch(osrmUrl, { signal: controller.signal });
+        if (res.ok) {
+          const payload = (await res.json()) as {
+            routes?: Array<{
+              distance?: number;
+              duration?: number;
+              geometry?: { coordinates?: [number, number][] };
+            }>;
+          };
+          const route = payload.routes?.[0];
+          const coords = route?.geometry?.coordinates;
+          if (coords && coords.length >= 2) {
+            latLngs = coords.map(([lng, lat]) => [lat, lng]);
+            if (typeof route.distance === "number") {
+              distanceKm = Math.round((route.distance / 1000) * 10) / 10;
+            }
+            if (typeof route.duration === "number") {
+              durationMin = Math.max(1, Math.round(route.duration / 60));
+            }
+            isRoadRoute = true;
+          }
+        }
+      } catch {
+        // Graceful fallback to direct dashed polyline.
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+
+      if (cancelled || !mapRef.current) return;
+
+      routeLineRef.current = L.polyline(latLngs, {
+        color: "#047857",
+        weight: isRoadRoute ? 4 : 3,
+        opacity: 0.9,
+        dashArray: isRoadRoute ? undefined : "6 8",
+      }).addTo(mapRef.current);
+
+      const bounds = L.latLngBounds(latLngs);
+      mapRef.current.fitBounds(bounds, { padding: [52, 52], maxZoom: 15 });
+      markersRef.current.get(target.code)?.openPopup();
+
+      setRouteSummary({
+        storeName: target.name,
+        distanceKm,
+        durationMin,
+        isRoadRoute,
+        directionsUrl,
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [mapReady, points, selectedCode, userCoords, failed]);
 
   if (failed) {
     return (
@@ -157,7 +398,7 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
             {points.map((point) => (
               <li key={point.code}>
                 <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`}
+                  href={buildGoogleMapsDirectionsUrl(point.latitude, point.longitude, userCoords)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[44px] items-center rounded-lg border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-900 hover:bg-neutral-100"
@@ -173,20 +414,34 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
   }
 
   return (
-    <div
-      key="store-map-canvas"
-      ref={containerRef}
-      role="region"
-      aria-label="Bản đồ hệ thống cửa hàng KOMA STUDIO"
-      className="h-72 w-full overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100 md:h-96"
-    />
+    <div className="space-y-3">
+      <div
+        key="store-map-canvas"
+        ref={containerRef}
+        role="region"
+        aria-label="Bản đồ hệ thống cửa hàng KOMA STUDIO"
+        className="h-80 w-full overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100 md:h-[420px]"
+      />
+      {routeSummary ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950">
+          <div>
+            <span className="font-semibold">
+              {routeSummary.isRoadRoute ? "Tuyến đường tới " : "Khoảng cách tới "}
+              {routeSummary.storeName}:
+            </span>{" "}
+            khoảng {routeSummary.distanceKm} km
+            {routeSummary.durationMin ? ` (~${routeSummary.durationMin} phút di chuyển)` : ""}
+          </div>
+          <a
+            href={routeSummary.directionsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[36px] items-center rounded-md bg-neutral-900 px-3 font-medium text-white hover:bg-neutral-700"
+          >
+            Mở chỉ đường Google Maps
+          </a>
+        </div>
+      ) : null}
+    </div>
   );
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }

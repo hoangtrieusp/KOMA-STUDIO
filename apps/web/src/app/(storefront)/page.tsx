@@ -5,22 +5,22 @@ import { RecommendationsCarousel } from "@/components/ai/RecommendationsCarousel
 import { HeroShowcase } from "@/components/storefront/HeroShowcase";
 
 export const metadata: Metadata = {
-  title: "KOMA STUDIO — Thời trang & Phụ kiện Omnichannel AI",
+  title: "KOMA STUDIO — Thời trang & Phụ kiện đa kênh",
   description:
-    "Bộ sưu tập thời trang KOMA STUDIO, gợi ý cá nhân hoá bằng AI, nhận hàng tại cửa hàng (BOPIS) và thanh toán QR/COD an toàn.",
+    "Bộ sưu tập thời trang KOMA STUDIO, gợi ý cá nhân hóa bằng AI, nhận hàng tại cửa hàng và thanh toán QR/COD an toàn.",
   alternates: { canonical: "/" },
 };
 
 const VALUE_PROPS = [
   {
     icon: Sparkles,
-    title: "Gợi ý cá nhân hoá",
+    title: "Gợi ý cá nhân hóa",
     body: "Trợ lý AI hiểu gu của bạn và đề xuất sản phẩm phù hợp với từng phong cách.",
   },
   {
     icon: MapPin,
     title: "Nhận tại cửa hàng",
-    body: "Đặt online, nhận nhanh tại HCM-TD chỉ trong vài giờ (BOPIS).",
+    body: "Đặt trực tuyến, nhận nhanh tại chi nhánh Thủ Đức chỉ trong vài giờ.",
   },
   {
     icon: QrCode,

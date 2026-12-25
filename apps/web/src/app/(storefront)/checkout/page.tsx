@@ -4,7 +4,7 @@ import { CheckoutForm } from "./CheckoutForm";
 
 export const metadata: Metadata = {
   title: "Thanh toán | KOMA STUDIO",
-  description: "Hoàn tất đơn hàng: giao tận nơi, nhận tại cửa hàng (BOPIS), thanh toán COD hoặc QR payOS.",
+  description: "Hoàn tất đơn hàng: giao tận nơi, nhận tại cửa hàng, thanh toán COD hoặc QR payOS.",
   robots: { index: false, follow: false },
 };
 

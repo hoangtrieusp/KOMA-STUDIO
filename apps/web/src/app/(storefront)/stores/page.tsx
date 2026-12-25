@@ -5,9 +5,9 @@ import { buildBreadcrumbJsonLd } from "@/lib/seo";
 import { StoreLocatorClient } from "./StoreLocatorClient";
 
 export const metadata: Metadata = {
-  title: "Hệ thống cửa hàng & BOPIS | KOMA STUDIO",
+  title: "Hệ thống cửa hàng | KOMA STUDIO",
   description:
-    "Tra cứu địa chỉ, giờ mở cửa và bản đồ các chi nhánh KOMA STUDIO tại TP. Hồ Chí Minh và Hà Nội.",
+    "Tra cứu địa chỉ, giờ mở cửa và bản đồ chỉ đường các chi nhánh KOMA STUDIO tại TP. Hồ Chí Minh và Hà Nội.",
 };
 
 export default function StoresPage() {

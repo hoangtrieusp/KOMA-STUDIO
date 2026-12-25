@@ -13,3 +13,28 @@ body {
   color: var(--color-koma-ink);
   -webkit-font-smoothing: antialiased;
 }
+
+.leaflet-container img.leaflet-tile {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.leaflet-container {
+  font-family: inherit;
+}
+
+.koma-store-tooltip {
+  background: rgba(17, 17, 17, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+}
+
+.koma-store-tooltip::before {
+  border-top-color: rgba(17, 17, 17, 0.92);
+}
