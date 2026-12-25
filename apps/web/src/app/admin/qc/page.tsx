@@ -18,10 +18,9 @@ export default async function AdminQcPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8">
       <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight">Kiểm soát chất lượng (M5)</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Cảnh báo chất lượng sản phẩm</h1>
         <p className="mt-1 text-sm text-stone-600">
-          Các khía cạnh bị đánh giá tiêu cực bất thường theo mô hình Empirical Bayes. Ưu tiên sản
-          phẩm có mức cảnh báo cao.
+          Tổng hợp các khía cạnh sản phẩm bị khách hàng phản hồi tiêu cực để kịp thời rà soát chất liệu, phom dáng và kích cỡ.
         </p>
       </header>
       <Suspense fallback={<p className="text-sm text-stone-500">Đang tải dữ liệu QC…</p>}>

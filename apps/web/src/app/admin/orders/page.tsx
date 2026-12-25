@@ -5,7 +5,7 @@ import { getServerAdminSession } from "@/lib/server/admin-session";
 import { OrdersManager } from "./OrdersManager";
 
 export const metadata: Metadata = {
-  title: "Quản lý đơn hàng & đổi trả | KOMA STUDIO",
+  title: "Quản lý đơn hàng và đổi trả | KOMA STUDIO",
   robots: { index: false, follow: false },
 };
 
@@ -18,7 +18,7 @@ export default async function AdminOrdersPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8">
       <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight">Quản lý đơn hàng & đổi trả</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Quản lý đơn hàng và đổi trả</h1>
         <p className="mt-1 text-sm text-stone-600">
           Xác nhận đơn COD, cập nhật trạng thái giao vận, ký số hoá đơn và duyệt yêu cầu hoàn trả.
         </p>

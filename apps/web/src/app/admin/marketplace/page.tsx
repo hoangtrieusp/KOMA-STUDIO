@@ -5,7 +5,7 @@ import { getServerAdminSession } from "@/lib/server/admin-session";
 import { MarketplaceHub } from "./MarketplaceHub";
 
 export const metadata: Metadata = {
-  title: "Quản trị sàn Shopee & TikTok Shop | KOMA STUDIO",
+  title: "Quản trị sàn Shopee, TikTok Shop | KOMA STUDIO",
   robots: { index: false, follow: false },
 };
 
@@ -19,7 +19,7 @@ export default async function AdminMarketplacePage() {
     <main className="mx-auto w-full max-w-6xl px-4 py-8">
       <header className="mb-6">
         <h1 className="text-xl font-semibold tracking-tight">
-          Sàn thương mại điện tử (Shopee &amp; TikTok Shop)
+          Sàn thương mại điện tử (Shopee, TikTok Shop)
         </h1>
         <p className="mt-1 text-sm text-stone-600">
           Đối soát dòng tiền Payout theo ngày, xuất file đăng sản phẩm hàng loạt và nhập đơn từ

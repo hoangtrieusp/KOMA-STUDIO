@@ -264,10 +264,10 @@ export function DeadStockPanel({
                         </td>
                         <td className="py-2.5 pl-2 text-right whitespace-nowrap">
                           <Link
-                            href="/admin/inventory"
-                            className="inline-flex min-h-[30px] items-center rounded-lg border border-stone-300 bg-white px-2.5 text-[11px] font-medium text-stone-800 hover:bg-stone-100"
+                            href={`/admin/inventory?action=transfer&variant_id=${encodeURIComponent(opp.variant_id)}&sku=${encodeURIComponent(opp.sku)}&from=${encodeURIComponent(opp.donor_warehouse_code)}&to=${encodeURIComponent(opp.receiver_warehouse_code)}&qty=${opp.suggested_transfer_qty}`}
+                            className="inline-flex min-h-[30px] items-center rounded-lg border border-stone-900 bg-stone-900 px-2.5 text-[11px] font-medium text-white hover:bg-stone-800"
                           >
-                            Kiểm kho
+                            Điều chuyển
                           </Link>
                         </td>
                       </tr>
@@ -364,7 +364,7 @@ export function DeadStockPanel({
                         </td>
                         <td className="py-2.5 pl-2 text-right whitespace-nowrap">
                           <Link
-                            href="/admin/inventory"
+                            href={`/admin/inventory?warehouse=${encodeURIComponent(run.warehouse_code)}&low_stock=1`}
                             className="inline-flex min-h-[30px] items-center rounded-lg border border-stone-300 bg-white px-2.5 text-[11px] font-medium text-stone-800 hover:bg-stone-100"
                           >
                             Bổ sung

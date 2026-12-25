@@ -5,7 +5,7 @@ import { getServerAdminSession } from "@/lib/server/admin-session";
 import { InventoryBrowser } from "./InventoryBrowser";
 
 export const metadata: Metadata = {
-  title: "Tồn kho & luân chuyển | KOMA STUDIO",
+  title: "Quản lý tồn kho và điều chuyển | KOMA STUDIO",
   robots: { index: false, follow: false },
 };
 
@@ -18,9 +18,9 @@ export default async function AdminInventoryPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8">
       <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight">Tồn kho & luân chuyển</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Quản lý tồn kho và điều chuyển</h1>
         <p className="mt-1 text-sm text-stone-600">
-          Theo dõi tồn khả dụng theo kho/chi nhánh và tạo phiếu chuyển kho giữa các địa điểm.
+          Theo dõi tồn khả dụng theo từng chi nhánh, tạo phiếu điều chuyển giữa các kho và điều chỉnh số lượng kiểm kê.
         </p>
       </header>
       <Suspense fallback={<p className="text-sm text-stone-500">Đang tải tồn kho…</p>}>

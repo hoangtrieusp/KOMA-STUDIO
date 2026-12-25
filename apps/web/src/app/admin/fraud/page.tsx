@@ -18,10 +18,9 @@ export default async function AdminFraudPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8">
       <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight">Duyệt cảnh báo gian lận (M4)</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Duyệt cảnh báo bất thường</h1>
         <p className="mt-1 text-sm text-stone-600">
-          Xem giải thích XAI (Saabas) và xác nhận hoặc đánh dấu báo động giả. Mọi thao tác đều được
-          ghi vào audit hash-chain.
+          Kiểm tra các dấu hiệu bất thường về đơn hàng, hủy đơn và hoàn trả để xác nhận xử lý hoặc bỏ qua. Mọi thao tác đều được lưu nhật ký kiểm toán.
         </p>
       </header>
       <Suspense fallback={<p className="text-sm text-stone-500">Đang tải cảnh báo…</p>}>
