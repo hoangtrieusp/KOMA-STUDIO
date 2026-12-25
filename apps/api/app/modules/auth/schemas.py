@@ -19,7 +19,7 @@ def _validate_password_strength(v: str) -> str:
 
 class ModulePingResponse(BaseModel):
     module: str
-    status: str = "skeleton_ready"
+    status: str = "operational"
     sample_price_vnd: VndAmount = 15000
 
 
@@ -92,6 +92,25 @@ class ChangePasswordRequest(BaseModel):
 
 class AnonymizeRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(max_length=254, pattern=_EMAIL_PATTERN)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _normalize_email(cls, v: object) -> object:
+        return v.strip().lower() if isinstance(v, str) else v
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=1024)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _password_strength(cls, v: str) -> str:
+        return _validate_password_strength(v)
 
 
 class AuthUserResponse(BaseModel):

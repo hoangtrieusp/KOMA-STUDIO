@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 class ModulePingResponse(BaseModel):
     module: str
-    status: str = "skeleton_ready"
+    status: str = "operational"
     sample_price_vnd: VndAmount = 15000
 
 
@@ -153,7 +153,8 @@ class ReceiptVerifyResponse(BaseModel):
     channel: str | None = None
     warehouse_code: str | None = None
     document_notice: str = (
-        "Chứng từ điện tử nội bộ có chữ ký số HMAC-SHA256 (không thay thế hóa đơn GTGT có mã CQT)."
+        "Chứng từ điện tử nội bộ có chữ ký số HMAC-SHA256 "
+        "(không thay thế hóa đơn GTGT có mã CQT theo Nghị định 254/2026/NĐ-CP)."
     )
 
 

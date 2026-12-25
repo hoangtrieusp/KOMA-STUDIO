@@ -14,7 +14,8 @@ interface PaymentStatusPayload {
   has_receipt_signature?: boolean;
 }
 
-const MAX_POLL_ATTEMPTS = 10;
+const MAX_POLL_ATTEMPTS = 20;
+const MAX_SSE_RECONNECTS = 3;
 const POLL_INTERVAL_MS = 3000;
 
 export function CheckoutSuccessView() {
@@ -25,23 +26,55 @@ export function CheckoutSuccessView() {
   const [storedOrderId, setStoredOrderId] = useState<string | null>(null);
   const resolvedOrderId = urlOrderId || storedOrderId;
   const [statusData, setStatusData] = useState<PaymentStatusPayload | null>(null);
-  const [checking, setChecking] = useState(Boolean(urlOrderId));
+  const [checking, setChecking] = useState(Boolean(urlOrderId || orderCodeParam));
   const [pollCount, setPollCount] = useState(0);
   const [liveMode, setLiveMode] = useState<"sse" | "polling">("polling");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (urlOrderId) return;
-    const timer = window.setTimeout(() => {
+    let active = true;
+    const timer = window.setTimeout(async () => {
       try {
         const saved = window.sessionStorage.getItem("koma_last_payos_order_id");
-        if (saved) setStoredOrderId(saved);
+        if (saved && active) {
+          setStoredOrderId(saved);
+          return;
+        }
       } catch {
         // Ignore storage access errors.
       }
+      // Cross-tab / mobile banking app fallback: resolve via authenticated payOS orderCode lookup.
+      if (orderCodeParam && /^\d+$/.test(orderCodeParam)) {
+        try {
+          const res = await fetch(
+            `/api/backend/api/v1/payments/by-payos-code/${encodeURIComponent(orderCodeParam)}/status`,
+            { credentials: "include", cache: "no-store" },
+          );
+          if (!active) return;
+          if (res.ok) {
+            const data = (await res.json()) as PaymentStatusPayload;
+            setStatusData(data);
+            setStoredOrderId(data.order_id);
+            setChecking(false);
+            return;
+          }
+          if (res.status === 401) {
+            setErrorMsg(
+              "Vui lòng đăng nhập tài khoản đã đặt hàng để xác thực trạng thái giao dịch.",
+            );
+          }
+        } catch {
+          // Fall through to manual check UI.
+        }
+      }
+      if (active) setChecking(false);
     }, 0);
-    return () => window.clearTimeout(timer);
-  }, [urlOrderId]);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [urlOrderId, orderCodeParam]);
 
   const fetchStatus = useCallback(async (oid: string): Promise<PaymentStatusPayload | null> => {
     setChecking(true);
@@ -102,12 +135,14 @@ export function CheckoutSuccessView() {
 
     if (typeof EventSource !== "undefined") {
       try {
+        let sseErrors = 0;
         const streamUrl = `/api/backend/api/v1/payments/orders/${encodeURIComponent(resolvedOrderId)}/stream`;
         sse = new EventSource(streamUrl, { withCredentials: true });
         sse.addEventListener("status", (event) => {
           if (!active) return;
           try {
             const payload = JSON.parse((event as MessageEvent).data) as PaymentStatusPayload;
+            sseErrors = 0;
             setLiveMode("sse");
             setChecking(false);
             setErrorMsg(null);
@@ -125,6 +160,11 @@ export function CheckoutSuccessView() {
           }
         });
         sse.onerror = () => {
+          sseErrors += 1;
+          // Allow native EventSource auto-reconnect (using server retry: 3000) for transient blips.
+          if (sseErrors < MAX_SSE_RECONNECTS && sse?.readyState === EventSource.CONNECTING) {
+            return;
+          }
           if (sse) {
             sse.close();
             sse = null;
@@ -158,8 +198,8 @@ export function CheckoutSuccessView() {
           Thanh toán đã được xác thực
         </h1>
         <p className="mt-2 text-sm text-emerald-900">
-          Máy chủ KOMA STUDIO đã xác nhận giao dịch thành công và phát hành chứng từ điện tử có chữ
-          ký số HMAC-SHA256 cho đơn hàng của bạn.
+          Máy chủ KOMA STUDIO đã xác nhận giao dịch thành công và phát hành biên lai điện tử nội bộ
+          có chữ ký số HMAC-SHA256 cho đơn hàng của bạn.
         </p>
         {displayOrderCode ? (
           <p className="mt-3 text-xs text-emerald-800">
@@ -176,7 +216,7 @@ export function CheckoutSuccessView() {
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-700 px-5 text-sm font-medium text-white hover:bg-emerald-600"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
-              Tải hoá đơn PDF
+              Tải biên lai điện tử (PDF)
             </a>
           ) : null}
           {displayOrderCode ? (

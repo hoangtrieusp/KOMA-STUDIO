@@ -85,6 +85,31 @@ async def order_status(order_id: UUID, pool: Pool, user: User) -> PaymentStatusR
     return await service.get_status(pool, user, order_id)
 
 
+@router.get(
+    "/by-payos-code/{payos_order_code}/status",
+    operation_id="payments_status_by_payos_code",
+    response_model=PaymentStatusResponse,
+    responses=_ERR,
+)
+async def order_status_by_payos_code(
+    payos_order_code: int, pool: Pool, user: User
+) -> PaymentStatusResponse:
+    return await service.get_status_by_payos_code(pool, user, payos_order_code)
+
+
+@router.post(
+    "/by-payos-code/{payos_order_code}/cancel",
+    operation_id="payments_cancel_by_payos_code",
+    response_model=PaymentStatusResponse,
+    dependencies=[Depends(_link_rate_limit)],
+    responses=_ERR,
+)
+async def cancel_by_payos_code(
+    payos_order_code: int, pool: Pool, user: User
+) -> PaymentStatusResponse:
+    return await service.cancel_payment_by_payos_code(pool, user, payos_order_code)
+
+
 _stream_rate_limit = create_rate_limiter(
     key_prefix="payments_stream", max_requests=30, window_seconds=60
 )
@@ -96,7 +121,13 @@ _TERMINAL_ORDER_STATUSES = frozenset({"CANCELLED", "FAILED", "COMPLETED"})
     "/orders/{order_id}/stream",
     operation_id="payments_order_status_stream",
     dependencies=[Depends(_stream_rate_limit)],
-    responses=_ERR,
+    responses={
+        **_ERR,
+        200: {
+            "description": "Server-Sent Events payment status stream",
+            "content": {"text/event-stream": {"schema": {"type": "string"}}},
+        },
+    },
 )
 async def order_status_stream(
     order_id: UUID,
@@ -108,8 +139,9 @@ async def order_status_stream(
     initial = await service.get_status(pool, user, order_id)
 
     async def _event_generator() -> AsyncIterator[str]:
+        seq = 1
         last_key = (initial.status, initial.payment_status, initial.has_receipt_signature)
-        yield f"event: status\ndata: {initial.model_dump_json()}\n\n"
+        yield f"retry: 3000\nid: {seq}\nevent: status\ndata: {initial.model_dump_json()}\n\n"
         if (
             initial.payment_status in _TERMINAL_PAYMENT_STATUSES
             or initial.status in _TERMINAL_ORDER_STATUSES
@@ -125,13 +157,14 @@ async def order_status_stream(
             key = (current.status, current.payment_status, current.has_receipt_signature)
             if key != last_key:
                 last_key = key
-                yield f"event: status\ndata: {current.model_dump_json()}\n\n"
+                seq += 1
+                yield f"id: {seq}\nevent: status\ndata: {current.model_dump_json()}\n\n"
                 if (
                     current.payment_status in _TERMINAL_PAYMENT_STATUSES
                     or current.status in _TERMINAL_ORDER_STATUSES
                 ):
                     return
-            elif tick % 4 == 3:
+            elif tick % 6 == 5:
                 yield ": keepalive\n\n"
 
     return StreamingResponse(

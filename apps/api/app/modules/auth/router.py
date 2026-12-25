@@ -1,7 +1,7 @@
 from typing import Annotated
 
 import asyncpg
-from fastapi import APIRouter, Cookie, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Response
 from koma_contracts import ErrorEnvelope
 
 from app.core.config import get_settings
@@ -17,6 +17,7 @@ from app.modules.auth.schemas import (
     AnonymizeRequest,
     AuthUserResponse,
     ChangePasswordRequest,
+    ForgotPasswordRequest,
     LoginRequest,
     LoginResponse,
     LogoutResponse,
@@ -24,7 +25,9 @@ from app.modules.auth.schemas import (
     ModulePingResponse,
     ProfileUpdateRequest,
     RegisterRequest,
+    ResetPasswordRequest,
 )
+from app.modules.payments import emails as payment_emails
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -307,3 +310,66 @@ async def anonymize(
     response.headers["Cache-Control"] = "no-store"
     _clear_cookies(response)
     return MessageResponse(message="Account anonymized")
+
+
+_auth_forgot_rate_limit = create_rate_limiter(
+    key_prefix="auth_forgot_password", max_requests=5, window_seconds=300
+)
+_auth_reset_rate_limit = create_rate_limiter(
+    key_prefix="auth_reset_password", max_requests=10, window_seconds=300
+)
+
+
+@router.post(
+    "/forgot-password",
+    operation_id="auth_forgot_password",
+    dependencies=[Depends(_auth_forgot_rate_limit)],
+    response_model=MessageResponse,
+    responses={
+        422: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    response: Response,
+    tasks: BackgroundTasks,
+    pool: Pool,
+    ip_hmac: IpHmac,
+) -> MessageResponse:
+    msg, to_email, reset_url = await service.request_password_reset(pool, payload, ip_hmac)
+    if to_email and reset_url:
+        tasks.add_task(
+            payment_emails.send_password_reset_email,
+            to_email=to_email,
+            reset_url=reset_url,
+            ttl_minutes=15,
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return MessageResponse(message=msg)
+
+
+@router.post(
+    "/reset-password",
+    operation_id="auth_reset_password",
+    dependencies=[Depends(_auth_reset_rate_limit)],
+    response_model=MessageResponse,
+    responses={
+        400: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    response: Response,
+    pool: Pool,
+) -> MessageResponse:
+    await service.reset_password(pool, payload)
+    response.headers["Cache-Control"] = "no-store"
+    _clear_cookies(response)
+    return MessageResponse(
+        message="Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới."
+    )

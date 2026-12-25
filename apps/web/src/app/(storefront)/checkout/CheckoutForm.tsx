@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type FormEvent, type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, Lock, MapPin, Pencil, QrCode, Truck, UserCheck } from "lucide-react";
 import { browserApi } from "@/lib/api/browser-client";
+import { VietQrCard } from "@/components/storefront/VietQrCard";
 import {
   cartSubtotal,
   clearCart,
@@ -455,17 +456,12 @@ export function CheckoutForm() {
         >
           Mã đơn hàng: <span className="font-mono font-semibold">{success.order_code}</span>
         </p>
-        {success.expires_at ? <PaymentExpiryCountdown expiresAt={success.expires_at} /> : null}
-        {success.qr_code ? (
-          <div className="mx-auto mt-3 max-w-md rounded-lg border border-stone-200 bg-white p-3 text-left text-xs text-stone-700">
-            <p className="flex items-center gap-1.5 font-semibold text-stone-900">
-              <QrCode className="h-4 w-4 text-teal-700" aria-hidden="true" />
-              Mã VietQR động cho đơn {success.order_code}
-            </p>
-            <p className="mt-1 break-all rounded bg-stone-50 px-2 py-1 font-mono text-[11px] text-stone-600">
-              {success.qr_code}
-            </p>
-          </div>
+        {success.expires_at || success.qr_code ? (
+          <PaymentExpiryAndQr
+            expiresAt={success.expires_at ?? null}
+            qrCode={success.qr_code ?? null}
+            orderCode={success.order_code}
+          />
         ) : null}
         {hasPaymentWarning ? (
           <p role="alert" className="mx-auto mt-2 max-w-md text-xs text-amber-900">
@@ -938,13 +934,23 @@ function ChoiceButton({
   );
 }
 
-function PaymentExpiryCountdown({ expiresAt }: { expiresAt: string }) {
+function PaymentExpiryAndQr({
+  expiresAt,
+  qrCode,
+  orderCode,
+}: {
+  expiresAt: string | null;
+  qrCode: string | null;
+  orderCode: string;
+}) {
   const [remainingSec, setRemainingSec] = useState<number>(() => {
+    if (!expiresAt) return 1;
     const target = Date.parse(expiresAt);
     return Number.isNaN(target) ? 0 : Math.max(0, Math.floor((target - Date.now()) / 1000));
   });
 
   useEffect(() => {
+    if (!expiresAt) return;
     const target = Date.parse(expiresAt);
     if (Number.isNaN(target)) return;
     const id = window.setInterval(() => {
@@ -953,15 +959,21 @@ function PaymentExpiryCountdown({ expiresAt }: { expiresAt: string }) {
     return () => window.clearInterval(id);
   }, [expiresAt]);
 
+  const isExpired = Boolean(expiresAt) && remainingSec <= 0;
   const mins = Math.floor(remainingSec / 60);
   const secs = remainingSec % 60;
   const formatted = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 
   return (
-    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-white px-3 py-1 font-mono text-xs font-semibold tabular-nums text-amber-900">
-      {remainingSec > 0
-        ? `Thời gian giữ chỗ thanh toán còn lại: ${formatted}`
-        : "Phiên giữ chỗ đã hết hạn — vui lòng tạo lại liên kết hoặc đặt lại đơn"}
-    </p>
+    <>
+      {expiresAt ? (
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-white px-3 py-1 font-mono text-xs font-semibold tabular-nums text-amber-900">
+          {remainingSec > 0
+            ? `Thời gian giữ chỗ thanh toán còn lại: ${formatted}`
+            : "Phiên giữ chỗ đã hết hạn — vui lòng tạo lại liên kết hoặc đặt lại đơn"}
+        </p>
+      ) : null}
+      {qrCode ? <VietQrCard qrCode={qrCode} orderCode={orderCode} expired={isExpired} /> : null}
+    </>
   );
 }

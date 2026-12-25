@@ -27,7 +27,7 @@ AspectSentiment = Literal["NONE", "NEG", "NEU", "POS"]
 
 class ModulePingResponse(BaseModel):
     module: str
-    status: str = "skeleton_ready"
+    status: str = "operational"
     sample_price_vnd: VndAmount = 15000
 
 

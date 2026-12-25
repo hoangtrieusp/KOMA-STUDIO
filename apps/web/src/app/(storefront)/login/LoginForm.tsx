@@ -97,10 +97,19 @@ export function LoginForm() {
           />
         </label>
 
-        <label className="block text-xs font-medium text-neutral-700">
-          Mật khẩu
+        <div className="block text-xs font-medium text-neutral-700">
+          <div className="flex items-center justify-between">
+            <label htmlFor="login-password">Mật khẩu</label>
+            <Link
+              href="/forgot-password"
+              className="text-xs font-medium text-neutral-600 underline hover:text-neutral-900"
+            >
+              Quên mật khẩu?
+            </Link>
+          </div>
           <div className="relative mt-1">
             <input
+              id="login-password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               value={password}
@@ -122,7 +131,7 @@ export function LoginForm() {
               )}
             </button>
           </div>
-        </label>
+        </div>
 
         {error ? (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
