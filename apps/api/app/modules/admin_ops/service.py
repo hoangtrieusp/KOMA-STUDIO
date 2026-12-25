@@ -757,7 +757,7 @@ async def list_admin_products(
             sale_price_vnd=int(vr["sale_price"]),
             unit_cost_vnd=int(vr["unit_cost"]),
             is_active=bool(vr["is_active"]),
-            available_stock=int(vr["available_stock"] or 0),
+            available_stock=int(vr.get("available_stock") or 0),
         )
         variants_by_product.setdefault(vr["product_id"], []).append(item)
 
@@ -776,8 +776,8 @@ async def list_admin_products(
                 is_active=bool(r["is_active"]),
                 variant_count=int(r["variant_count"]),
                 min_sale_price_vnd=int(r["min_sale_price_vnd"]),
-                max_sale_price_vnd=int(r["max_sale_price_vnd"]),
-                total_available_stock=int(r["total_available_stock"] or 0),
+                max_sale_price_vnd=int(r.get("max_sale_price_vnd") or r["min_sale_price_vnd"]),
+                total_available_stock=int(r.get("total_available_stock") or 0),
                 created_at=r["created_at"],
                 variants=variants_by_product.get(r["id"], []),
             )
@@ -787,9 +787,9 @@ async def list_admin_products(
         page_size=page_size,
         total=total_int,
         total_pages=math.ceil(total_int / page_size) if total_int else 0,
-        active_total=int(summary["active_total"] or 0),
-        hidden_total=int(summary["hidden_total"] or 0),
-        total_variants=int(summary["total_variants"] or 0),
+        active_total=int(summary.get("active_total") or 0) if summary else 0,
+        hidden_total=int(summary.get("hidden_total") or 0) if summary else 0,
+        total_variants=int(summary.get("total_variants") or 0) if summary else 0,
     )
 
 

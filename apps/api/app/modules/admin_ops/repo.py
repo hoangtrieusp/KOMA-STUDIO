@@ -444,8 +444,8 @@ _PRODUCT_FILTER = """
 """
 
 
-async def fetch_admin_products_summary(conn: asyncpg.Connection) -> asyncpg.Record:
-    row = await conn.fetchrow(
+async def fetch_admin_products_summary(conn: asyncpg.Connection) -> asyncpg.Record | None:
+    return await conn.fetchrow(
         """
         SELECT
             COUNT(*) FILTER (WHERE is_active = TRUE)::int AS active_total,
@@ -454,8 +454,6 @@ async def fetch_admin_products_summary(conn: asyncpg.Connection) -> asyncpg.Reco
         FROM public.products
         """
     )
-    assert row is not None
-    return row
 
 
 async def count_admin_products(
