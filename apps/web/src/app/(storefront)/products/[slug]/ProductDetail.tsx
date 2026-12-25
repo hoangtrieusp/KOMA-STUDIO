@@ -635,9 +635,9 @@ export function ProductDetail({ slug }: ProductDetailProps) {
               </div>
               <p className="text-xs text-neutral-500">
                 {available > 0 ? (
-                  <span className="text-emerald-700">Còn {available} sản phẩm sẵn sàng giao</span>
+                  <span className="text-emerald-700">Còn hàng ({available})</span>
                 ) : (
-                  <span className="text-red-700">Phiên bản này tạm hết hàng</span>
+                  <span className="text-red-700">Tạm hết hàng</span>
                 )}
               </p>
             </div>

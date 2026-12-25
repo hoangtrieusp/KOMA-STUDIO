@@ -5,9 +5,9 @@ import { RecommendationsCarousel } from "@/components/ai/RecommendationsCarousel
 import { HeroShowcase } from "@/components/storefront/HeroShowcase";
 
 export const metadata: Metadata = {
-  title: "KOMA STUDIO — Thời trang & Phụ kiện đa kênh",
+  title: "KOMA STUDIO — Thời trang và Phụ kiện đa kênh",
   description:
-    "Bộ sưu tập thời trang KOMA STUDIO, gợi ý cá nhân hóa bằng AI, nhận hàng tại cửa hàng và thanh toán QR/COD an toàn.",
+    "Bộ sưu tập thời trang KOMA STUDIO, gợi ý sản phẩm theo phong cách, nhận hàng tại cửa hàng và thanh toán QR/COD an toàn.",
   alternates: { canonical: "/" },
 };
 
@@ -15,7 +15,7 @@ const VALUE_PROPS = [
   {
     icon: Sparkles,
     title: "Gợi ý cá nhân hóa",
-    body: "Trợ lý AI hiểu gu của bạn và đề xuất sản phẩm phù hợp với từng phong cách.",
+    body: "Đề xuất sản phẩm phù hợp với phong cách và lịch sử xem của bạn.",
   },
   {
     icon: MapPin,
@@ -65,7 +65,7 @@ export default function StorefrontHomePage() {
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-neutral-300 px-5 text-sm font-medium text-neutral-800 transition-colors hover:bg-neutral-100"
               >
                 <Search className="h-4 w-4 text-neutral-700" aria-hidden="true" />
-                Tìm theo ảnh & mô tả
+                Tìm theo ảnh hoặc mô tả
               </Link>
               <Link
                 href="/stores"
