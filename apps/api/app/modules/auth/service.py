@@ -1,6 +1,7 @@
 """Business logic service for auth module."""
 
 import asyncio
+import logging
 import time
 from collections import deque
 from collections.abc import Callable
@@ -31,8 +32,18 @@ from app.modules.auth.schemas import (
     RegisterRequest,
 )
 
+logger = logging.getLogger(__name__)
+
 # Argon2id ~19 MiB/hash, giới hạn concurrency để vừa Render Free 512 MB.
 _HASH_SEMAPHORE = asyncio.Semaphore(2)
+
+
+def _mask_email(email: str) -> str:
+    local, _, domain = email.partition("@")
+    if not domain:
+        return "***"
+    prefix = local[:2] if len(local) >= 2 else local[:1]
+    return f"{prefix}***@{domain}"
 
 
 def get_ping_payload(module_name: str) -> ModulePingResponse:
@@ -201,6 +212,12 @@ async def authenticate_user(
     key = f"{ip_hmac}:{normalized_email}"
     wait = login_throttle.retry_after(key)
     if wait is not None:
+        logger.warning(
+            "LOGIN_RATE_LIMITED email=%s ip_hmac=%s retry_after_sec=%d",
+            _mask_email(normalized_email),
+            ip_hmac[:12],
+            wait,
+        )
         raise_api_error(
             429,
             ErrorCode.RATE_LIMITED,
@@ -215,6 +232,12 @@ async def authenticate_user(
     password_ok = await _verify(password, str(stored_hash))
     if row is None or row["is_anonymized"] or not password_ok:
         login_throttle.record_failure(key)
+        logger.warning(
+            "LOGIN_FAILED email=%s ip_hmac=%s reason=%s",
+            _mask_email(normalized_email),
+            ip_hmac[:12],
+            "not_found" if row is None else ("anonymized" if row["is_anonymized"] else "bad_pass"),
+        )
         raise_api_error(401, ErrorCode.UNAUTHORIZED, "Email hoặc mật khẩu không chính xác.")
 
     login_throttle.reset(key)

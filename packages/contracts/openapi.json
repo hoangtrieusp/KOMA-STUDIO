@@ -6544,6 +6544,7 @@
         "properties": {
           "code": {
             "default": "",
+            "maxLength": 32,
             "title": "Code",
             "type": "string"
           },
@@ -6554,6 +6555,7 @@
           },
           "signature": {
             "default": "",
+            "maxLength": 256,
             "title": "Signature",
             "type": "string"
           },
@@ -10544,6 +10546,20 @@
         ],
         "title": "WebhookAck",
         "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "description": "Bearer JWT access token for API clients",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "cookieAuth": {
+        "description": "HttpOnly SameSite=Lax JWT cookie issued by /api/v1/auth/login",
+        "in": "cookie",
+        "name": "koma_access_token",
+        "type": "apiKey"
       }
     }
   },
@@ -15129,6 +15145,16 @@
             },
             "description": "Validation Error"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -15189,6 +15215,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
           },
           "503": {
             "content": {

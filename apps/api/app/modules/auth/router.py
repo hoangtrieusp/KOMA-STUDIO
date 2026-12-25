@@ -116,7 +116,11 @@ async def ping() -> ModulePingResponse:
     dependencies=[Depends(_auth_register_rate_limit)],
     response_model=LoginResponse,
     status_code=201,
-    responses={409: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+    responses={
+        409: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
 )
 async def register(
     payload: RegisterRequest,
@@ -158,7 +162,11 @@ async def login(
     operation_id="auth_refresh",
     dependencies=[Depends(_auth_refresh_rate_limit)],
     response_model=LoginResponse,
-    responses={401: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+    responses={
+        401: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
 )
 async def refresh(
     response: Response,
