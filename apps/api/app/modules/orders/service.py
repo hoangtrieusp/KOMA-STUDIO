@@ -492,6 +492,12 @@ async def list_orders(
                 payment_status=r["payment_status"],
                 total_vnd=int(r["total_vnd"]),
                 created_at=r["created_at"],
+                carrier_name=r["carrier_name"] if "carrier_name" in r else None,
+                tracking_code=r["tracking_code"] if "tracking_code" in r else None,
+                tracking_url=r["tracking_url"] if "tracking_url" in r else None,
+                estimated_delivery_date=(
+                    r["estimated_delivery_date"] if "estimated_delivery_date" in r else None
+                ),
             )
             for r in rows
         ],
@@ -511,6 +517,12 @@ def _detail(o: asyncpg.Record, items: list[asyncpg.Record]) -> OrderDetail:
         payment_status=o["payment_status"],
         total_vnd=int(o["total_vnd"]),
         created_at=o["created_at"],
+        carrier_name=o["carrier_name"] if "carrier_name" in o else None,
+        tracking_code=o["tracking_code"] if "tracking_code" in o else None,
+        tracking_url=o["tracking_url"] if "tracking_url" in o else None,
+        estimated_delivery_date=(
+            o["estimated_delivery_date"] if "estimated_delivery_date" in o else None
+        ),
         subtotal_vnd=int(o["subtotal_vnd"]),
         discount_vnd=int(o["discount_amount"]),
         shipping_fee_vnd=int(o["shipping_fee_vnd"]),

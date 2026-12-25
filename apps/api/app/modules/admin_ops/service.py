@@ -524,6 +524,12 @@ async def list_admin_orders(
                 total_vnd=int(r["total_vnd"]),
                 shipping_recipient=r["shipping_recipient"],
                 shipping_address=r["shipping_address"],
+                carrier_name=r["carrier_name"] if "carrier_name" in r else None,
+                tracking_code=r["tracking_code"] if "tracking_code" in r else None,
+                tracking_url=r["tracking_url"] if "tracking_url" in r else None,
+                estimated_delivery_date=(
+                    r["estimated_delivery_date"] if "estimated_delivery_date" in r else None
+                ),
                 has_receipt_signature=bool(r["receipt_signature"]),
                 created_at=r["created_at"],
             )
@@ -536,6 +542,19 @@ async def list_admin_orders(
     )
 
 
+def _clean_tracking_url(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    if not cleaned.startswith(("https://", "http://")):
+        raise_api_error(
+            422, ErrorCode.VALIDATION_ERROR, "Link tra cứu vận đơn phải bắt đầu bằng https://."
+        )
+    return cleaned
+
+
 async def update_admin_order_status(
     pool: asyncpg.Pool,
     *,
@@ -543,6 +562,11 @@ async def update_admin_order_status(
     order_id: UUID,
     payload: AdminOrderStatusUpdateRequest,
 ) -> AdminOrderStatusUpdateResponse:
+    carrier_name = (payload.carrier_name or "").strip() or None
+    tracking_code = (payload.tracking_code or "").strip() or None
+    tracking_url = _clean_tracking_url(payload.tracking_url)
+    estimated_delivery_date = (payload.estimated_delivery_date or "").strip() or None
+
     async with pool.acquire() as conn, conn.transaction():
         order = await repo.lock_admin_order(conn, order_id)
         if order is None:
@@ -578,25 +602,39 @@ async def update_admin_order_status(
 
             await sign_receipt(conn, order_id)
 
+        audit_payload: dict[str, Any] = {
+            "order_code": updated["order_code"],
+            "from_status": current_status,
+            "to_status": updated["status"],
+            "payment_status": updated["payment_status"],
+            "note": payload.note or "",
+        }
+        if carrier_name:
+            audit_payload["carrier_name"] = carrier_name
+        if tracking_code:
+            audit_payload["tracking_code"] = tracking_code
+        if tracking_url:
+            audit_payload["tracking_url"] = tracking_url
+        if estimated_delivery_date:
+            audit_payload["estimated_delivery_date"] = estimated_delivery_date
+
         event_hash = await append_audit_event(
             conn,
             actor_id=user.user_id,
             action="ORDER_STATUS_UPDATED",
             entity_type="order",
             entity_id=order_id,
-            payload={
-                "order_code": updated["order_code"],
-                "from_status": current_status,
-                "to_status": updated["status"],
-                "payment_status": updated["payment_status"],
-                "note": payload.note or "",
-            },
+            payload=audit_payload,
         )
     return AdminOrderStatusUpdateResponse(
         id=updated["id"],
         order_code=updated["order_code"],
         status=updated["status"],
         payment_status=updated["payment_status"],
+        carrier_name=carrier_name,
+        tracking_code=tracking_code,
+        tracking_url=tracking_url,
+        estimated_delivery_date=estimated_delivery_date,
         audit_event_hash=event_hash,
     )
 

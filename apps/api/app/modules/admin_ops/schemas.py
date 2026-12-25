@@ -259,6 +259,10 @@ class AdminOrderItem(BaseModel):
     total_vnd: VndAmount
     shipping_recipient: str | None = None
     shipping_address: str | None = None
+    carrier_name: str | None = None
+    tracking_code: str | None = None
+    tracking_url: str | None = None
+    estimated_delivery_date: str | None = None
     has_receipt_signature: bool = False
     created_at: datetime
 
@@ -275,6 +279,10 @@ class AdminOrderStatusUpdateRequest(BaseModel):
     status: OrderStatusLiteral
     mark_paid: bool = False
     note: Text | None = Field(default=None, max_length=500)
+    carrier_name: Text | None = Field(default=None, max_length=80)
+    tracking_code: Text | None = Field(default=None, max_length=80)
+    tracking_url: Text | None = Field(default=None, max_length=500)
+    estimated_delivery_date: Text | None = Field(default=None, max_length=40)
 
 
 class AdminOrderStatusUpdateResponse(BaseModel):
@@ -282,6 +290,10 @@ class AdminOrderStatusUpdateResponse(BaseModel):
     order_code: str
     status: str
     payment_status: str
+    carrier_name: str | None = None
+    tracking_code: str | None = None
+    tracking_url: str | None = None
+    estimated_delivery_date: str | None = None
     audit_event_hash: str
 
 

@@ -35,6 +35,10 @@ interface OrderSummaryItem {
   payment_status: string;
   total_vnd: number;
   created_at: string;
+  carrier_name?: string | null;
+  tracking_code?: string | null;
+  tracking_url?: string | null;
+  estimated_delivery_date?: string | null;
 }
 
 interface OrderLineItem {
@@ -703,6 +707,36 @@ function OrderHistorySection() {
                     </p>
                   </div>
                 </div>
+
+                {order.tracking_code || order.carrier_name ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-2 text-xs text-sky-950">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="font-semibold">
+                        Vận chuyển: {order.carrier_name || "Đối tác giao hàng"}
+                      </span>
+                      {order.tracking_code ? (
+                        <span className="font-mono text-[11px] font-medium text-sky-900">
+                          Mã vận đơn: {order.tracking_code}
+                        </span>
+                      ) : null}
+                      {order.estimated_delivery_date ? (
+                        <span className="text-sky-800">
+                          Dự kiến giao: {order.estimated_delivery_date}
+                        </span>
+                      ) : null}
+                    </div>
+                    {order.tracking_url ? (
+                      <a
+                        href={order.tracking_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-sky-800 underline underline-offset-2 hover:text-sky-950"
+                      >
+                        Theo dõi hành trình →
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 <div className="flex flex-wrap items-center gap-2">
                   {order.status === "PENDING_PAYMENT" ? (

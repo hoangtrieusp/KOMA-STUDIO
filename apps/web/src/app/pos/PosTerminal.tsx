@@ -55,6 +55,7 @@ interface PosOrderResult {
   discount_vnd: number;
   subtotal_vnd: number;
   payment_status: string;
+  customer_phone?: string | null;
   receipt_signature?: string | null;
   items: {
     order_item_id?: string;
@@ -108,6 +109,7 @@ export function PosTerminal() {
   const [voucherCode, setVoucherCode] = useState("");
   const [voucherMessage, setVoucherMessage] = useState<string | null>(null);
   const [discountVnd, setDiscountVnd] = useState(0);
+  const [customerPhone, setCustomerPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
   const [placing, setPlacing] = useState(false);
   const [order, setOrder] = useState<PosOrderResult | null>(null);
@@ -329,15 +331,21 @@ export function PosTerminal() {
         body: JSON.stringify({
           idempotency_key: crypto.randomUUID(),
           items: lines.map((l) => ({ variant_id: l.variant_id, qty: l.qty })),
-          payment_method: paymentMethod,
+          payment_method: paymentMethod === "QR" ? "POS_QR" : paymentMethod,
           voucher_code: voucherCode.trim() || null,
+          customer_phone: customerPhone.trim() || null,
         }),
       });
       if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as {
+          message?: string;
+          detail?: string;
+        } | null;
         setCheckoutError(
-          res.status === 409 || res.status === 422
-            ? "Không thể tạo đơn: tồn kho hoặc mã giảm giá vừa thay đổi. Kiểm tra lại rồi thử lại."
-            : "Không thể tạo đơn hàng tại quầy. Vui lòng thử lại.",
+          errBody?.message ??
+            (res.status === 409 || res.status === 422
+              ? "Không thể tạo đơn: tồn kho, mã giảm giá hoặc SĐT khách hàng chưa hợp lệ."
+              : "Không thể tạo đơn hàng tại quầy. Vui lòng thử lại."),
         );
         return;
       }
@@ -345,6 +353,7 @@ export function PosTerminal() {
       setOrder(data);
       setLines([]);
       setVoucherCode("");
+      setCustomerPhone("");
       setDiscountVnd(0);
       setVoucherMessage(null);
     } catch {
@@ -435,6 +444,11 @@ export function PosTerminal() {
           <p className="mt-1 text-sm text-emerald-800">
             Mã đơn: <span className="font-mono font-semibold">{order.order_code}</span>
           </p>
+          {order.customer_phone ? (
+            <p className="mt-0.5 text-xs text-emerald-800">
+              SĐT khách hàng: <span className="font-mono font-semibold">{order.customer_phone}</span>
+            </p>
+          ) : null}
           <ul className="mt-3 divide-y divide-emerald-200/70 text-sm">
             {order.items.map((item, idx) => (
               <li key={idx} className="flex justify-between py-1.5">
@@ -666,6 +680,24 @@ export function PosTerminal() {
           <ReceiptText className="h-4 w-4" aria-hidden="true" />
           Thanh toán tại quầy
         </h2>
+
+        <div>
+          <label htmlFor="pos-customer-phone" className="text-xs font-medium text-stone-600">
+            SĐT khách hàng (tuỳ chọn)
+          </label>
+          <input
+            id="pos-customer-phone"
+            type="tel"
+            inputMode="tel"
+            value={customerPhone}
+            onChange={(e) => setCustomerPhone(e.target.value)}
+            placeholder="0901 234 567"
+            className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-3 text-sm tabular-nums focus:border-stone-900 focus:outline-none"
+          />
+          <p className="mt-1 text-[11px] text-stone-500">
+            Lưu lên đơn để tra cứu bảo hành &amp; chăm sóc hậu mãi.
+          </p>
+        </div>
 
         <div>
           <label htmlFor="pos-voucher" className="text-xs font-medium text-stone-600">

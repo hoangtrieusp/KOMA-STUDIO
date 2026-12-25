@@ -122,6 +122,10 @@ class OrderSummary(BaseModel):
     payment_status: str
     total_vnd: VndAmount
     created_at: datetime
+    carrier_name: str | None = None
+    tracking_code: str | None = None
+    tracking_url: str | None = None
+    estimated_delivery_date: str | None = None
 
 
 class OrderListResponse(BaseModel):

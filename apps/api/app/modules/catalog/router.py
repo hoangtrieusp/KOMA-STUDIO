@@ -13,6 +13,7 @@ from app.modules.catalog.schemas import (
     ProductDetail,
     ProductListResponse,
     ProductSort,
+    ProductStoreAvailabilityResponse,
     StoreListResponse,
     VariantLookup,
 )
@@ -58,9 +59,21 @@ async def ping() -> ModulePingResponse:
 async def list_products(
     pool: Pool,
     q: Annotated[str | None, Query(max_length=100, description="Tên, mô tả hoặc mã SPU")] = None,
-    category: Annotated[str | None, Query(max_length=100)] = None,
-    color: Annotated[str | None, Query(max_length=50)] = None,
-    size: Annotated[str | None, Query(max_length=20)] = None,
+    category: Annotated[
+        str | None,
+        Query(
+            max_length=200,
+            description="Slug danh mục (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy)",
+        ),
+    ] = None,
+    color: Annotated[
+        str | None,
+        Query(max_length=200, description="Màu sắc (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy)"),
+    ] = None,
+    size: Annotated[
+        str | None,
+        Query(max_length=100, description="Kích cỡ (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy)"),
+    ] = None,
     min_price_vnd: Annotated[int | None, Query(ge=0)] = None,
     max_price_vnd: Annotated[int | None, Query(ge=0)] = None,
     sort: ProductSort = "newest",
@@ -94,6 +107,23 @@ async def list_products(
 )
 async def get_product(slug: str, pool: Pool) -> ProductDetail:
     return await service.get_product(pool, slug)
+
+
+@router.get(
+    "/products/{slug}/store-availability",
+    operation_id="catalog_get_product_store_availability",
+    response_model=ProductStoreAvailabilityResponse,
+    dependencies=[Depends(_browse_rate_limit)],
+    responses={
+        404: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def get_product_store_availability(
+    slug: str, pool: Pool
+) -> ProductStoreAvailabilityResponse:
+    return await service.get_product_store_availability(pool, slug)
 
 
 @router.get(
@@ -133,5 +163,18 @@ async def list_stores(
     pool: Pool,
     lat: Annotated[float | None, Query(ge=-90.0, le=90.0)] = None,
     lng: Annotated[float | None, Query(ge=-180.0, le=180.0)] = None,
+    include_hubs: Annotated[
+        bool,
+        Query(description="Bao gồm kho tổng nội bộ (mặc định ẩn kho tổng HUB trên trang cửa hàng)"),
+    ] = False,
+    city: Annotated[str | None, Query(max_length=60)] = None,
+    supports_bopis: Annotated[bool | None, Query()] = None,
 ) -> StoreListResponse:
-    return await service.list_stores(pool, lat, lng)
+    return await service.list_stores(
+        pool,
+        lat,
+        lng,
+        include_hubs=include_hubs,
+        city=city,
+        supports_bopis=supports_bopis,
+    )

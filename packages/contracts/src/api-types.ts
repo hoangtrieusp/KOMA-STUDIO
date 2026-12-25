@@ -977,6 +977,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/{slug}/store-availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Product Store Availability */
+        get: operations["catalog_get_product_store_availability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/stores": {
         parameters: {
             query?: never;
@@ -1991,6 +2008,8 @@ export interface components {
         };
         /** AdminOrderItem */
         AdminOrderItem: {
+            /** Carrier Name */
+            carrier_name?: string | null;
             /** Channel */
             channel: string;
             /**
@@ -2003,6 +2022,8 @@ export interface components {
              * Format: int64
              */
             discount_amount_vnd: number;
+            /** Estimated Delivery Date */
+            estimated_delivery_date?: string | null;
             /** Fulfillment Method */
             fulfillment_method: string;
             /**
@@ -2040,6 +2061,10 @@ export interface components {
              * Format: int64
              */
             total_vnd: number;
+            /** Tracking Code */
+            tracking_code?: string | null;
+            /** Tracking Url */
+            tracking_url?: string | null;
             /** Warehouse Code */
             warehouse_code: string;
             /**
@@ -2063,6 +2088,10 @@ export interface components {
         };
         /** AdminOrderStatusUpdateRequest */
         AdminOrderStatusUpdateRequest: {
+            /** Carrier Name */
+            carrier_name?: string | null;
+            /** Estimated Delivery Date */
+            estimated_delivery_date?: string | null;
             /**
              * Mark Paid
              * @default false
@@ -2075,11 +2104,19 @@ export interface components {
              * @enum {string}
              */
             status: "DRAFT" | "PENDING_PAYMENT" | "CONFIRMED" | "PACKING" | "READY_FOR_PICKUP" | "SHIPPING" | "DELIVERED" | "COMPLETED" | "CANCELLED" | "RETURN_REQUESTED" | "RETURNED";
+            /** Tracking Code */
+            tracking_code?: string | null;
+            /** Tracking Url */
+            tracking_url?: string | null;
         };
         /** AdminOrderStatusUpdateResponse */
         AdminOrderStatusUpdateResponse: {
             /** Audit Event Hash */
             audit_event_hash: string;
+            /** Carrier Name */
+            carrier_name?: string | null;
+            /** Estimated Delivery Date */
+            estimated_delivery_date?: string | null;
             /**
              * Id
              * Format: uuid
@@ -2091,6 +2128,10 @@ export interface components {
             payment_status: string;
             /** Status */
             status: string;
+            /** Tracking Code */
+            tracking_code?: string | null;
+            /** Tracking Url */
+            tracking_url?: string | null;
         };
         /** AdminProductCreateRequest */
         AdminProductCreateRequest: {
@@ -2989,6 +3030,37 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** BranchAvailabilityItem */
+        BranchAvailabilityItem: {
+            /** Address */
+            address?: string | null;
+            /** City */
+            city?: string | null;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Opening Hours */
+            opening_hours?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /**
+             * Stock Status
+             * @enum {string}
+             */
+            stock_status: "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
+            /** Supports Bopis */
+            supports_bopis: boolean;
+            /** Total Available */
+            total_available: number;
+            /** Variants */
+            variants: components["schemas"]["StoreVariantStock"][];
+            /**
+             * Warehouse Id
+             * Format: uuid
+             */
+            warehouse_id: string;
         };
         /** BranchBreakdownItem */
         BranchBreakdownItem: {
@@ -4185,6 +4257,8 @@ export interface components {
         OrderChannel: "WEB" | "POS" | "SHOPEE" | "TIKTOK";
         /** OrderDetail */
         OrderDetail: {
+            /** Carrier Name */
+            carrier_name?: string | null;
             /** Channel */
             channel: string;
             /**
@@ -4197,6 +4271,8 @@ export interface components {
              * Format: int64
              */
             discount_vnd: number;
+            /** Estimated Delivery Date */
+            estimated_delivery_date?: string | null;
             /** Fulfillment Method */
             fulfillment_method: string;
             /**
@@ -4234,6 +4310,10 @@ export interface components {
              * Format: int64
              */
             total_vnd: number;
+            /** Tracking Code */
+            tracking_code?: string | null;
+            /** Tracking Url */
+            tracking_url?: string | null;
             /** Voucher Code */
             voucher_code?: string | null;
             /** Warehouse Code */
@@ -4302,6 +4382,8 @@ export interface components {
         };
         /** OrderSummary */
         OrderSummary: {
+            /** Carrier Name */
+            carrier_name?: string | null;
             /** Channel */
             channel: string;
             /**
@@ -4309,6 +4391,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Estimated Delivery Date */
+            estimated_delivery_date?: string | null;
             /**
              * Id
              * Format: uuid
@@ -4325,6 +4409,10 @@ export interface components {
              * Format: int64
              */
             total_vnd: number;
+            /** Tracking Code */
+            tracking_code?: string | null;
+            /** Tracking Url */
+            tracking_url?: string | null;
         };
         /** OverviewDeltas */
         OverviewDeltas: {
@@ -4643,6 +4731,8 @@ export interface components {
         };
         /** PosOrderRequest */
         PosOrderRequest: {
+            /** Customer Phone */
+            customer_phone?: string | null;
             /** Idempotency Key */
             idempotency_key: string;
             /** Items */
@@ -4659,6 +4749,8 @@ export interface components {
         };
         /** PosOrderResponse */
         PosOrderResponse: {
+            /** Customer Phone */
+            customer_phone?: string | null;
             /**
              * Discount Vnd
              * Format: int64
@@ -4834,6 +4926,9 @@ export interface components {
             images: components["schemas"]["ImageOut"][];
             /** Name */
             name: string;
+            /** Return Policy */
+            return_policy?: string | null;
+            size_guide?: components["schemas"]["SizeGuideOut"] | null;
             /** Slug */
             slug: string;
             /** Spu Code */
@@ -4894,6 +4989,18 @@ export interface components {
             page_size: number;
             /** Total */
             total: number;
+        };
+        /** ProductStoreAvailabilityResponse */
+        ProductStoreAvailabilityResponse: {
+            /** Branches */
+            branches: components["schemas"]["BranchAvailabilityItem"][];
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Slug */
+            slug: string;
         };
         /** ProductSummary */
         ProductSummary: {
@@ -5570,6 +5677,40 @@ export interface components {
              */
             warehouse_id: string;
         };
+        /** SizeGuideOut */
+        SizeGuideOut: {
+            /**
+             * Category Group
+             * @enum {string}
+             */
+            category_group: "tops" | "bottoms" | "accessories";
+            /** Note */
+            note: string;
+            /** Rows */
+            rows: components["schemas"]["SizeGuideRow"][];
+            /**
+             * Unit
+             * @default cm
+             */
+            unit: string;
+        };
+        /** SizeGuideRow */
+        SizeGuideRow: {
+            /** Chest Cm */
+            chest_cm?: string | null;
+            /** Height Cm */
+            height_cm?: string | null;
+            /** Hip Cm */
+            hip_cm?: string | null;
+            /** Length Cm */
+            length_cm?: string | null;
+            /** Size */
+            size: string;
+            /** Waist Cm */
+            waist_cm?: string | null;
+            /** Weight Kg */
+            weight_kg?: string | null;
+        };
         /** SizeStockCell */
         SizeStockCell: {
             /** Available */
@@ -5664,6 +5805,8 @@ export interface components {
         StoreLocationItem: {
             /** Address */
             address?: string | null;
+            /** City */
+            city?: string | null;
             /** Code */
             code: string;
             /** Distance Km */
@@ -5680,8 +5823,31 @@ export interface components {
             name: string;
             /** Opening Hours */
             opening_hours?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Supports Bopis */
             supports_bopis: boolean;
+        };
+        /** StoreVariantStock */
+        StoreVariantStock: {
+            /** Available Qty */
+            available_qty: number;
+            /** Color */
+            color: string;
+            /** Size */
+            size: string;
+            /** Sku */
+            sku: string;
+            /**
+             * Stock Status
+             * @enum {string}
+             */
+            stock_status: "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
         };
         /** SystemAlertPayload */
         SystemAlertPayload: {
@@ -9485,7 +9651,9 @@ export interface operations {
     catalog_list_products: {
         parameters: {
             query?: {
+                /** @description Slug danh mục (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy) */
                 category?: string | null;
+                /** @description Màu sắc (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy) */
                 color?: string | null;
                 max_price_vnd?: number | null;
                 min_price_vnd?: number | null;
@@ -9493,8 +9661,9 @@ export interface operations {
                 page_size?: number;
                 /** @description Tên, mô tả hoặc mã SPU */
                 q?: string | null;
+                /** @description Kích cỡ (hỗ trợ nhiều giá trị cách nhau bởi dấu phẩy) */
                 size?: string | null;
-                sort?: "newest" | "price_asc" | "price_desc" | "name";
+                sort?: "newest" | "price_asc" | "price_desc" | "name" | "best_selling" | "rating_desc";
             };
             header?: never;
             path?: never;
@@ -9598,11 +9767,73 @@ export interface operations {
             };
         };
     };
+    catalog_get_product_store_availability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductStoreAvailabilityResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     catalog_list_stores: {
         parameters: {
             query?: {
+                city?: string | null;
+                /** @description Bao gồm kho tổng nội bộ (mặc định ẩn kho tổng HUB trên trang cửa hàng) */
+                include_hubs?: boolean;
                 lat?: number | null;
                 lng?: number | null;
+                supports_bopis?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -12844,7 +13075,7 @@ export const pathsApiV1AdminMarketplaceCatalogExportGetParametersQueryChannelVal
 export const pathsApiV1AdminMarketplaceCatalogExportGetParametersQueryFormatValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/catalog-export"]["get"]["parameters"]["query"]["format"]> = ["xlsx", "csv"];
 export const pathsApiV1AdminMarketplacePayoutsGetParametersQueryChannelAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/payouts"]["get"]["parameters"]["query"]["channel"]> = ["SHOPEE", "TIKTOK"];
 export const pathsApiV1AiRecommendationsGetParametersQuerySurfaceValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/ai/recommendations"]["get"]["parameters"]["query"]["surface"]> = ["S1", "S2", "S3", "S4"];
-export const pathsApiV1CatalogProductsGetParametersQuerySortValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/catalog/products"]["get"]["parameters"]["query"]["sort"]> = ["newest", "price_asc", "price_desc", "name"];
+export const pathsApiV1CatalogProductsGetParametersQuerySortValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/catalog/products"]["get"]["parameters"]["query"]["sort"]> = ["newest", "price_asc", "price_desc", "name", "best_selling", "rating_desc"];
 export const pathsApiV1InventoryBalancesGetParametersQueryStock_statusAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/inventory/balances"]["get"]["parameters"]["query"]["stock_status"]> = ["ALERT", "LOW_STOCK", "OUT_OF_STOCK", "IN_STOCK"];
 export const absaPredictResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AbsaPredictResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
 export const adjustmentRequestReason_codeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdjustmentRequest"]["reason_code"]> = ["CYCLE_COUNT", "DAMAGE_QUARANTINE", "QUARANTINE_RELEASE", "QUARANTINE_WRITE_OFF", "SHRINKAGE", "FOUND_STOCK", "CORRECTION"];
@@ -12859,6 +13090,7 @@ export const artifactsManifestStageValues: ReadonlyArray<FlattenedDeepRequired<c
 export const aspectPredictionAspectValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AspectPrediction"]["aspect"]> = ["chat_lieu", "kieu_dang", "kich_co", "gia_ca", "dich_vu"];
 export const aspectPredictionSentimentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AspectPrediction"]["sentiment"]> = ["NONE", "NEG", "NEU", "POS"];
 export const body_admin_marketplace_orders_importChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Body_admin_marketplace_orders_import"]["channel"]> = ["SHOPEE", "TIKTOK"];
+export const branchAvailabilityItemStock_statusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BranchAvailabilityItem"]["stock_status"]> = ["IN_STOCK", "LOW_STOCK", "OUT_OF_STOCK"];
 export const checkoutRequestFulfillmentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckoutRequest"]["fulfillment"]> = ["DELIVERY", "BOPIS"];
 export const checkoutRequestPayment_methodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckoutRequest"]["payment_method"]> = ["PAYOS", "COD"];
 export const createLinkResponseModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CreateLinkResponse"]["mode"]> = ["MOCK_GATEWAY", "PAYOS"];
@@ -12905,8 +13137,10 @@ export const recResponseSurfaceValues: ReadonlyArray<FlattenedDeepRequired<compo
 export const returnItemInConditionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ReturnItemIn"]["condition"]> = ["NEW", "OPENED", "DEFECTIVE"];
 export const searchResponseSearch_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SearchResponse"]["search_mode"]> = ["vector_pgvector", "lexical_fallback", "trending_fallback"];
 export const shiftSummaryResponseScopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ShiftSummaryResponse"]["scope"]> = ["SELF", "BRANCH"];
+export const sizeGuideOutCategory_groupValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SizeGuideOut"]["category_group"]> = ["tops", "bottoms", "accessories"];
 export const sortOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SortOrder"]> = ["asc", "desc"];
 export const stockUpdatedPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StockUpdatedPayload"]["event_type"]> = ["stock_updated"];
+export const storeVariantStockStock_statusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StoreVariantStock"]["stock_status"]> = ["IN_STOCK", "LOW_STOCK", "OUT_OF_STOCK"];
 export const systemAlertPayloadEvent_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SystemAlertPayload"]["event_type"]> = ["system_alert"];
 export const systemAlertPayloadSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SystemAlertPayload"]["severity"]> = ["info", "warning", "critical"];
 export const trackingEventRequestDevice_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrackingEventRequest"]["device_type"]> = ["desktop", "mobile", "tablet", "unknown"];

@@ -34,9 +34,12 @@ interface ProductListPayload {
   page_size: number;
 }
 
-const SIZES = ["XS", "S", "M", "L", "XL"] as const;
+const SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+const COLORS = ["Đen", "Trắng", "Xám", "Be", "Xanh Navy", "Nâu"] as const;
 const SORT_OPTIONS = [
   { value: "newest", label: "Mới nhất" },
+  { value: "best_selling", label: "Bán chạy nhất" },
+  { value: "rating_desc", label: "Đánh giá cao" },
   { value: "price_asc", label: "Giá thấp đến cao" },
   { value: "price_desc", label: "Giá cao đến thấp" },
 ] as const;
@@ -53,19 +56,45 @@ function parsePositiveInt(raw: string | null): string {
   return cleaned ? String(Number(cleaned)) : "";
 }
 
+function parseCsvParam(raw: string | null): string[] {
+  if (!raw) return [];
+  return Array.from(
+    new Set(
+      raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
+function toggleListValue(list: string[], value: string): string[] {
+  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+}
+
 export function CatalogBrowser() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
   const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string>(
-    () => searchParams.get("category") ?? "",
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(() =>
+    parseCsvParam(searchParams.get("category")),
   );
-  const [selectedSize, setSelectedSize] = useState<string>(() => searchParams.get("size") ?? "");
+  const [selectedSizes, setSelectedSizes] = useState<string[]>(() =>
+    parseCsvParam(searchParams.get("size")),
+  );
+  const [selectedColors, setSelectedColors] = useState<string[]>(() =>
+    parseCsvParam(searchParams.get("color")),
+  );
   const [sort, setSort] = useState<string>(() => {
     const raw = searchParams.get("sort");
-    return raw === "price_asc" || raw === "price_desc" ? raw : "newest";
+    return raw === "price_asc" ||
+      raw === "price_desc" ||
+      raw === "best_selling" ||
+      raw === "rating_desc"
+      ? raw
+      : "newest";
   });
   const [searchInput, setSearchInput] = useState<string>(() => searchParams.get("q") ?? "");
   const [appliedQuery, setAppliedQuery] = useState<string>(() => searchParams.get("q") ?? "");
@@ -109,8 +138,9 @@ export function CatalogBrowser() {
   useEffect(() => {
     const qs = new URLSearchParams();
     if (appliedQuery) qs.set("q", appliedQuery);
-    if (selectedCategory) qs.set("category", selectedCategory);
-    if (selectedSize) qs.set("size", selectedSize);
+    if (selectedCategories.length > 0) qs.set("category", selectedCategories.join(","));
+    if (selectedSizes.length > 0) qs.set("size", selectedSizes.join(","));
+    if (selectedColors.length > 0) qs.set("color", selectedColors.join(","));
     if (appliedMinPrice) qs.set("min_price_vnd", appliedMinPrice);
     if (appliedMaxPrice) qs.set("max_price_vnd", appliedMaxPrice);
     if (sort !== "newest") qs.set("sort", sort);
@@ -120,8 +150,9 @@ export function CatalogBrowser() {
     router.replace(nextUrl, { scroll: false });
   }, [
     appliedQuery,
-    selectedCategory,
-    selectedSize,
+    selectedCategories,
+    selectedSizes,
+    selectedColors,
     appliedMinPrice,
     appliedMaxPrice,
     sort,
@@ -139,8 +170,9 @@ export function CatalogBrowser() {
       page_size: "12",
     });
     if (appliedQuery) qs.set("q", appliedQuery);
-    if (selectedCategory) qs.set("category", selectedCategory);
-    if (selectedSize) qs.set("size", selectedSize);
+    if (selectedCategories.length > 0) qs.set("category", selectedCategories.join(","));
+    if (selectedSizes.length > 0) qs.set("size", selectedSizes.join(","));
+    if (selectedColors.length > 0) qs.set("color", selectedColors.join(","));
     if (appliedMinPrice) qs.set("min_price_vnd", appliedMinPrice);
     if (appliedMaxPrice) qs.set("max_price_vnd", appliedMaxPrice);
 
@@ -161,8 +193,9 @@ export function CatalogBrowser() {
     }
   }, [
     appliedQuery,
-    selectedCategory,
-    selectedSize,
+    selectedCategories,
+    selectedSizes,
+    selectedColors,
     appliedMinPrice,
     appliedMaxPrice,
     sort,
@@ -175,6 +208,25 @@ export function CatalogBrowser() {
   }, [loadProducts]);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
+  const activeFilterCount =
+    selectedCategories.length +
+    selectedSizes.length +
+    selectedColors.length +
+    (appliedQuery ? 1 : 0) +
+    (appliedMinPrice || appliedMaxPrice ? 1 : 0);
+
+  function clearAllFilters() {
+    setSelectedCategories([]);
+    setSelectedSizes([]);
+    setSelectedColors([]);
+    setSearchInput("");
+    setAppliedQuery("");
+    setMinPriceInput("");
+    setMaxPriceInput("");
+    setAppliedMinPrice("");
+    setAppliedMaxPrice("");
+    setPage(1);
+  }
 
   return (
     <section aria-label="Danh sách sản phẩm" className="space-y-5">
@@ -182,37 +234,42 @@ export function CatalogBrowser() {
         <button
           type="button"
           onClick={() => {
-            setSelectedCategory("");
+            setSelectedCategories([]);
             setPage(1);
           }}
+          aria-pressed={selectedCategories.length === 0}
           className={`min-h-[38px] rounded-full border px-3.5 text-xs font-medium transition-colors ${
-            selectedCategory === ""
+            selectedCategories.length === 0
               ? "border-neutral-900 bg-neutral-900 text-white"
               : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"
           }`}
         >
           Tất cả
         </button>
-        {categories.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            onClick={() => {
-              setSelectedCategory(cat.slug);
-              setPage(1);
-            }}
-            className={`min-h-[38px] rounded-full border px-3.5 text-xs font-medium transition-colors ${
-              selectedCategory === cat.slug
-                ? "border-neutral-900 bg-neutral-900 text-white"
-                : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"
-            }`}
-          >
-            {cat.name}
-            {cat.product_count > 0 ? (
-              <span className="ml-1 opacity-70 tabular-nums">({cat.product_count})</span>
-            ) : null}
-          </button>
-        ))}
+        {categories.map((cat) => {
+          const active = selectedCategories.includes(cat.slug);
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                setSelectedCategories((prev) => toggleListValue(prev, cat.slug));
+                setPage(1);
+              }}
+              className={`min-h-[38px] rounded-full border px-3.5 text-xs font-medium transition-colors ${
+                active
+                  ? "border-neutral-900 bg-neutral-900 text-white"
+                  : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"
+              }`}
+            >
+              {cat.name}
+              {cat.product_count > 0 ? (
+                <span className="ml-1 opacity-70 tabular-nums">({cat.product_count})</span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3">
@@ -248,24 +305,27 @@ export function CatalogBrowser() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1">
             <SlidersHorizontal className="h-3.5 w-3.5 text-neutral-500" aria-hidden="true" />
-            {SIZES.map((sz) => (
-              <button
-                key={sz}
-                type="button"
-                onClick={() => {
-                  setSelectedSize((prev) => (prev === sz ? "" : sz));
-                  setPage(1);
-                }}
-                aria-pressed={selectedSize === sz}
-                className={`h-8 min-w-[34px] rounded-md border px-2 text-xs font-medium transition-colors ${
-                  selectedSize === sz
-                    ? "border-neutral-900 bg-neutral-900 text-white"
-                    : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"
-                }`}
-              >
-                {sz}
-              </button>
-            ))}
+            {SIZES.map((sz) => {
+              const active = selectedSizes.includes(sz);
+              return (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => {
+                    setSelectedSizes((prev) => toggleListValue(prev, sz));
+                    setPage(1);
+                  }}
+                  aria-pressed={active}
+                  className={`h-8 min-w-[34px] rounded-md border px-2 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-neutral-900 bg-neutral-900 text-white"
+                      : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"
+                  }`}
+                >
+                  {sz}
+                </button>
+              );
+            })}
           </div>
 
           <select
@@ -283,6 +343,42 @@ export function CatalogBrowser() {
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-neutral-500">Màu sắc:</span>
+            {COLORS.map((color) => {
+              const active = selectedColors.includes(color);
+              return (
+                <button
+                  key={color}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setSelectedColors((prev) => toggleListValue(prev, color));
+                    setPage(1);
+                  }}
+                  className={`min-h-[32px] rounded-full border px-2.5 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-neutral-900 bg-neutral-900 text-white"
+                      : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"
+                  }`}
+                >
+                  {color}
+                </button>
+              );
+            })}
+          </div>
+          {activeFilterCount > 0 ? (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="min-h-[32px] rounded-lg px-2.5 text-xs font-medium text-neutral-600 underline hover:text-neutral-950"
+            >
+              Xoá bộ lọc ({activeFilterCount})
+            </button>
+          ) : null}
         </div>
 
         <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
@@ -408,17 +504,7 @@ export function CatalogBrowser() {
           <p className="text-sm text-neutral-600">Không tìm thấy sản phẩm khớp bộ lọc hiện tại.</p>
           <button
             type="button"
-            onClick={() => {
-              setSelectedCategory("");
-              setSelectedSize("");
-              setSearchInput("");
-              setAppliedQuery("");
-              setMinPriceInput("");
-              setMaxPriceInput("");
-              setAppliedMinPrice("");
-              setAppliedMaxPrice("");
-              setPage(1);
-            }}
+            onClick={clearAllFilters}
             className="mt-3 min-h-[40px] rounded-lg border border-neutral-300 px-4 text-xs font-medium hover:bg-neutral-100"
           >
             Xoá bộ lọc

@@ -26,7 +26,8 @@ async def get_order_by_code(conn: asyncpg.Connection, order_code: str) -> asyncp
         """
         SELECT o.id, o.order_code, o.warehouse_id, o.status, o.payment_status,
                o.subtotal_vnd, o.discount_amount, o.total_vnd, o.paid_at,
-               o.receipt_signature, v.code AS voucher_code, a.provider
+               o.receipt_signature, o.shipping_recipient,
+               v.code AS voucher_code, a.provider
         FROM public.orders o
         LEFT JOIN public.vouchers v ON v.id = o.voucher_id
         JOIN public.payment_attempts a
@@ -60,19 +61,21 @@ async def insert_pos_order(
     cashier_id: UUID,
     subtotal_vnd: int,
     ip_hmac: str,
+    customer_phone: str | None = None,
 ) -> UUID:
     return await conn.fetchval(
         """
         INSERT INTO public.orders
             (order_code, channel, fulfillment_method, warehouse_id, cashier_id, status,
-             payment_status, subtotal_vnd, total_vnd, ip_hmac)
-        VALUES ($1, 'POS', 'POS_TAKEAWAY', $2, $3, 'PENDING_PAYMENT', 'UNPAID', $4, $4, $5)
+             payment_status, subtotal_vnd, total_vnd, shipping_recipient, ip_hmac)
+        VALUES ($1, 'POS', 'POS_TAKEAWAY', $2, $3, 'PENDING_PAYMENT', 'UNPAID', $4, $4, $5, $6)
         RETURNING id
         """,
         order_code,
         warehouse_id,
         cashier_id,
         subtotal_vnd,
+        customer_phone,
         ip_hmac,
     )
 

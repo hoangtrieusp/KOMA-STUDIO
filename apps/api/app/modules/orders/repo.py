@@ -254,16 +254,40 @@ async def release_reservation(conn: asyncpg.Connection, reservation_id: UUID, re
     await conn.fetchval("SELECT public.release_reservation_atomic($1, $2)", reservation_id, reason)
 
 
+_TRACKING_LATERAL_SQL = """
+        LEFT JOIN LATERAL (
+            SELECT NULLIF(ae.payload->>'carrier_name', '') AS carrier_name,
+                   NULLIF(ae.payload->>'tracking_code', '') AS tracking_code,
+                   NULLIF(ae.payload->>'tracking_url', '') AS tracking_url,
+                   NULLIF(ae.payload->>'estimated_delivery_date', '') AS estimated_delivery_date
+            FROM public.audit_events ae
+            WHERE ae.entity_type = 'order'
+              AND ae.entity_id = o.id
+              AND ae.action = 'ORDER_STATUS_UPDATED'
+              AND (
+                  NULLIF(ae.payload->>'tracking_code', '') IS NOT NULL
+                  OR NULLIF(ae.payload->>'carrier_name', '') IS NOT NULL
+              )
+            ORDER BY ae.created_at DESC, ae.id DESC
+            LIMIT 1
+        ) trk ON TRUE
+"""
+
+
 async def list_orders(
     conn: asyncpg.Connection, user_id: UUID, *, limit: int, offset: int
 ) -> list[asyncpg.Record]:
     return await conn.fetch(
-        """
-        SELECT id, order_code, channel, status, payment_status, total_vnd, created_at,
+        f"""
+        SELECT o.id, o.order_code, o.channel, o.status, o.payment_status, o.total_vnd,
+               o.created_at,
+               trk.carrier_name, trk.tracking_code, trk.tracking_url,
+               trk.estimated_delivery_date,
                COUNT(*) OVER () AS total
-        FROM public.orders
-        WHERE user_id = $1
-        ORDER BY created_at DESC, id
+        FROM public.orders o
+        {_TRACKING_LATERAL_SQL}
+        WHERE o.user_id = $1
+        ORDER BY o.created_at DESC, o.id
         LIMIT $2 OFFSET $3
         """,
         user_id,
@@ -297,10 +321,13 @@ async def get_order(
         SELECT o.id, o.order_code, o.channel, o.fulfillment_method, o.status, o.payment_status,
                o.subtotal_vnd, o.discount_amount, o.shipping_fee_vnd, o.total_vnd,
                o.created_at, o.paid_at, o.receipt_signature,
-               w.code AS warehouse_code, v.code AS voucher_code
+               w.code AS warehouse_code, v.code AS voucher_code,
+               trk.carrier_name, trk.tracking_code, trk.tracking_url,
+               trk.estimated_delivery_date
         FROM public.orders o
         JOIN public.warehouses w ON w.id = o.warehouse_id
         LEFT JOIN public.vouchers v ON v.id = o.voucher_id
+        {_TRACKING_LATERAL_SQL}
         WHERE o.id = $1 AND o.user_id = $2{lock}
         """,
         order_id,

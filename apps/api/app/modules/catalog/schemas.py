@@ -6,7 +6,8 @@ from uuid import UUID
 from koma_contracts import VndAmount
 from pydantic import BaseModel
 
-ProductSort = Literal["newest", "price_asc", "price_desc", "name"]
+ProductSort = Literal["newest", "price_asc", "price_desc", "name", "best_selling", "rating_desc"]
+StockStatus = Literal["IN_STOCK", "LOW_STOCK", "OUT_OF_STOCK"]
 
 
 class ModulePingResponse(BaseModel):
@@ -51,6 +52,23 @@ class ImageOut(BaseModel):
     is_primary: bool
 
 
+class SizeGuideRow(BaseModel):
+    size: str
+    height_cm: str | None = None
+    weight_kg: str | None = None
+    chest_cm: str | None = None
+    waist_cm: str | None = None
+    hip_cm: str | None = None
+    length_cm: str | None = None
+
+
+class SizeGuideOut(BaseModel):
+    category_group: Literal["tops", "bottoms", "accessories"]
+    unit: str = "cm"
+    rows: list[SizeGuideRow]
+    note: str
+
+
 class ProductDetail(BaseModel):
     id: UUID
     slug: str
@@ -61,6 +79,37 @@ class ProductDetail(BaseModel):
     category_name: str
     images: list[ImageOut]
     variants: list[VariantOut]
+    size_guide: SizeGuideOut | None = None
+    return_policy: str | None = None
+
+
+class StoreVariantStock(BaseModel):
+    variant_id: UUID
+    sku: str
+    color: str
+    size: str
+    available_qty: int
+    stock_status: StockStatus
+
+
+class BranchAvailabilityItem(BaseModel):
+    warehouse_id: UUID
+    code: str
+    name: str
+    city: str | None = None
+    address: str | None = None
+    phone: str | None = None
+    opening_hours: str | None = None
+    supports_bopis: bool
+    total_available: int
+    stock_status: StockStatus
+    variants: list[StoreVariantStock]
+
+
+class ProductStoreAvailabilityResponse(BaseModel):
+    product_id: UUID
+    slug: str
+    branches: list[BranchAvailabilityItem]
 
 
 class CategoryOut(BaseModel):
@@ -89,6 +138,8 @@ class StoreLocationItem(BaseModel):
     id: UUID | None = None
     code: str
     name: str
+    city: str | None = None
+    phone: str | None = None
     is_hub: bool
     supports_bopis: bool
     address: str | None = None

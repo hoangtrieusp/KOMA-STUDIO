@@ -1,10 +1,13 @@
+import re
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
 from app.modules.catalog.schemas import VariantLookup
 from koma_contracts import VndAmount
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+_VN_PHONE_RE = re.compile(r"^(\+?84|0)[0-9]{8,10}$")
 
 CounterMethod = Literal["CASH", "POS_QR"]
 ItemCondition = Literal["NEW", "OPENED", "DEFECTIVE"]
@@ -33,6 +36,19 @@ class PosOrderRequest(BaseModel):
     voucher_code: str | None = Field(default=None, max_length=32)
     # Only SUPER_ADMIN may choose a branch; staff sending another branch get 403.
     warehouse_id: UUID | None = None
+    customer_phone: str | None = Field(default=None, max_length=20)
+
+    @field_validator("customer_phone")
+    @classmethod
+    def _normalize_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = re.sub(r"[\s.\-()]+", "", value.strip())
+        if not cleaned:
+            return None
+        if not _VN_PHONE_RE.fullmatch(cleaned):
+            raise ValueError("Số điện thoại khách hàng không hợp lệ (VD: 0901234567).")
+        return cleaned
 
 
 class PosOrderLine(BaseModel):
@@ -58,6 +74,7 @@ class PosOrderResponse(BaseModel):
     paid_at: datetime
     receipt_signature: str
     receipt_pdf_path: str
+    customer_phone: str | None = None
     items: list[PosOrderLine]
     replayed: bool = False
 

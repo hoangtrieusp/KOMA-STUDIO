@@ -14,6 +14,11 @@ _PRODUCT_SORT_SQL: dict[str, str] = {
     "price_asc": "v.min_sale ASC, p.id",
     "price_desc": "v.min_sale DESC, p.id",
     "name": "p.name ASC, p.id",
+    "best_selling": "COALESCE(sales.sold_qty, 0) DESC, p.created_at DESC, p.id",
+    "rating_desc": (
+        "COALESCE(rev.avg_rating, 0) DESC, COALESCE(rev.review_count, 0) DESC, "
+        "p.created_at DESC, p.id"
+    ),
 }
 
 _PRIMARY_IMAGE_SQL = """
@@ -34,9 +39,9 @@ async def list_products(
     conn: asyncpg.Connection,
     *,
     q: str | None,
-    category: str | None,
-    color: str | None,
-    size: str | None,
+    categories: list[str] | None,
+    colors: list[str] | None,
+    sizes: list[str] | None,
     min_price_vnd: int | None,
     max_price_vnd: int | None,
     sort: str,
@@ -55,18 +60,18 @@ async def list_products(
         cols = ("p.name", "p.description", "p.spu_code")
         parts = [f"extensions.unaccent({c}) ILIKE extensions.unaccent({ph}){_ESCAPE}" for c in cols]
         where.append("(" + " OR ".join(parts) + ")")
-    if category:
-        ph = arg(category)
+    if categories:
+        ph = arg(categories)
         where.append(
-            f"(c.slug = {ph} OR c.parent_id = "
-            f"(SELECT id FROM public.categories WHERE slug = {ph}))"
+            f"(c.slug = ANY({ph}::text[]) OR c.parent_id IN "
+            f"(SELECT id FROM public.categories WHERE slug = ANY({ph}::text[])))"
         )
 
     variant_conds: list[str] = []
-    if color:
-        variant_conds.append(f"lower(x.color) = {arg(color.lower())}")
-    if size:
-        variant_conds.append(f"lower(x.size) = {arg(size.lower())}")
+    if colors:
+        variant_conds.append(f"lower(x.color) = ANY({arg(colors)}::text[])")
+    if sizes:
+        variant_conds.append(f"lower(x.size) = ANY({arg(sizes)}::text[])")
     if min_price_vnd is not None:
         variant_conds.append(f"x.sale_price >= {arg(min_price_vnd)}")
     if max_price_vnd is not None:
@@ -82,6 +87,30 @@ async def list_products(
     limit_ph = arg(limit)
     offset_ph = arg(offset)
     image_sql = _PRIMARY_IMAGE_SQL.format(pid="p.id")
+
+    extra_joins = ""
+    if sort == "best_selling":
+        extra_joins = """
+    LEFT JOIN (
+        SELECT pv.product_id, COALESCE(SUM(oi.qty), 0)::bigint AS sold_qty
+        FROM public.order_items oi
+        JOIN public.orders o ON o.id = oi.order_id
+        JOIN public.product_variants pv ON pv.id = oi.variant_id
+        WHERE o.status NOT IN ('CANCELLED', 'DRAFT')
+        GROUP BY pv.product_id
+    ) sales ON sales.product_id = p.id
+        """
+    elif sort == "rating_desc":
+        extra_joins = """
+    LEFT JOIN (
+        SELECT product_id,
+               AVG(rating)::double precision AS avg_rating,
+               COUNT(*)::bigint AS review_count
+        FROM public.product_reviews
+        WHERE is_approved = TRUE
+        GROUP BY product_id
+    ) rev ON rev.product_id = p.id
+        """
 
     sql = f"""
     WITH v AS (
@@ -101,7 +130,7 @@ async def list_products(
            COUNT(*) OVER () AS total
     FROM public.products p
     JOIN public.categories c ON c.id = p.category_id
-    JOIN v ON v.product_id = p.id
+    JOIN v ON v.product_id = p.id{extra_joins}
     WHERE {where_sql}
     ORDER BY {order_sql}
     LIMIT {limit_ph} OFFSET {offset_ph}
@@ -188,4 +217,28 @@ async def list_stores(conn: asyncpg.Connection) -> list[asyncpg.Record]:
         WHERE NOT is_virtual
         ORDER BY is_hub ASC, code ASC
         """
+    )
+
+
+async def get_product_store_availability(
+    conn: asyncpg.Connection, product_id: UUID
+) -> list[asyncpg.Record]:
+    """Per-retail-branch available inventory for every active variant of a product."""
+    return await conn.fetch(
+        """
+        SELECT w.id AS warehouse_id, w.code AS warehouse_code, w.name AS warehouse_name,
+               w.address, w.opening_hours,
+               v.id AS variant_id, v.sku, v.color, v.size,
+               GREATEST(COALESCE(b.available, 0), 0)::int AS available_qty
+        FROM public.warehouses w
+        CROSS JOIN public.product_variants v
+        LEFT JOIN public.inventory_balances b
+          ON b.warehouse_id = w.id AND b.variant_id = v.id
+        WHERE NOT w.is_virtual
+          AND NOT w.is_hub
+          AND v.product_id = $1
+          AND v.is_active
+        ORDER BY w.code ASC, v.color ASC, v.size ASC
+        """,
+        product_id,
     )
