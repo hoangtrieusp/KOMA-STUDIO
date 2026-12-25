@@ -20,6 +20,7 @@ from app.modules.admin_ops.schemas import (
     AdminAffiliateStatusUpdateRequest,
     AdminAffiliateStatusUpdateResponse,
     AdminAnomalyAlertItem,
+    AdminDashboardSummaryResponse,
     AdminMutationResponse,
     AdminOrderItem,
     AdminOrderListResponse,
@@ -47,6 +48,11 @@ from app.modules.admin_ops.schemas import (
     AnomalyTriageResponse,
     AuditEventItem,
     AuditEventListResponse,
+    DashboardChannelItem,
+    DashboardKpis,
+    DashboardLowStockItem,
+    DashboardRecentOrderItem,
+    DashboardTodoCounts,
     ModulePingResponse,
     PostPurchaseNotificationItem,
     PostPurchaseNotificationListResponse,
@@ -1093,4 +1099,114 @@ async def send_post_purchase_notification(
         status=status_val,
         message_preview=message_text[:240],
         created_at=created_at,
+    )
+
+
+def _pct_delta(current: int, previous: int) -> float | None:
+    if previous <= 0:
+        return None
+    return round(((current - previous) / previous) * 100.0, 1)
+
+
+async def get_admin_dashboard_summary(
+    pool: asyncpg.Pool,
+    *,
+    user: CurrentUser,
+    days: int = 7,
+) -> AdminDashboardSummaryResponse:
+    scoped_wh_id: UUID | None = None
+    warehouse_scope: str | None = None
+    if user.role != UserRole.SUPER_ADMIN:
+        scoped_wh_id = _manager_branch(user)
+        warehouse_scope = user.warehouse_code
+
+    async with pool.acquire() as conn:
+        kpi_row = await repo.fetch_dashboard_kpis(conn, days=days, warehouse_id=scoped_wh_id)
+        todo_row = await repo.fetch_dashboard_todo(conn, warehouse_id=scoped_wh_id)
+        channel_rows = await repo.fetch_dashboard_channels(
+            conn, days=days, warehouse_id=scoped_wh_id
+        )
+        recent_rows = await repo.fetch_dashboard_recent_orders(
+            conn, warehouse_id=scoped_wh_id, limit=6
+        )
+        low_stock_rows = await repo.fetch_dashboard_low_stock(
+            conn, warehouse_id=scoped_wh_id, limit=5
+        )
+
+    net_rev = int(kpi_row["net_revenue_vnd"] or 0)
+    prev_rev = int(kpi_row["prev_net_revenue_vnd"] or 0)
+    orders_cnt = int(kpi_row["orders_count"] or 0)
+    prev_orders = int(kpi_row["prev_orders_count"] or 0)
+    returns_cnt = int(kpi_row["returns_count"] or 0)
+    aov = round(net_rev / orders_cnt) if orders_cnt > 0 else 0
+    return_rate = round((returns_cnt / orders_cnt) * 100.0, 1) if orders_cnt > 0 else 0.0
+
+    total_channel_rev = sum(int(r["net_revenue_vnd"] or 0) for r in channel_rows)
+    channels = [
+        DashboardChannelItem(
+            channel=str(r["channel"]),
+            orders_count=int(r["orders_count"] or 0),
+            net_revenue_vnd=int(r["net_revenue_vnd"] or 0),
+            share_pct=round((int(r["net_revenue_vnd"] or 0) / total_channel_rev) * 100.0, 1)
+            if total_channel_rev > 0
+            else 0.0,
+        )
+        for r in channel_rows
+    ]
+
+    recent_orders = [
+        DashboardRecentOrderItem(
+            id=r["id"],
+            order_code=str(r["order_code"]),
+            customer_name=str(r["customer_name"]),
+            channel=str(r["channel"]),
+            warehouse_code=str(r["warehouse_code"]),
+            total_vnd=int(r["total_vnd"] or 0),
+            status=str(r["status"]),
+            payment_status=str(r["payment_status"]),
+            created_at=r["created_at"],
+        )
+        for r in recent_rows
+    ]
+
+    low_stock_items = [
+        DashboardLowStockItem(
+            sku=str(r["sku"]),
+            product_name=str(r["product_name"]),
+            color=str(r["color"]) if r["color"] is not None else None,
+            size=str(r["size"]) if r["size"] is not None else None,
+            warehouse_code=str(r["warehouse_code"]),
+            warehouse_name=str(r["warehouse_name"]),
+            available_qty=int(r["available_qty"] or 0),
+        )
+        for r in low_stock_rows
+    ]
+
+    return AdminDashboardSummaryResponse(
+        days=days,
+        warehouse_scope=warehouse_scope,
+        kpis=DashboardKpis(
+            net_revenue_vnd=net_rev,
+            prev_net_revenue_vnd=prev_rev,
+            revenue_delta_pct=_pct_delta(net_rev, prev_rev),
+            orders_count=orders_cnt,
+            prev_orders_count=prev_orders,
+            orders_delta_pct=_pct_delta(orders_cnt, prev_orders),
+            aov_vnd=aov,
+            returns_count=returns_cnt,
+            return_rate_pct=return_rate,
+            active_vouchers_count=int(kpi_row["active_vouchers_count"] or 0),
+        ),
+        todo=DashboardTodoCounts(
+            pending_orders=int(todo_row["pending_orders"] or 0),
+            pending_returns=int(todo_row["pending_returns"] or 0),
+            low_stock_skus=int(todo_row["low_stock_skus"] or 0),
+            draft_transfers=int(todo_row["draft_transfers"] or 0),
+            open_fraud_alerts=int(todo_row["open_fraud_alerts"] or 0),
+            high_qc_alerts=int(todo_row["high_qc_alerts"] or 0),
+        ),
+        channels=channels,
+        recent_orders=recent_orders,
+        low_stock_items=low_stock_items,
+        generated_at=datetime.now(UTC),
     )

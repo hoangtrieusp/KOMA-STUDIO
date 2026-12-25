@@ -113,7 +113,7 @@ export function AdminTopBar() {
       <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <Link
-            href="/admin/analytics"
+            href="/admin"
             className="flex items-center gap-2.5 text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-stone-900 text-xs font-bold tracking-wider text-stone-50">

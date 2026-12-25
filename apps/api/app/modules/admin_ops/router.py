@@ -20,6 +20,7 @@ from app.modules.admin_ops.schemas import (
     AdminAffiliateListResponse,
     AdminAffiliateStatusUpdateRequest,
     AdminAffiliateStatusUpdateResponse,
+    AdminDashboardSummaryResponse,
     AdminMutationResponse,
     AdminOrderListResponse,
     AdminOrderStatusUpdateRequest,
@@ -59,6 +60,7 @@ from app.modules.admin_ops.service import (
     create_admin_variant,
     create_affiliate,
     create_voucher,
+    get_admin_dashboard_summary,
     get_ping_payload,
     list_admin_orders,
     list_admin_products,
@@ -94,6 +96,20 @@ _managers = require_roles(UserRole.SUPER_ADMIN, UserRole.STORE_MANAGER)
 )
 async def ping() -> ModulePingResponse:
     return get_ping_payload("admin_ops")
+
+
+@router.get(
+    "/dashboard-summary",
+    operation_id="admin_dashboard_summary",
+    response_model=AdminDashboardSummaryResponse,
+    responses={403: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+async def admin_dashboard_summary_endpoint(
+    user: Annotated[CurrentUser, Depends(_managers)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    days: Annotated[Literal[1, 7, 30], Query()] = 7,
+) -> AdminDashboardSummaryResponse:
+    return await get_admin_dashboard_summary(pool, user=user, days=days)
 
 
 @router.get(

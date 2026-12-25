@@ -508,3 +508,65 @@ class PostPurchaseNotificationItem(BaseModel):
 class PostPurchaseNotificationListResponse(BaseModel):
     items: list[PostPurchaseNotificationItem]
     total: int
+
+
+class DashboardKpis(BaseModel):
+    net_revenue_vnd: int
+    prev_net_revenue_vnd: int
+    revenue_delta_pct: float | None = None
+    orders_count: int
+    prev_orders_count: int
+    orders_delta_pct: float | None = None
+    aov_vnd: int
+    returns_count: int
+    return_rate_pct: float
+    active_vouchers_count: int
+
+
+class DashboardTodoCounts(BaseModel):
+    pending_orders: int
+    pending_returns: int
+    low_stock_skus: int
+    draft_transfers: int
+    open_fraud_alerts: int
+    high_qc_alerts: int
+
+
+class DashboardChannelItem(BaseModel):
+    channel: str
+    orders_count: int
+    net_revenue_vnd: int
+    share_pct: float
+
+
+class DashboardRecentOrderItem(BaseModel):
+    id: UUID
+    order_code: str
+    customer_name: str
+    channel: str
+    warehouse_code: str
+    total_vnd: int
+    status: str
+    payment_status: str
+    created_at: datetime
+
+
+class DashboardLowStockItem(BaseModel):
+    sku: str
+    product_name: str
+    color: str | None = None
+    size: str | None = None
+    warehouse_code: str
+    warehouse_name: str
+    available_qty: int
+
+
+class AdminDashboardSummaryResponse(BaseModel):
+    days: int
+    warehouse_scope: str | None = None
+    kpis: DashboardKpis
+    todo: DashboardTodoCounts
+    channels: list[DashboardChannelItem]
+    recent_orders: list[DashboardRecentOrderItem]
+    low_stock_items: list[DashboardLowStockItem]
+    generated_at: datetime
