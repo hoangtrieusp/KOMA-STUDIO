@@ -137,9 +137,7 @@ async def anonymize_user(conn: asyncpg.Connection, user_id: UUID) -> None:
     await conn.execute("SELECT public.anonymize_user_account($1)", user_id)
 
 
-async def get_last_shipping_info(
-    conn: asyncpg.Connection, user_id: UUID
-) -> asyncpg.Record | None:
+async def get_last_shipping_info(conn: asyncpg.Connection, user_id: UUID) -> asyncpg.Record | None:
     return await conn.fetchrow(
         """
         SELECT shipping_recipient, shipping_address

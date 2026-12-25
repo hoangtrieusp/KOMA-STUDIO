@@ -145,9 +145,7 @@ async def login(
     pool: Pool,
     ip_hmac: IpHmac,
 ) -> LoginResponse:
-    session = await service.authenticate_user(
-        pool, payload.email, payload.password, ip_hmac
-    )
+    session = await service.authenticate_user(pool, payload.email, payload.password, ip_hmac)
     response.headers["Cache-Control"] = "no-store"
     _set_cookies(response, session)
     return _body(session)
@@ -194,9 +192,7 @@ async def logout(
 ) -> LogoutResponse:
     # Không bắt buộc Depends(get_db_pool) để endpoint chạy được cả khi
     # TestClient(app) không chạy lifespan và không override DI (test logout).
-    pool = getattr(request.app.state, "pool", None) or getattr(
-        request.app.state, "db_pool", None
-    )
+    pool = getattr(request.app.state, "pool", None) or getattr(request.app.state, "db_pool", None)
     await service.logout(pool, koma_refresh_token)
     response.headers["Cache-Control"] = "no-store"
     _clear_cookies(response)
@@ -211,9 +207,7 @@ async def logout(
 )
 async def me(request: Request, response: Response, user: Me) -> AuthUserResponse:
     response.headers["Cache-Control"] = "no-store"
-    pool = getattr(request.app.state, "pool", None) or getattr(
-        request.app.state, "db_pool", None
-    )
+    pool = getattr(request.app.state, "pool", None) or getattr(request.app.state, "db_pool", None)
     last_recipient, last_address = await service.get_last_shipping_info(pool, user.user_id)
     return AuthUserResponse(
         user_id=user.user_id,
