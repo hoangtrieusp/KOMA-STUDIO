@@ -1,37 +1,137 @@
 import { safeJsonLd } from "@/lib/json-ld";
+import komaImageLoader from "@/lib/image-loader";
+import {
+  buildBreadcrumbJsonLd,
+  buildProductJsonLd,
+  SITE_URL,
+  type ProductReviewSeoInput,
+} from "@/lib/seo";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { buildBreadcrumbJsonLd } from "@/lib/seo";
 import { ProductDetail } from "./ProductDetail";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
-interface ProductSeoInfo {
-  name: string;
-  description: string | null;
+interface ProductImageSeo {
+  image_key?: string;
+  is_primary?: boolean;
 }
 
+interface ProductVariantSeo {
+  sku?: string;
+  sale_price_vnd?: number;
+  list_price_vnd?: number;
+  available?: number;
+}
+
+interface ProductSeoInfo {
+  id: string;
+  slug: string;
+  spu_code?: string | null;
+  name: string;
+  description: string | null;
+  category_name?: string | null;
+  images: ProductImageSeo[];
+  variants: ProductVariantSeo[];
+}
+
+interface ReviewApiItem {
+  rating?: number;
+  comment?: string;
+  author_masked?: string;
+  created_at?: string;
+}
+
+interface ProductReviewsSeo {
+  total: number;
+  averageRating: number | null;
+  reviews: ProductReviewSeoInput[];
+}
+
+const API_BASE = (
+  process.env.INTERNAL_API_BASE_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://koma-api-9wbi.onrender.com"
+).replace(/\/$/, "");
+
 async function fetchProductSeoInfo(slug: string): Promise<ProductSeoInfo | null> {
-  const apiBase =
-    process.env.INTERNAL_API_BASE_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    "http://127.0.0.1:8105";
-  const base = apiBase.replace(/\/$/, "");
   try {
-    const res = await fetch(`${base}/api/v1/catalog/products/${encodeURIComponent(slug)}`, {
-      next: { revalidate: 300 },
-      signal: AbortSignal.timeout(2500),
+    const res = await fetch(`${API_BASE}/api/v1/catalog/products/${encodeURIComponent(slug)}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as { name?: string; description?: string | null };
-    if (!data?.name) return null;
-    return { name: data.name, description: data.description ?? null };
+    const data = (await res.json()) as Partial<ProductSeoInfo>;
+    if (!data?.id || !data?.name) return null;
+    return {
+      id: data.id,
+      slug: data.slug || slug,
+      spu_code: data.spu_code ?? null,
+      name: data.name,
+      description: data.description ?? null,
+      category_name: data.category_name ?? null,
+      images: Array.isArray(data.images) ? data.images : [],
+      variants: Array.isArray(data.variants) ? data.variants : [],
+    };
   } catch {
     return null;
   }
+}
+
+async function fetchProductReviewsSeo(productId: string): Promise<ProductReviewsSeo> {
+  try {
+    const res = await fetch(
+      `${API_BASE}/api/v1/reviews-cms/products/${encodeURIComponent(productId)}/reviews?page=1&page_size=5`,
+      {
+        cache: "no-store",
+        signal: AbortSignal.timeout(2500),
+      },
+    );
+    if (!res.ok) return { total: 0, averageRating: null, reviews: [] };
+    const data = (await res.json()) as { items?: ReviewApiItem[]; total?: number };
+    const items = Array.isArray(data.items) ? data.items : [];
+    const valid = items.filter(
+      (r) => typeof r.rating === "number" && r.rating >= 1 && r.rating <= 5,
+    );
+    const total = typeof data.total === "number" ? data.total : valid.length;
+    const avg =
+      valid.length > 0
+        ? valid.reduce((acc, r) => acc + (r.rating ?? 0), 0) / valid.length
+        : null;
+    const reviews: ProductReviewSeoInput[] = valid
+      .filter((r) => typeof r.comment === "string" && r.comment.trim().length > 0)
+      .slice(0, 5)
+      .map((r) => ({
+        author: r.author_masked?.trim() || "Khách hàng KOMA STUDIO",
+        rating: r.rating ?? 5,
+        comment: r.comment!.trim(),
+        createdAt: r.created_at ?? null,
+      }));
+    return { total, averageRating: avg, reviews };
+  } catch {
+    return { total: 0, averageRating: null, reviews: [] };
+  }
+}
+
+function resolveProductImageUrls(images: ProductImageSeo[]): string[] {
+  const ordered = [...images].sort((a, b) => Number(Boolean(b.is_primary)) - Number(Boolean(a.is_primary)));
+  const urls: string[] = [];
+  for (const img of ordered) {
+    const key = img.image_key?.trim();
+    if (!key) continue;
+    const resolved = komaImageLoader({ src: key, width: 1200 });
+    if (resolved && !resolved.startsWith("/images/placeholder")) {
+      urls.push(
+        resolved.startsWith("http://") || resolved.startsWith("https://")
+          ? resolved
+          : `${SITE_URL}${resolved.startsWith("/") ? resolved : `/${resolved}`}`,
+      );
+    }
+  }
+  return urls;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -40,9 +140,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const displayName = info?.name || slug.replace(/-/g, " ");
   const description =
     info?.description?.trim() ||
-    `Chi tiết sản phẩm ${displayName} tại KOMA STUDIO — thời trang đa kênh chính hãng.`;
+    `Chi tiết sản phẩm ${displayName} tại KOMA STUDIO — thời trang đa kênh chính hãng, đổi trả 7 ngày.`;
+  const imageUrls = info ? resolveProductImageUrls(info.images) : [];
+  const ogImages =
+    imageUrls.length > 0
+      ? [{ url: imageUrls[0], width: 1200, height: 1200, alt: displayName }]
+      : undefined;
+
   return {
-    title: `${displayName} | KOMA STUDIO`,
+    title: displayName,
     description,
     alternates: { canonical: `/products/${slug}` },
     openGraph: {
@@ -52,6 +158,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       type: "website",
       locale: "vi_VN",
       siteName: "KOMA STUDIO",
+      ...(ogImages ? { images: ogImages } : {}),
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${displayName} | KOMA STUDIO`,
+      description,
+      ...(imageUrls.length > 0 ? { images: [imageUrls[0]] } : {}),
     },
   };
 }
@@ -61,11 +174,40 @@ async function ProductRoute({ params }: PageProps) {
   await connection();
   const { slug } = await params;
   const info = await fetchProductSeoInfo(slug);
+  const reviewsSeo = info ? await fetchProductReviewsSeo(info.id) : null;
+
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: "Trang chủ", path: "/" },
     { name: "Bộ sưu tập", path: "/products" },
     { name: info?.name || slug, path: `/products/${slug}` },
   ]);
+
+  let productJsonLd: Record<string, unknown> | null = null;
+  if (info) {
+    const prices = info.variants
+      .map((v) => v.sale_price_vnd ?? v.list_price_vnd ?? 0)
+      .filter((p) => p > 0);
+    const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
+    const primarySku = info.variants[0]?.sku || info.spu_code || info.slug;
+    const inStock = info.variants.some((v) => (v.available ?? 0) > 0);
+    const imageUrls = resolveProductImageUrls(info.images);
+
+    productJsonLd = buildProductJsonLd({
+      name: info.name,
+      slug: info.slug,
+      description:
+        info.description?.trim() ||
+        `Sản phẩm ${info.name} chính hãng tại KOMA STUDIO — giao toàn quốc, đổi trả 7 ngày.`,
+      priceVnd: minPrice,
+      imageUrls,
+      sku: primarySku,
+      inStock,
+      categoryName: info.category_name,
+      ratingValue: reviewsSeo?.averageRating ?? undefined,
+      reviewCount: reviewsSeo?.total ?? 0,
+      reviews: reviewsSeo?.reviews ?? [],
+    });
+  }
 
   return (
     <>
@@ -73,6 +215,12 @@ async function ProductRoute({ params }: PageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumb) }}
       />
+      {productJsonLd ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(productJsonLd) }}
+        />
+      ) : null}
       <ProductDetail slug={slug} />
     </>
   );
