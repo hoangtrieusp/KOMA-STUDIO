@@ -60,8 +60,9 @@ export default function MarketingPage() {
           Đăng ký nhận bản tin khuyến mãi (Chuẩn bảo vệ dữ liệu cá nhân VN)
         </h2>
         <p className="mt-1 text-xs text-stone-500">
-          Nhận thông báo bộ sưu tập mới và ưu đãi sớm. Bạn có thể hủy đăng ký chỉ với 1 bước bất cứ
-          lúc nào theo Luật Bảo vệ dữ liệu cá nhân (Luật 91/2025/QH15) &amp; NĐ 91/2020/NĐ-CP.
+          Nhận thông báo bộ sưu tập mới và ưu đãi sớm qua Email gắn nhãn <strong>[QC]</strong> (tối
+          đa 2 email/tuần, không quá 3 email/24 giờ). Hủy đăng ký 1 chạm bất cứ lúc nào theo Luật
+          Bảo vệ dữ liệu cá nhân 91/2025/QH15 &amp; NĐ 91/2020/NĐ-CP.
         </p>
         <div className="mt-4">
           <Suspense fallback={<p className="text-sm text-stone-500">Đang tải biểu mẫu…</p>}>

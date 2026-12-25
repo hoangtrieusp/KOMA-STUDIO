@@ -359,6 +359,55 @@ def test_create_voucher_rejects_percent_out_of_range(client: TestClient) -> None
         app.dependency_overrides.clear()
 
 
+def test_create_voucher_enforces_50_percent_cap_unless_concentrated(client: TestClient) -> None:
+    def handler(query: str, _args: tuple[Any, ...]) -> Any:
+        if "SELECT 1 FROM public.vouchers" in query:
+            return None
+        if "INSERT INTO public.vouchers" in query:
+            return {
+                "id": VOUCHER_ID,
+                "code": "MEGA60",
+                "discount_type": "PERCENT",
+                "discount_value": 60,
+            }
+        if "SELECT event_hash FROM public.audit_events" in query:
+            return None
+        return None
+
+    pool = FakePool(handler)
+    token = _login(client, pool)
+    try:
+        blocked = client.post(
+            "/api/v1/admin/vouchers",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "code": "MEGA60",
+                "discount_type": "PERCENT",
+                "discount_value": 60,
+                "start_at": "2026-01-01T00:00:00Z",
+                "end_at": "2026-02-01T00:00:00Z",
+            },
+        )
+        assert blocked.status_code == 422
+
+        allowed = client.post(
+            "/api/v1/admin/vouchers",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "code": "MEGA60",
+                "discount_type": "PERCENT",
+                "discount_value": 60,
+                "is_concentrated_promo": True,
+                "start_at": "2026-01-01T00:00:00Z",
+                "end_at": "2026-02-01T00:00:00Z",
+            },
+        )
+        assert allowed.status_code == 201, allowed.text
+        assert allowed.json()["discount_value"] == 60
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_create_affiliate_partner(client: TestClient) -> None:
     def handler(query: str, _args: tuple[Any, ...]) -> Any:
         if "SELECT 1 FROM public.affiliate_partners" in query:

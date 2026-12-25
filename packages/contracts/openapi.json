@@ -10118,6 +10118,12 @@
             "title": "End At",
             "type": "string"
           },
+          "is_concentrated_promo": {
+            "default": false,
+            "description": "Chương trình khuyến mại tập trung hợp lệ theo NĐ 81/2018 & NĐ 239/2026 (cho phép giảm >50% đến 100%).",
+            "title": "Is Concentrated Promo",
+            "type": "boolean"
+          },
           "max_discount_vnd": {
             "anyOf": [
               {
