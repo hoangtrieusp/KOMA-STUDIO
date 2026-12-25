@@ -15,8 +15,28 @@ export interface StoreMapPoint {
 
 const VIETNAM_CENTER: [number, number] = [16.0, 106.5];
 
+const TILE_PROVIDERS = [
+  {
+    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    options: {
+      subdomains: "abcd",
+      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    },
+  },
+  {
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    options: {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    },
+  },
+] as const;
+
 /**
- * Free OpenStreetMap map (no Google Maps API cost) with graceful tile-error fallback.
+ * Free interactive map (Carto Voyager CDN primary + OpenStreetMap fallback, no Google Maps API cost)
+ * with clean DOM teardown if both tile providers fail.
  * Leaflet is imported dynamically so it never runs during SSR.
  */
 export function StoreMap({ points }: { points: StoreMapPoint[] }) {
@@ -37,25 +57,40 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
           points.length > 0 ? [points[0].latitude, points[0].longitude] : VIETNAM_CENTER,
           points.length > 0 ? 13 : 5,
         );
-        let tileLoaded = false;
-        let tileErrors = 0;
-        const tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-        });
-        tileLayer.on("tileload", () => {
-          tileLoaded = true;
-        });
-        tileLayer.on("tileerror", () => {
-          tileErrors += 1;
-          if (!tileLoaded && tileErrors >= 3 && !cancelled) {
-            setFailed(true);
-          }
-        });
-        tileLayer.addTo(map);
+
+        const attachProvider = (index: number) => {
+          const provider = TILE_PROVIDERS[index];
+          let tileLoaded = false;
+          let tileErrors = 0;
+          const layer = L.tileLayer(provider.url, provider.options);
+
+          layer.on("tileload", () => {
+            tileLoaded = true;
+          });
+          layer.on("tileerror", () => {
+            tileErrors += 1;
+            if (!tileLoaded && tileErrors >= 3 && !cancelled) {
+              layer.remove();
+              if (index + 1 < TILE_PROVIDERS.length) {
+                attachProvider(index + 1);
+              } else {
+                map.remove();
+                mapRef.current = null;
+                setFailed(true);
+              }
+            }
+          });
+          layer.addTo(map);
+        };
+
+        attachProvider(0);
         mapRef.current = map;
       } catch {
-        if (!cancelled) setFailed(true);
+        if (!cancelled) {
+          mapRef.current?.remove();
+          mapRef.current = null;
+          setFailed(true);
+        }
       }
     })();
 
@@ -73,10 +108,18 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
       const L = await import("leaflet");
       if (cancelled) return;
 
+      const pinIcon = L.divIcon({
+        className: "koma-map-pin",
+        html: '<span style="display:block;width:16px;height:16px;border-radius:9999px;background:#171717;border:3px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></span>',
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+        popupAnchor: [0, -10],
+      });
+
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current = points.map((point) => {
         const label = point.supports_bopis ? `${point.name} (BOPIS)` : point.name;
-        return L.marker([point.latitude, point.longitude])
+        return L.marker([point.latitude, point.longitude], { icon: pinIcon })
           .addTo(map)
           .bindPopup(
             `<strong>${escapeHtml(label)}</strong><br/>${escapeHtml(point.address ?? point.code)}`,
@@ -101,7 +144,10 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
 
   if (failed) {
     return (
-      <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm text-neutral-700">
+      <div
+        key="store-map-fallback"
+        className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm text-neutral-700"
+      >
         <p className="font-medium text-neutral-900">
           Bản đồ tương tác tạm thời không khả dụng trên kết nối hiện tại.
         </p>
@@ -130,6 +176,7 @@ export function StoreMap({ points }: { points: StoreMapPoint[] }) {
 
   return (
     <div
+      key="store-map-canvas"
       ref={containerRef}
       role="region"
       aria-label="Bản đồ hệ thống cửa hàng KOMA STUDIO"
