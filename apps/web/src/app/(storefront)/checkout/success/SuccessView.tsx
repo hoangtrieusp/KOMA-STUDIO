@@ -27,6 +27,7 @@ export function CheckoutSuccessView() {
   const [statusData, setStatusData] = useState<PaymentStatusPayload | null>(null);
   const [checking, setChecking] = useState(Boolean(urlOrderId));
   const [pollCount, setPollCount] = useState(0);
+  const [liveMode, setLiveMode] = useState<"sse" | "polling">("polling");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,6 +75,8 @@ export function CheckoutSuccessView() {
     let active = true;
     let attempts = 0;
     let timer: number | null = null;
+    let sse: EventSource | null = null;
+    let fallbackStarted = false;
 
     async function poll() {
       if (!active || !resolvedOrderId) return;
@@ -90,9 +93,55 @@ export function CheckoutSuccessView() {
       }
     }
 
-    void poll();
+    function startPollingFallback() {
+      if (!active || fallbackStarted) return;
+      fallbackStarted = true;
+      setLiveMode("polling");
+      void poll();
+    }
+
+    if (typeof EventSource !== "undefined") {
+      try {
+        const streamUrl = `/api/backend/api/v1/payments/orders/${encodeURIComponent(resolvedOrderId)}/stream`;
+        sse = new EventSource(streamUrl, { withCredentials: true });
+        sse.addEventListener("status", (event) => {
+          if (!active) return;
+          try {
+            const payload = JSON.parse((event as MessageEvent).data) as PaymentStatusPayload;
+            setLiveMode("sse");
+            setChecking(false);
+            setErrorMsg(null);
+            setStatusData(payload);
+            const done =
+              payload.payment_status === "PAID" ||
+              payload.status === "CANCELLED" ||
+              payload.status === "FAILED";
+            if (done && sse) {
+              sse.close();
+              sse = null;
+            }
+          } catch {
+            // Ignore malformed SSE frame.
+          }
+        });
+        sse.onerror = () => {
+          if (sse) {
+            sse.close();
+            sse = null;
+          }
+          startPollingFallback();
+        };
+      } catch {
+        startPollingFallback();
+      }
+    } else {
+      const initTimer = window.setTimeout(() => startPollingFallback(), 0);
+      timer = initTimer;
+    }
+
     return () => {
       active = false;
+      if (sse) sse.close();
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [resolvedOrderId, fetchStatus]);
@@ -170,7 +219,9 @@ export function CheckoutSuccessView() {
           : isCancelled
             ? "Đơn hàng chưa ghi nhận thanh toán thành công. Bạn có thể kiểm tra hoặc đặt lại trong mục Tài khoản."
             : resolvedOrderId
-              ? `Hệ thống đang đối soát webhook từ payOS (lần kiểm tra ${pollCount}/${MAX_POLL_ATTEMPTS}). Trang sẽ tự động cập nhật ngay khi ngân hàng xác nhận.`
+              ? liveMode === "sse"
+                ? "Đang lắng nghe tín hiệu xác nhận thanh toán thời gian thực (SSE) từ payOS. Trang sẽ tự động cập nhật ngay khi ngân hàng xác nhận."
+                : `Hệ thống đang đối soát webhook từ payOS (lần kiểm tra ${pollCount}/${MAX_POLL_ATTEMPTS}). Trang sẽ tự động cập nhật ngay khi ngân hàng xác nhận.`
               : "Chúng tôi không xác nhận thanh toán chỉ dựa trên tham số URL để đảm bảo toàn vẹn dữ liệu. Vui lòng kiểm tra trạng thái thực tế trong mục Tài khoản."}
       </p>
       {displayOrderCode ? (
