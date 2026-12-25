@@ -74,9 +74,9 @@ class _FakePool:
 
 
 @pytest.fixture
-def auth_profile_client() -> tuple[TestClient, _FakeConn]:
+def auth_profile_client() -> Iterator[tuple[TestClient, _FakeConn]]:
     uid = uuid4()
-    row: dict[str, object] = {
+    row: dict[str, Any] = {
         "id": uid,
         "email": "member@komastudio.vn",
         "full_name": "Nguyen Van A",
