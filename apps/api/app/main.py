@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 from uuid import uuid4
 
 import httpx
@@ -136,6 +137,21 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         generate_unique_id_function=lambda r: f"{r.tags[0]}_{r.name}" if r.tags else r.name,
     )
 
+    _CSRF_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+    _CSRF_EXEMPT_PREFIXES = (
+        "/api/v1/payments/payos/webhook",
+        "/api/v1/admin/marketplace/webhooks/",
+    )
+    _ALLOWED_CSRF_ORIGINS = {o.rstrip("/").lower() for o in settings.cors_origin_list}
+
+    def _extract_origin(raw: str | None) -> str | None:
+        if not raw:
+            return None
+        parsed = urlparse(raw.strip())
+        if parsed.scheme in {"http", "https"} and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}".lower()
+        return None
+
     @app.middleware("http")
     async def _request_context_and_security_headers(
         request: Request,
@@ -146,6 +162,46 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         request.state.request_id = req_id
         token = request_id_ctx.set(req_id)
         try:
+            # Defense-in-depth CSRF Origin/Referer validation for cookie-authenticated mutations.
+            has_session_cookie = bool(
+                request.cookies.get("koma_access_token")
+                or request.cookies.get("koma_refresh_token")
+            )
+            has_bearer = request.headers.get("authorization", "").lower().startswith("bearer ")
+            if (
+                request.method in _CSRF_METHODS
+                and has_session_cookie
+                and not has_bearer
+                and not request.url.path.startswith(_CSRF_EXEMPT_PREFIXES)
+            ):
+                req_origin = _extract_origin(request.headers.get("origin")) or _extract_origin(
+                    request.headers.get("referer")
+                )
+                if req_origin is not None:
+                    host = (request.headers.get("host") or "").strip().lower()
+                    same_host_origins = {f"http://{host}", f"https://{host}"} if host else set()
+                    allowed = _ALLOWED_CSRF_ORIGINS | same_host_origins
+                    if settings.environment != "production":
+                        allowed |= {"http://testserver", "https://testserver"}
+                    if req_origin not in allowed:
+                        logger.warning(
+                            "CSRF_ORIGIN_BLOCKED path=%s origin=%s request_id=%s",
+                            request.url.path,
+                            req_origin,
+                            req_id,
+                        )
+                        env = ErrorEnvelope(
+                            code=ErrorCode.FORBIDDEN,
+                            message="Cross-origin request blocked by CSRF policy",
+                            request_id=req_id,
+                        )
+                        response = JSONResponse(status_code=403, content=env.model_dump())
+                        response.headers["X-Request-ID"] = req_id
+                        response.headers["X-Content-Type-Options"] = "nosniff"
+                        response.headers["X-Frame-Options"] = "DENY"
+                        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+                        return response
+
             response = await call_next(request)
         except Exception as exc:
             logger.exception("Unhandled server exception (request_id=%s): %s", req_id, exc)
@@ -171,8 +227,16 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Request-ID",
+            "X-Idempotency-Key",
+            "X-Admin-Secret",
+            "X-Signature",
+            "X-Webhook-Signature",
+        ],
     )
 
     app.include_router(api_v1_router)
@@ -306,7 +370,27 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         if app.openapi_schema:
             return app.openapi_schema
         schema = FastAPI.openapi(app)
-        comps = schema.setdefault("components", {}).setdefault("schemas", {})
+        components = schema.setdefault("components", {})
+        security_schemes = components.setdefault("securitySchemes", {})
+        security_schemes.setdefault(
+            "cookieAuth",
+            {
+                "type": "apiKey",
+                "in": "cookie",
+                "name": "koma_access_token",
+                "description": "HttpOnly SameSite=Lax JWT cookie issued by /api/v1/auth/login",
+            },
+        )
+        security_schemes.setdefault(
+            "bearerAuth",
+            {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+                "description": "Bearer JWT access token for API clients",
+            },
+        )
+        comps = components.setdefault("schemas", {})
         for extra_type in (
             ErrorEnvelope,
             AiResponseMeta,

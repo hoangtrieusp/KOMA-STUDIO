@@ -37,10 +37,10 @@ class PayOSWebhookIn(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    code: str = ""
+    code: str = Field(default="", max_length=32)
     success: bool = False
     data: dict[str, Any]
-    signature: str = ""  # empty -> 401 in service (not 422)
+    signature: str = Field(default="", max_length=256)  # empty -> 401 in service (not 422)
 
 
 class WebhookAck(BaseModel):
