@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
@@ -150,6 +151,9 @@ function ProductThumb({ imageKey, alt }: { imageKey?: string | null; alt: string
 }
 
 export function ProductsManager({ canEdit }: { canEdit: boolean }) {
+  const searchParams = useSearchParams();
+  const initialQ = (searchParams.get("q") ?? "").trim();
+
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [page, setPage] = useState(1);
@@ -161,8 +165,8 @@ export function ProductsManager({ canEdit }: { canEdit: boolean }) {
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [categoryFilter, setCategoryFilter] = useState("");
-  const [searchInput, setSearchInput] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
+  const [searchInput, setSearchInput] = useState(initialQ);
+  const [appliedQuery, setAppliedQuery] = useState(initialQ);
   const [reloadKey, setReloadKey] = useState(0);
 
   const [loading, setLoading] = useState(true);

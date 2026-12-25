@@ -11,6 +11,7 @@ import { isAnalyticsChannel } from "@/lib/analytics/contracts";
 import { formatInt, formatPct, formatVnd, formatVndCompact } from "@/lib/analytics/format";
 import type { ProblemDetails } from "@/lib/analytics/problem";
 import { OverviewCharts } from "./OverviewCharts";
+import { OverviewDeepCharts } from "./OverviewDeepCharts";
 import { ProblemBanner } from "./ProblemBanner";
 import { RevenueChart } from "./RevenueChart";
 
@@ -604,6 +605,15 @@ export function OverviewTab({
           </p>
         </section>
       </div>
+
+      <OverviewDeepCharts
+        customerMix={data.customer_mix}
+        returnByChannel={data.return_reasons_by_channel}
+        cohortSeries={data.cohort_series}
+        topProducts={data.top_products}
+        activeChannel={filters.channel}
+        onToggleChannel={onToggleChannel}
+      />
     </div>
   );
 }
