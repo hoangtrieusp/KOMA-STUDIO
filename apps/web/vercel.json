@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "cd ../.. && npm ci",
-  "ignoreCommand": "B=\"$VERCEL_GIT_PREVIOUS_SHA\"; [ -n \"$B\" ] && git diff --quiet \"$B\" HEAD -- . ../../packages/contracts ../../package.json ../../package-lock.json ../../scripts/dev-ops.mjs"
+  "ignoreCommand": "B=\"$VERCEL_GIT_PREVIOUS_SHA\"; [ -n \"$B\" ] && [ \"$B\" != \"$VERCEL_GIT_COMMIT_SHA\" ] && git diff --quiet \"$B\" HEAD -- . ../../packages/contracts ../../package.json ../../package-lock.json ../../scripts/dev-ops.mjs"
 }
