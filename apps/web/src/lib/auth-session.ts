@@ -28,7 +28,7 @@ async function fetchSession(force = false): Promise<AuthSessionState> {
   if (!force && cachedState.checked) return cachedState;
   if (!force && inflight) return inflight;
 
-  inflight = fetch("/api/auth/me", { credentials: "include", cache: "no-store" })
+  inflight = fetch("/api/auth/me?optional=1", { credentials: "include", cache: "no-store" })
     .then(async (res) => {
       if (!res.ok) {
         return { checked: true, user: null } satisfies AuthSessionState;

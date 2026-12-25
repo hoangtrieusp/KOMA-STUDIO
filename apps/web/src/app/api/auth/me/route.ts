@@ -12,11 +12,18 @@ function getInternalApiBase(): string {
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
+  const isOptional = request.nextUrl.searchParams.get("optional") === "1";
   const incomingAuth = request.headers.get("authorization");
   const cookieToken = request.cookies.get("koma_access_token")?.value?.trim();
   const bearer = incomingAuth?.trim() || (cookieToken ? `Bearer ${cookieToken}` : "");
 
   if (!bearer) {
+    if (isOptional) {
+      return NextResponse.json(
+        { authenticated: false, user: null },
+        { status: 200, headers: NO_STORE_HEADERS },
+      );
+    }
     return NextResponse.json(
       { code: "UNAUTHORIZED", message: "Chưa đăng nhập." },
       { status: 401, headers: NO_STORE_HEADERS },
