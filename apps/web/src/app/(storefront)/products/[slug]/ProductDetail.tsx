@@ -1,6 +1,5 @@
 "use client";
 
-import { safeJsonLd } from "@/lib/json-ld";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -19,8 +18,6 @@ import {
 import { KomaImage } from "@/components/KomaImage";
 import { addToCart } from "@/lib/cart";
 import { formatVnd } from "@/lib/format";
-import komaImageLoader from "@/lib/image-loader";
-import { buildProductJsonLd } from "@/lib/seo";
 import { trackMarketingEvent } from "@/lib/tracking";
 import { RecommendationsCarousel } from "@/components/ai/RecommendationsCarousel";
 import { ProductReviews } from "@/components/storefront/ProductReviews";
@@ -404,20 +401,6 @@ export function ProductDetail({ slug }: ProductDetailProps) {
     }
   }
 
-  const resolvedJsonLdImage = primaryImageKey
-    ? komaImageLoader({ src: primaryImageKey, width: 768 })
-    : "";
-
-  const productJsonLd = buildProductJsonLd({
-    name: product.name,
-    slug: product.slug,
-    description: product.description ?? product.name,
-    priceVnd,
-    imageUrl: resolvedJsonLdImage,
-    sku: selectedVariant?.sku ?? product.slug,
-    inStock: product.variants.some((v) => v.available > 0),
-  });
-
   function handleAddToCart(redirectToCheckout = false) {
     if (!product || !selectedVariant || available <= 0) return;
     const clampedQty = Math.max(1, Math.min(qty, maxQty));
@@ -446,11 +429,6 @@ export function ProductDetail({ slug }: ProductDetailProps) {
 
   return (
     <div className="space-y-10">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: safeJsonLd(productJsonLd) }}
-      />
-
       <nav aria-label="Điều hướng trang" className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
         <Link href="/" className="hover:text-neutral-900">
           Trang chủ

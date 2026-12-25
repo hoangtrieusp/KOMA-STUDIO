@@ -1,17 +1,22 @@
 import type { MetadataRoute } from "next";
-
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://koma-studio.vercel.app").replace(
-  /\/$/,
-  "",
-);
+import { SITE_URL } from "@/lib/seo";
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/products", "/search"],
-        disallow: ["/admin", "/pos", "/api/", "/checkout", "/account"],
+        allow: ["/", "/products", "/search", "/stores", "/marketing"],
+        disallow: [
+          "/admin",
+          "/pos",
+          "/api/",
+          "/cart",
+          "/checkout",
+          "/account",
+          "/login",
+          "/register",
+        ],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
