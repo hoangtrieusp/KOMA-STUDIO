@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -221,17 +222,23 @@ function triggerCsvDownload(filename: string, rows: Array<Array<string | number>
 }
 
 export function OrdersManager() {
-  const [tab, setTab] = useState<"orders" | "returns">("orders");
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get("tab") === "returns" ? "returns" : "orders";
+  const initialStatus = (searchParams.get("status") ?? "").trim();
+  const initialChannel = (searchParams.get("channel") ?? "").trim();
+  const initialQ = (searchParams.get("q") ?? "").trim();
+
+  const [tab, setTab] = useState<"orders" | "returns">(initialTab);
   const [orders, setOrders] = useState<AdminOrderItem[]>([]);
   const [returns, setReturns] = useState<AdminReturnItem[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
-  const [statusFilter, setStatusFilter] = useState("");
-  const [channelFilter, setChannelFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
+  const [channelFilter, setChannelFilter] = useState(initialChannel);
   const [paymentFilter, setPaymentFilter] = useState("");
-  const [searchInput, setSearchInput] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
+  const [searchInput, setSearchInput] = useState(initialQ);
+  const [appliedQuery, setAppliedQuery] = useState(initialQ);
   const [loading, setLoading] = useState(true);
   const [refreshTick, setRefreshTick] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
