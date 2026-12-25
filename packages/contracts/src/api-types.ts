@@ -6293,7 +6293,7 @@ export interface operations {
     admin_dashboard_summary: {
         parameters: {
             query?: {
-                days?: 1 | 7 | 30;
+                days?: number;
             };
             header?: never;
             path?: never;
@@ -11905,7 +11905,6 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const pathsApiV1AdminDashboardSummaryGetParametersQueryDaysValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/dashboard-summary"]["get"]["parameters"]["query"]["days"]> = [1, 7, 30];
 export const pathsApiV1AdminMarketplaceCatalogExportGetParametersQueryChannelValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/catalog-export"]["get"]["parameters"]["query"]["channel"]> = ["SHOPEE", "TIKTOK"];
 export const pathsApiV1AdminMarketplaceCatalogExportGetParametersQueryFormatValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/catalog-export"]["get"]["parameters"]["query"]["format"]> = ["xlsx", "csv"];
 export const pathsApiV1AdminMarketplacePayoutsGetParametersQueryChannelAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/payouts"]["get"]["parameters"]["query"]["channel"]> = ["SHOPEE", "TIKTOK"];

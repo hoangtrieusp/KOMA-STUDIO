@@ -107,7 +107,7 @@ async def ping() -> ModulePingResponse:
 async def admin_dashboard_summary_endpoint(
     user: Annotated[CurrentUser, Depends(_managers)],
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
-    days: Annotated[Literal[1, 7, 30], Query()] = 7,
+    days: Annotated[int, Query(ge=1, le=90)] = 7,
 ) -> AdminDashboardSummaryResponse:
     return await get_admin_dashboard_summary(pool, user=user, days=days)
 

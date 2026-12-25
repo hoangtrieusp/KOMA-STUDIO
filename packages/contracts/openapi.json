@@ -10820,11 +10820,8 @@
             "required": false,
             "schema": {
               "default": 7,
-              "enum": [
-                1,
-                7,
-                30
-              ],
+              "maximum": 90,
+              "minimum": 1,
               "title": "Days",
               "type": "integer"
             }
