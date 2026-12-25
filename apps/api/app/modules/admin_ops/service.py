@@ -716,7 +716,13 @@ async def review_admin_return(
 
 # --- Admin Products & Variants CRUD ---
 async def list_admin_products(
-    pool: asyncpg.Pool, *, page: int, page_size: int, q: str | None
+    pool: asyncpg.Pool,
+    *,
+    page: int,
+    page_size: int,
+    q: str | None,
+    is_active: bool | None = None,
+    category_id: UUID | None = None,
 ) -> AdminProductListResponse:
     page = max(1, page)
     page_size = min(max(1, page_size), MAX_PAGE_SIZE)
@@ -724,8 +730,18 @@ async def list_admin_products(
     search_like = f"%{q.strip()}%" if q and q.strip() else None
 
     async with pool.acquire() as conn:
-        total = await repo.count_admin_products(conn, search_like)
-        rows = await repo.list_admin_products(conn, search_like, page_size, offset)
+        summary = await repo.fetch_admin_products_summary(conn)
+        total = await repo.count_admin_products(
+            conn, search_like, is_active=is_active, category_id=category_id
+        )
+        rows = await repo.list_admin_products(
+            conn,
+            search_like,
+            page_size,
+            offset,
+            is_active=is_active,
+            category_id=category_id,
+        )
         variant_rows = await repo.list_variants_for_products(conn, [r["id"] for r in rows])
 
     variants_by_product: dict[UUID, list[AdminVariantItem]] = {}
@@ -741,6 +757,7 @@ async def list_admin_products(
             sale_price_vnd=int(vr["sale_price"]),
             unit_cost_vnd=int(vr["unit_cost"]),
             is_active=bool(vr["is_active"]),
+            available_stock=int(vr.get("available_stock") or 0),
         )
         variants_by_product.setdefault(vr["product_id"], []).append(item)
 
@@ -759,6 +776,8 @@ async def list_admin_products(
                 is_active=bool(r["is_active"]),
                 variant_count=int(r["variant_count"]),
                 min_sale_price_vnd=int(r["min_sale_price_vnd"]),
+                max_sale_price_vnd=int(r.get("max_sale_price_vnd") or r["min_sale_price_vnd"]),
+                total_available_stock=int(r.get("total_available_stock") or 0),
                 created_at=r["created_at"],
                 variants=variants_by_product.get(r["id"], []),
             )
@@ -768,6 +787,9 @@ async def list_admin_products(
         page_size=page_size,
         total=total_int,
         total_pages=math.ceil(total_int / page_size) if total_int else 0,
+        active_total=int(summary.get("active_total") or 0) if summary else 0,
+        hidden_total=int(summary.get("hidden_total") or 0) if summary else 0,
+        total_variants=int(summary.get("total_variants") or 0) if summary else 0,
     )
 
 

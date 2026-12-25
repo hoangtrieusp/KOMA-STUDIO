@@ -427,20 +427,59 @@ async def update_return_and_order(
 
 
 # --- Admin Products & Variants CRUD ---
-async def count_admin_products(conn: asyncpg.Connection, search_like: str | None) -> int:
-    value = await conn.fetchval(
+_PRODUCT_FILTER = """
+    WHERE (
+        $1::text IS NULL
+        OR p.name ILIKE $1
+        OR p.spu_code ILIKE $1
+        OR p.slug ILIKE $1
+        OR EXISTS (
+            SELECT 1 FROM public.product_variants pv_s
+            WHERE pv_s.product_id = p.id
+              AND (pv_s.sku ILIKE $1 OR pv_s.ean13 ILIKE $1)
+        )
+    )
+      AND ($2::boolean IS NULL OR p.is_active = $2::boolean)
+      AND ($3::uuid IS NULL OR p.category_id = $3::uuid)
+"""
+
+
+async def fetch_admin_products_summary(conn: asyncpg.Connection) -> asyncpg.Record | None:
+    return await conn.fetchrow(
         """
-        SELECT count(*)
-        FROM public.products p
-        WHERE $1::text IS NULL OR p.name ILIKE $1 OR p.spu_code ILIKE $1 OR p.slug ILIKE $1
-        """,
+        SELECT
+            COUNT(*) FILTER (WHERE is_active = TRUE)::int AS active_total,
+            COUNT(*) FILTER (WHERE is_active = FALSE)::int AS hidden_total,
+            (SELECT COUNT(*)::int FROM public.product_variants) AS total_variants
+        FROM public.products
+        """
+    )
+
+
+async def count_admin_products(
+    conn: asyncpg.Connection,
+    search_like: str | None,
+    *,
+    is_active: bool | None = None,
+    category_id: UUID | None = None,
+) -> int:
+    value = await conn.fetchval(
+        "SELECT count(*) FROM public.products p" + _PRODUCT_FILTER,
         search_like,
+        is_active,
+        category_id,
     )
     return int(value or 0)
 
 
 async def list_admin_products(
-    conn: asyncpg.Connection, search_like: str | None, limit: int, offset: int
+    conn: asyncpg.Connection,
+    search_like: str | None,
+    limit: int,
+    offset: int,
+    *,
+    is_active: bool | None = None,
+    category_id: UUID | None = None,
 ) -> list[asyncpg.Record]:
     return await conn.fetch(
         """
@@ -452,14 +491,24 @@ async def list_admin_products(
                (SELECT count(*)::int FROM public.product_variants pv
                  WHERE pv.product_id = p.id) AS variant_count,
                COALESCE((SELECT MIN(pv.sale_price) FROM public.product_variants pv
-                 WHERE pv.product_id = p.id AND pv.is_active), 0)::bigint AS min_sale_price_vnd
+                 WHERE pv.product_id = p.id AND pv.is_active), 0)::bigint AS min_sale_price_vnd,
+               COALESCE((SELECT MAX(pv.sale_price) FROM public.product_variants pv
+                 WHERE pv.product_id = p.id AND pv.is_active), 0)::bigint AS max_sale_price_vnd,
+               COALESCE((
+                 SELECT SUM(b.available)::int
+                 FROM public.inventory_balances b
+                 JOIN public.warehouses w ON w.id = b.warehouse_id AND w.is_virtual = FALSE
+                 JOIN public.product_variants pv ON pv.id = b.variant_id
+                 WHERE pv.product_id = p.id
+               ), 0) AS total_available_stock
         FROM public.products p
         LEFT JOIN public.categories c ON c.id = p.category_id
-        WHERE $1::text IS NULL OR p.name ILIKE $1 OR p.spu_code ILIKE $1 OR p.slug ILIKE $1
-        ORDER BY p.created_at DESC, p.id DESC
-        LIMIT $2 OFFSET $3
-        """,
+        """
+        + _PRODUCT_FILTER
+        + "ORDER BY p.created_at DESC, p.id DESC LIMIT $4 OFFSET $5",
         search_like,
+        is_active,
+        category_id,
         limit,
         offset,
     )
@@ -472,11 +521,17 @@ async def list_variants_for_products(
         return []
     return await conn.fetch(
         """
-        SELECT id, product_id, sku, ean13, color, size,
-               list_price, sale_price, unit_cost, is_active
-        FROM public.product_variants
-        WHERE product_id = ANY($1::uuid[])
-        ORDER BY created_at ASC, sku ASC
+        SELECT pv.id, pv.product_id, pv.sku, pv.ean13, pv.color, pv.size,
+               pv.list_price, pv.sale_price, pv.unit_cost, pv.is_active,
+               COALESCE((
+                 SELECT SUM(b.available)::int
+                 FROM public.inventory_balances b
+                 JOIN public.warehouses w ON w.id = b.warehouse_id AND w.is_virtual = FALSE
+                 WHERE b.variant_id = pv.id
+               ), 0) AS available_stock
+        FROM public.product_variants pv
+        WHERE pv.product_id = ANY($1::uuid[])
+        ORDER BY pv.created_at ASC, pv.sku ASC
         """,
         product_ids,
     )

@@ -402,8 +402,17 @@ async def admin_products_list_endpoint(
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     q: Annotated[str | None, Query(max_length=100)] = None,
+    is_active: Annotated[bool | None, Query()] = None,
+    category_id: Annotated[UUID | None, Query()] = None,
 ) -> AdminProductListResponse:
-    return await list_admin_products(pool, page=page, page_size=page_size, q=q)
+    return await list_admin_products(
+        pool,
+        page=page,
+        page_size=page_size,
+        q=q,
+        is_active=is_active,
+        category_id=category_id,
+    )
 
 
 @router.post(
