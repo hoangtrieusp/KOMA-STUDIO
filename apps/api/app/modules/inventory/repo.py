@@ -18,31 +18,111 @@ def _as_dict(value: Any) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------- balances
+async def list_physical_warehouses(conn: asyncpg.Connection) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT id, code, name, is_hub
+        FROM public.warehouses
+        WHERE is_virtual = FALSE
+        ORDER BY is_hub DESC, code ASC
+        """
+    )
+
+
 async def list_balances(
     conn: asyncpg.Connection,
     *,
     warehouse_id: UUID | None,
     variant_id: UUID | None,
+    q: str | None = None,
+    stock_status: str | None = None,
     limit: int,
     offset: int,
 ) -> list[asyncpg.Record]:
+    pattern = f"%{q.strip()}%" if q and q.strip() else None
     return await conn.fetch(
         """
-        SELECT b.variant_id, b.warehouse_id, w.code AS warehouse_code, v.sku,
+        SELECT b.variant_id, b.warehouse_id, w.code AS warehouse_code, w.name AS warehouse_name,
+               v.sku, p.name AS product_name, v.color, v.size,
                b.on_hand, b.reserved, b.available,
                COUNT(*) OVER () AS total
         FROM public.inventory_balances b
         JOIN public.warehouses w ON w.id = b.warehouse_id
         JOIN public.product_variants v ON v.id = b.variant_id
+        LEFT JOIN public.products p ON p.id = v.product_id
         WHERE ($1::uuid IS NULL OR b.warehouse_id = $1)
+          AND ($1::uuid IS NOT NULL OR w.is_virtual = FALSE)
           AND ($2::uuid IS NULL OR b.variant_id = $2)
-        ORDER BY w.code, v.sku
-        LIMIT $3 OFFSET $4
+          AND (
+            $3::text IS NULL
+            OR v.sku ILIKE $3
+            OR COALESCE(p.name, '') ILIKE $3
+            OR w.code ILIKE $3
+            OR w.name ILIKE $3
+          )
+          AND (
+            $4::text IS NULL
+            OR ($4 = 'ALERT' AND b.available < 5)
+            OR ($4 = 'LOW_STOCK' AND b.available > 0 AND b.available < 5)
+            OR ($4 = 'OUT_OF_STOCK' AND b.available <= 0)
+            OR ($4 = 'IN_STOCK' AND b.available >= 5)
+          )
+        ORDER BY w.is_hub DESC, w.code, v.sku
+        LIMIT $5 OFFSET $6
         """,
         warehouse_id,
         variant_id,
+        pattern,
+        stock_status,
         limit,
         offset,
+    )
+
+
+async def list_transfers(
+    conn: asyncpg.Connection,
+    *,
+    branch_id: UUID | None,
+    status: str | None,
+    limit: int,
+    offset: int,
+) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT t.id, t.transfer_code, t.status, t.note, t.created_at, t.shipped_at, t.received_at,
+               t.from_warehouse_id, fw.code AS from_warehouse_code,
+               t.to_warehouse_id, tw.code AS to_warehouse_code,
+               COUNT(*) OVER () AS total
+        FROM public.stock_transfers t
+        JOIN public.warehouses fw ON fw.id = t.from_warehouse_id
+        JOIN public.warehouses tw ON tw.id = t.to_warehouse_id
+        WHERE ($1::uuid IS NULL OR t.from_warehouse_id = $1 OR t.to_warehouse_id = $1)
+          AND ($2::text IS NULL OR t.status = $2)
+        ORDER BY t.created_at DESC
+        LIMIT $3 OFFSET $4
+        """,
+        branch_id,
+        status,
+        limit,
+        offset,
+    )
+
+
+async def get_transfers_items_batch(
+    conn: asyncpg.Connection, transfer_ids: list[UUID]
+) -> list[asyncpg.Record]:
+    if not transfer_ids:
+        return []
+    return await conn.fetch(
+        """
+        SELECT i.transfer_id, i.variant_id, v.sku,
+               i.qty_requested, i.qty_shipped, i.qty_received, i.qty_damaged
+        FROM public.stock_transfer_items i
+        JOIN public.product_variants v ON v.id = i.variant_id
+        WHERE i.transfer_id = ANY($1::uuid[])
+        ORDER BY v.sku
+        """,
+        transfer_ids,
     )
 
 

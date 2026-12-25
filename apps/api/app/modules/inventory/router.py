@@ -18,10 +18,13 @@ from app.modules.inventory.schemas import (
     AdjustmentResponse,
     BalanceListResponse,
     ModulePingResponse,
+    StockStatusFilter,
     TransferCreateRequest,
     TransferDispatchRequest,
+    TransferListResponse,
     TransferOut,
     TransferReceiveRequest,
+    WarehouseListResponse,
 )
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
@@ -72,6 +75,22 @@ async def ping() -> ModulePingResponse:
 
 
 @router.get(
+    "/warehouses",
+    operation_id="inventory_warehouses",
+    response_model=WarehouseListResponse,
+    responses=_ERR,
+)
+async def list_warehouses(
+    pool: Pool,
+    _user: Annotated[
+        CurrentUser,
+        Depends(require_roles(UserRole.SUPER_ADMIN, UserRole.STORE_MANAGER, UserRole.POS_STAFF)),
+    ],
+) -> WarehouseListResponse:
+    return await service.list_warehouses(pool)
+
+
+@router.get(
     "/balances",
     operation_id="inventory_balances",
     response_model=BalanceListResponse,
@@ -85,13 +104,41 @@ async def list_balances(
     ],
     warehouse_id: UUID | None = None,
     variant_id: UUID | None = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    stock_status: StockStatusFilter | None = None,
     page: Annotated[int, Query(ge=1, le=10_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> BalanceListResponse:
     enforce_branch_scope(user, warehouse_id)
     return await service.list_balances(
-        pool, user, warehouse_id=warehouse_id, variant_id=variant_id, page=page, page_size=page_size
+        pool,
+        user,
+        warehouse_id=warehouse_id,
+        variant_id=variant_id,
+        q=q,
+        stock_status=stock_status,
+        page=page,
+        page_size=page_size,
     )
+
+
+@router.get(
+    "/transfers",
+    operation_id="inventory_list_transfers",
+    response_model=TransferListResponse,
+    responses=_ERR,
+)
+async def list_transfers(
+    pool: Pool,
+    user: Annotated[
+        CurrentUser,
+        Depends(require_roles(UserRole.SUPER_ADMIN, UserRole.STORE_MANAGER, UserRole.POS_STAFF)),
+    ],
+    status: Annotated[str | None, Query(max_length=32)] = None,
+    page: Annotated[int, Query(ge=1, le=10_000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> TransferListResponse:
+    return await service.list_transfers(pool, user, status=status, page=page, page_size=page_size)
 
 
 @router.post(

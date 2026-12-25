@@ -964,7 +964,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Transfers */
+        get: operations["inventory_list_transfers"];
         put?: never;
         /** Create Transfer */
         post: operations["inventory_create_transfer"];
@@ -1019,6 +1020,23 @@ export interface paths {
         put?: never;
         /** Receive Transfer */
         post: operations["inventory_receive_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Warehouses */
+        get: operations["inventory_warehouses"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2528,10 +2546,16 @@ export interface components {
         BalanceOut: {
             /** Available */
             available: number;
+            /** Color */
+            color?: string | null;
             /** On Hand */
             on_hand: number;
+            /** Product Name */
+            product_name?: string | null;
             /** Reserved */
             reserved: number;
+            /** Size */
+            size?: string | null;
             /** Sku */
             sku: string;
             /**
@@ -2546,6 +2570,8 @@ export interface components {
              * Format: uuid
              */
             warehouse_id: string;
+            /** Warehouse Name */
+            warehouse_name?: string | null;
         };
         /** Body_admin_marketplace_orders_import */
         Body_admin_marketplace_orders_import: {
@@ -5254,6 +5280,17 @@ export interface components {
              */
             variant_id: string;
         };
+        /** TransferListResponse */
+        TransferListResponse: {
+            /** Items */
+            items: components["schemas"]["TransferOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
         /** TransferOpportunityItem */
         TransferOpportunityItem: {
             /** Color */
@@ -5569,6 +5606,28 @@ export interface components {
             warehouse_id: string;
             /** Warehouse Name */
             warehouse_name: string;
+        };
+        /** WarehouseListResponse */
+        WarehouseListResponse: {
+            /** Items */
+            items: components["schemas"]["WarehouseOut"][];
+        };
+        /** WarehouseOut */
+        WarehouseOut: {
+            /** Code */
+            code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Is Hub
+             * @default false
+             */
+            is_hub: boolean;
+            /** Name */
+            name: string;
         };
         /** WebhookAck */
         WebhookAck: {
@@ -8656,6 +8715,8 @@ export interface operations {
             query?: {
                 page?: number;
                 page_size?: number;
+                q?: string | null;
+                stock_status?: ("ALERT" | "LOW_STOCK" | "OUT_OF_STOCK" | "IN_STOCK") | null;
                 variant_id?: string | null;
                 warehouse_id?: string | null;
             };
@@ -8755,6 +8816,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModulePingResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    inventory_list_transfers: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                status?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Service Unavailable */
@@ -9053,6 +9201,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransferOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    inventory_warehouses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseListResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -11123,6 +11354,7 @@ export const pathsApiV1AdminMarketplaceCatalogExportGetParametersQueryFormatValu
 export const pathsApiV1AdminMarketplacePayoutsGetParametersQueryChannelAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/payouts"]["get"]["parameters"]["query"]["channel"]> = ["SHOPEE", "TIKTOK"];
 export const pathsApiV1AiRecommendationsGetParametersQuerySurfaceValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/ai/recommendations"]["get"]["parameters"]["query"]["surface"]> = ["S1", "S2", "S3", "S4"];
 export const pathsApiV1CatalogProductsGetParametersQuerySortValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/catalog/products"]["get"]["parameters"]["query"]["sort"]> = ["newest", "price_asc", "price_desc", "name"];
+export const pathsApiV1InventoryBalancesGetParametersQueryStock_statusAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/inventory/balances"]["get"]["parameters"]["query"]["stock_status"]> = ["ALERT", "LOW_STOCK", "OUT_OF_STOCK", "IN_STOCK"];
 export const absaPredictResponseInference_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AbsaPredictResponse"]["inference_mode"]> = ["onnx", "numpy_bundle", "fallback_rule", "hf_proxy", "lexical_fallback"];
 export const adjustmentRequestReason_codeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdjustmentRequest"]["reason_code"]> = ["CYCLE_COUNT", "DAMAGE_QUARANTINE", "QUARANTINE_RELEASE", "QUARANTINE_WRITE_OFF", "SHRINKAGE", "FOUND_STOCK", "CORRECTION"];
 export const adminOrderStatusUpdateRequestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminOrderStatusUpdateRequest"]["status"]> = ["DRAFT", "PENDING_PAYMENT", "CONFIRMED", "PACKING", "READY_FOR_PICKUP", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED", "RETURN_REQUESTED", "RETURNED"];

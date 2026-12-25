@@ -14,12 +14,31 @@ class ModulePingResponse(BaseModel):
     sample_price_vnd: VndAmount = 15000
 
 
+# --- Warehouses ---
+class WarehouseOut(BaseModel):
+    id: UUID
+    code: str
+    name: str
+    is_hub: bool = False
+
+
+class WarehouseListResponse(BaseModel):
+    items: list[WarehouseOut]
+
+
 # --- Balances ---
+StockStatusFilter = Literal["ALERT", "LOW_STOCK", "OUT_OF_STOCK", "IN_STOCK"]
+
+
 class BalanceOut(BaseModel):
     variant_id: UUID
     warehouse_id: UUID
     warehouse_code: str
+    warehouse_name: str | None = None
     sku: str
+    product_name: str | None = None
+    color: str | None = None
+    size: str | None = None
     on_hand: int
     reserved: int
     available: int
@@ -99,6 +118,13 @@ class TransferOut(BaseModel):
     shipped_at: datetime | None = None
     received_at: datetime | None = None
     items: list[TransferItemOut]
+
+
+class TransferListResponse(BaseModel):
+    items: list[TransferOut]
+    total: int
+    page: int
+    page_size: int
 
 
 # --- Adjustments ---
