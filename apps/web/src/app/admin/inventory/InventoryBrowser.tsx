@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ClipboardCheck,
   Download,
   FileSpreadsheet,
   PlusCircle,
@@ -17,7 +18,7 @@ import {
 } from "lucide-react";
 
 type TabMode = "balances" | "transfers";
-type StockStatusFilter = "" | "ALERT" | "OUT_OF_STOCK" | "IN_STOCK";
+type StockStatusFilter = "" | "ALERT" | "LOW_STOCK" | "OUT_OF_STOCK" | "IN_STOCK";
 type AdjustInputMode = "actual" | "delta";
 
 interface WarehouseOption {
@@ -80,6 +81,14 @@ interface TransferList {
   page_size: number;
 }
 
+interface ReceiveLineDraft {
+  variant_id: string;
+  sku: string;
+  qty_shipped: number;
+  qty_received: number;
+  qty_damaged: number;
+}
+
 const WAREHOUSE_LABELS: Record<string, string> = {
   "HUB-HCM": "Kho Tổng Thủ Đức",
   "HCM-Q1": "Chi nhánh Quận 1",
@@ -91,6 +100,7 @@ const WAREHOUSE_LABELS: Record<string, string> = {
 const STOCK_STATUS_PILLS: Array<{ value: StockStatusFilter; label: string }> = [
   { value: "", label: "Tất cả" },
   { value: "ALERT", label: "Cần nhập (< 5)" },
+  { value: "LOW_STOCK", label: "Sắp hết (1–4)" },
   { value: "OUT_OF_STOCK", label: "Hết hàng (= 0)" },
   { value: "IN_STOCK", label: "Đủ hàng (≥ 5)" },
 ];
@@ -270,6 +280,13 @@ export function InventoryBrowser() {
   const [activeTransfer, setActiveTransfer] = useState<TransferOut | null>(null);
   const [didAutoOpenTransfer, setDidAutoOpenTransfer] = useState(false);
 
+  // Receiving inspection modal state
+  const [receiveTarget, setReceiveTarget] = useState<TransferOut | null>(null);
+  const [receiveLines, setReceiveLines] = useState<ReceiveLineDraft[]>([]);
+  const [receiveNote, setReceiveNote] = useState("");
+  const [receiveBusy, setReceiveBusy] = useState(false);
+  const [receiveError, setReceiveError] = useState<string | null>(null);
+
   // Adjustment modal state
   const [adjustTarget, setAdjustTarget] = useState<BalanceItem | null>(null);
   const [adjustMode, setAdjustMode] = useState<AdjustInputMode>("actual");
@@ -310,7 +327,7 @@ export function InventoryBrowser() {
           setPendingWarehouseCode("");
         }
       } catch {
-        // Fallback: warehouses will also populate from balance items if endpoint unavailable
+        // Fallback: warehouses populate from balance items
       }
     }
     void loadWarehouses();
@@ -460,6 +477,48 @@ export function InventoryBrowser() {
     return () => window.clearTimeout(timer);
   }, [didAutoOpenTransfer, qpAction, qpVariantId, qpSku, qpFromCode, qpToCode, qpQty, warehouses]);
 
+  const balanceItems = useMemo(() => balanceData?.items ?? [], [balanceData]);
+  const balanceTotal = balanceData?.total ?? 0;
+  const balanceTotalPages = balanceData
+    ? Math.max(1, Math.ceil(balanceData.total / balanceData.page_size))
+    : 1;
+
+  const transferItems = useMemo(() => transferData?.items ?? [], [transferData]);
+  const transferTotal = transferData?.total ?? 0;
+  const transferTotalPages = transferData
+    ? Math.max(1, Math.ceil(transferData.total / transferData.page_size))
+    : 1;
+
+  const balanceKpis = useMemo(() => {
+    let totalOnHand = 0;
+    let totalReserved = 0;
+    let alertCount = 0;
+    let outCount = 0;
+    for (const it of balanceItems) {
+      totalOnHand += it.on_hand;
+      totalReserved += it.reserved;
+      if (it.available <= 0) {
+        outCount += 1;
+        alertCount += 1;
+      } else if (it.available < 5) {
+        alertCount += 1;
+      }
+    }
+    return { totalOnHand, totalReserved, alertCount, outCount };
+  }, [balanceItems]);
+
+  const transferKpis = useMemo(() => {
+    let draftCount = 0;
+    let inTransitCount = 0;
+    let receivedCount = 0;
+    for (const trf of transferItems) {
+      if (trf.status === "DRAFT" || trf.status === "PENDING") draftCount += 1;
+      else if (trf.status === "IN_TRANSIT") inTransitCount += 1;
+      else if (trf.status === "RECEIVED" || trf.status === "PARTIAL_RECEIVED") receivedCount += 1;
+    }
+    return { draftCount, inTransitCount, receivedCount };
+  }, [transferItems]);
+
   function handleSwitchTab(next: TabMode) {
     if (next === tab) return;
     reqSeqRef.current += 1;
@@ -481,6 +540,21 @@ export function InventoryBrowser() {
     setTransferError(null);
     setActiveTransfer(null);
     setTransferModalOpen(true);
+  }
+
+  function openReceiveModal(trf: TransferOut) {
+    setReceiveTarget(trf);
+    setReceiveLines(
+      trf.items.map((it) => ({
+        variant_id: it.variant_id,
+        sku: it.sku,
+        qty_shipped: it.qty_shipped || it.qty_requested,
+        qty_received: it.qty_shipped || it.qty_requested,
+        qty_damaged: 0,
+      })),
+    );
+    setReceiveNote("");
+    setReceiveError(null);
   }
 
   function openAdjustForRow(item: BalanceItem) {
@@ -662,6 +736,72 @@ export function InventoryBrowser() {
     }
   }
 
+  async function handleSubmitReceiveInspection(e: React.FormEvent) {
+    e.preventDefault();
+    if (!receiveTarget) return;
+    setReceiveError(null);
+
+    for (const line of receiveLines) {
+      if (line.qty_received < 0 || line.qty_damaged < 0) {
+        setReceiveError(`Số lượng nhận và hư hỏng của mã ${line.sku} không được âm.`);
+        return;
+      }
+      if (line.qty_received + line.qty_damaged > line.qty_shipped) {
+        setReceiveError(
+          `Tổng nhận (${line.qty_received}) + hư hỏng (${line.qty_damaged}) của mã ${line.sku} vượt quá số đã xuất (${line.qty_shipped}).`,
+        );
+        return;
+      }
+    }
+
+    setReceiveBusy(true);
+    try {
+      const res = await fetch(
+        `/api/backend/api/v1/inventory/transfers/${encodeURIComponent(receiveTarget.id)}/receive`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            items: receiveLines.map((l) => ({
+              variant_id: l.variant_id,
+              qty_received: l.qty_received,
+              qty_damaged: l.qty_damaged,
+            })),
+            note: receiveNote.trim(),
+          }),
+        },
+      );
+      const body = (await res.json().catch(() => null)) as
+        | TransferOut
+        | { detail?: string; error?: { message?: string } }
+        | null;
+      if (!res.ok) {
+        const raw =
+          (body && "error" in body && body.error?.message) ||
+          (body && "detail" in body && body.detail) ||
+          "";
+        setReceiveError(
+          translateApiError(String(raw), "Không thể hoàn tất kiểm nhận phiếu điều chuyển."),
+        );
+        return;
+      }
+      const updated = body as TransferOut;
+      setNotice(
+        updated.status === "PARTIAL_RECEIVED"
+          ? `Đã ghi nhận nhận một phần cho phiếu ${updated.transfer_code ?? updated.id.slice(0, 8)} và cập nhật tồn kho đích.`
+          : `Đã kiểm nhận đủ hàng cho phiếu ${updated.transfer_code ?? updated.id.slice(0, 8)} và cộng tồn kho đích.`,
+      );
+      setReceiveTarget(null);
+      if (tab === "balances") void loadBalances();
+      else void loadTransfers();
+    } catch {
+      setReceiveError("Không thể kết nối máy chủ.");
+    } finally {
+      setReceiveBusy(false);
+    }
+  }
+
   async function handleAdjustmentSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!adjustTarget) return;
@@ -711,8 +851,7 @@ export function InventoryBrowser() {
   }
 
   function handleExportBalancesCsv() {
-    const items = balanceData?.items ?? [];
-    if (items.length === 0) return;
+    if (balanceItems.length === 0) return;
     const headers = [
       "Mã SKU",
       "Tên sản phẩm",
@@ -724,7 +863,7 @@ export function InventoryBrowser() {
       "Khả dụng",
       "Trạng thái",
     ];
-    const rows = items.map((it) => {
+    const rows = balanceItems.map((it) => {
       const variantLabel = [it.color, it.size].filter(Boolean).join(" / ");
       const statusText = stockBadge(it.available).label;
       return [
@@ -750,20 +889,127 @@ export function InventoryBrowser() {
     URL.revokeObjectURL(url);
   }
 
-  const balanceItems = balanceData?.items ?? [];
-  const balanceTotal = balanceData?.total ?? 0;
-  const balanceTotalPages = balanceData
-    ? Math.max(1, Math.ceil(balanceData.total / balanceData.page_size))
-    : 1;
-
-  const transferItems = transferData?.items ?? [];
-  const transferTotal = transferData?.total ?? 0;
-  const transferTotalPages = transferData
-    ? Math.max(1, Math.ceil(transferData.total / transferData.page_size))
-    : 1;
+  function handleExportTransfersCsv() {
+    if (transferItems.length === 0) return;
+    const headers = [
+      "Mã phiếu",
+      "Trạng thái",
+      "Kho xuất",
+      "Kho nhận",
+      "Mã SKU",
+      "SL yêu cầu",
+      "SL đã xuất",
+      "SL đã nhận",
+      "SL hư hỏng",
+      "Ngày tạo",
+      "Ngày xuất",
+      "Ngày nhận",
+      "Ghi chú",
+    ];
+    const rows: string[] = [];
+    for (const trf of transferItems) {
+      const lines = trf.items.length > 0 ? trf.items : [];
+      for (const it of lines) {
+        rows.push(
+          [
+            escapeCsvCell(trf.transfer_code ?? trf.id.slice(0, 8)),
+            escapeCsvCell(TRANSFER_STATUS_LABELS[trf.status] ?? trf.status),
+            escapeCsvCell(getWarehouseLabel(trf.from_warehouse_code)),
+            escapeCsvCell(getWarehouseLabel(trf.to_warehouse_code)),
+            escapeCsvCell(it.sku),
+            escapeCsvCell(it.qty_requested),
+            escapeCsvCell(it.qty_shipped),
+            escapeCsvCell(it.qty_received),
+            escapeCsvCell(it.qty_damaged),
+            escapeCsvCell(formatDateTimeVi(trf.created_at)),
+            escapeCsvCell(formatDateTimeVi(trf.shipped_at)),
+            escapeCsvCell(formatDateTimeVi(trf.received_at)),
+            escapeCsvCell(trf.note),
+          ].join(","),
+        );
+      }
+    }
+    const csv = `\uFEFF${headers.map(escapeCsvCell).join(",")}\r\n${rows.join("\r\n")}`;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `phieu-dieu-chuyen-koma-trang-${transferPage}-${stamp}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <div className="space-y-4">
+      {/* Adaptive 4-card KPI Summary Strip */}
+      {tab === "balances" ? (
+        <section
+          aria-label="Tổng quan tồn kho chi nhánh"
+          className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        >
+          <div className="rounded-xl border border-stone-200 bg-white p-3.5">
+            <p className="text-[11px] font-medium text-stone-500">Tổng dòng SKU-Kho</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-stone-950">
+              {formatViNumber(balanceTotal)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-stone-200 bg-white p-3.5">
+            <p className="text-[11px] font-medium text-stone-500">Tồn thực trang hiện tại</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-stone-950">
+              {formatViNumber(balanceKpis.totalOnHand)}
+              <span className="ml-1 text-xs font-normal text-stone-500">sp</span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-sky-200/80 bg-sky-50/40 p-3.5">
+            <p className="text-[11px] font-medium text-sky-800">Đang giữ chỗ (đơn chờ)</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-sky-900">
+              {formatViNumber(balanceKpis.totalReserved)}
+              <span className="ml-1 text-xs font-normal text-sky-700">sp</span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-3.5">
+            <p className="text-[11px] font-medium text-amber-800">Cảnh báo sắp hết / hết</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-amber-900">
+              {formatViNumber(balanceKpis.alertCount)}
+              <span className="ml-1.5 text-xs font-normal text-red-700">
+                ({formatViNumber(balanceKpis.outCount)} hết hàng)
+              </span>
+            </p>
+          </div>
+        </section>
+      ) : (
+        <section
+          aria-label="Tổng quan phiếu điều chuyển"
+          className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        >
+          <div className="rounded-xl border border-stone-200 bg-white p-3.5">
+            <p className="text-[11px] font-medium text-stone-500">Tổng phiếu điều chuyển</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-stone-950">
+              {formatViNumber(transferTotal)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-3.5">
+            <p className="text-[11px] font-medium text-amber-800">Chờ xuất kho</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-amber-900">
+              {formatViNumber(transferKpis.draftCount)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-sky-200/80 bg-sky-50/40 p-3.5">
+            <p className="text-[11px] font-medium text-sky-800">Đang vận chuyển</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-sky-900">
+              {formatViNumber(transferKpis.inTransitCount)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5">
+            <p className="text-[11px] font-medium text-emerald-800">Đã nhận / một phần</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-emerald-900">
+              {formatViNumber(transferKpis.receivedCount)}
+            </p>
+          </div>
+        </section>
+      )}
+
       {/* Top tab bar & refresh */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl border border-stone-200 bg-white p-1">
@@ -791,14 +1037,27 @@ export function InventoryBrowser() {
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => (tab === "balances" ? void loadBalances() : void loadTransfers())}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
-        >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          Làm mới
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {tab === "transfers" ? (
+            <button
+              type="button"
+              disabled={transferItems.length === 0}
+              onClick={handleExportTransfersCsv}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Xuất CSV phiếu chuyển
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => (tab === "balances" ? void loadBalances() : void loadTransfers())}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            Làm mới
+          </button>
+        </div>
       </div>
 
       {/* Filter toolbar */}
@@ -916,7 +1175,7 @@ export function InventoryBrowser() {
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-800 hover:bg-stone-100 disabled:opacity-40"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Xuất trang hiện tại (.csv)
+                Xuất CSV tồn kho
               </button>
               <a
                 href="/api/analytics/export/transfers"
@@ -1106,10 +1365,10 @@ export function InventoryBrowser() {
         </p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
-          <table className="w-full min-w-[780px] text-sm">
+          <table className="w-full min-w-[820px] text-sm">
             <thead>
               <tr className="border-b border-stone-200 bg-stone-50/70 text-left text-xs text-stone-500">
-                <th className="px-4 py-2.5 font-medium">Mã phiếu / Ngày tạo</th>
+                <th className="px-4 py-2.5 font-medium">Mã phiếu &amp; Mốc thời gian</th>
                 <th className="px-4 py-2.5 font-medium">Tuyến điều chuyển</th>
                 <th className="px-4 py-2.5 font-medium">Chi tiết hàng hóa</th>
                 <th className="px-4 py-2.5 font-medium">Trạng thái</th>
@@ -1122,14 +1381,24 @@ export function InventoryBrowser() {
                 const badgeCls =
                   TRANSFER_STATUS_BADGE[trf.status] ?? "border-stone-200 bg-stone-100 text-stone-700";
                 return (
-                  <tr key={trf.id} className="hover:bg-stone-50/70">
+                  <tr key={trf.id} className="align-top hover:bg-stone-50/70">
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="font-mono text-xs font-semibold text-stone-900">
                         {trf.transfer_code ?? trf.id.slice(0, 8)}
                       </div>
                       <div className="mt-0.5 text-[11px] text-stone-500">
-                        {formatDateTimeVi(trf.created_at)}
+                        Tạo: {formatDateTimeVi(trf.created_at)}
                       </div>
+                      {trf.shipped_at ? (
+                        <div className="text-[10px] text-sky-700">
+                          Xuất: {formatDateTimeVi(trf.shipped_at)}
+                        </div>
+                      ) : null}
+                      {trf.received_at ? (
+                        <div className="text-[10px] text-emerald-700">
+                          Nhận: {formatDateTimeVi(trf.received_at)}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 text-xs text-stone-800">
                       <div className="flex items-center gap-1.5 font-medium">
@@ -1138,7 +1407,7 @@ export function InventoryBrowser() {
                         <span>{getWarehouseLabel(trf.to_warehouse_code)}</span>
                       </div>
                       {trf.note ? (
-                        <div className="mt-0.5 text-[11px] text-stone-500 line-clamp-1">
+                        <div className="mt-0.5 text-[11px] text-stone-500 line-clamp-2">
                           {trf.note}
                         </div>
                       ) : null}
@@ -1146,9 +1415,16 @@ export function InventoryBrowser() {
                     <td className="px-4 py-3 text-xs">
                       <div className="space-y-0.5 font-mono text-[11px] text-stone-700">
                         {trf.items.slice(0, 3).map((it) => (
-                          <div key={it.variant_id}>
-                            {it.sku}: YC {it.qty_requested} · Xuất {it.qty_shipped} · Nhận{" "}
-                            {it.qty_received}
+                          <div key={it.variant_id} className="flex flex-wrap items-center gap-1.5">
+                            <span>
+                              {it.sku}: YC {it.qty_requested} · Xuất {it.qty_shipped} · Nhận{" "}
+                              {it.qty_received}
+                            </span>
+                            {it.qty_damaged > 0 ? (
+                              <span className="rounded bg-red-100 px-1.5 py-0.5 font-sans text-[10px] font-medium text-red-700">
+                                Hư hỏng: {it.qty_damaged}
+                              </span>
+                            ) : null}
                           </div>
                         ))}
                         {trf.items.length > 3 ? (
@@ -1176,11 +1452,11 @@ export function InventoryBrowser() {
                       ) : trf.status === "IN_TRANSIT" ? (
                         <button
                           type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleTransferStep(trf.id, "receive", false)}
-                          className="min-h-[30px] rounded-lg bg-emerald-700 px-3 text-[11px] font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
+                          onClick={() => openReceiveModal(trf)}
+                          className="inline-flex min-h-[30px] items-center gap-1 rounded-lg bg-emerald-700 px-3 text-[11px] font-medium text-white hover:bg-emerald-600"
                         >
-                          {isBusy ? "Đang xử lý…" : "Xác nhận nhận hàng"}
+                          <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                          Kiểm &amp; nhận hàng
                         </button>
                       ) : (
                         <span className="text-xs text-stone-400">—</span>
@@ -1442,6 +1718,144 @@ export function InventoryBrowser() {
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Modal: Kiểm nhận hàng chuyển kho (hỗ trợ nhận thiếu / hư hỏng) */}
+      {receiveTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="receive-modal-title"
+          onClick={() => setReceiveTarget(null)}
+        >
+          <div
+            className="w-full max-w-xl rounded-2xl border border-stone-200 bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="receive-modal-title" className="text-base font-semibold text-stone-900">
+                  Kiểm nhận hàng chuyển kho
+                </h2>
+                <p className="mt-0.5 text-xs text-stone-500">
+                  Phiếu{" "}
+                  <span className="font-mono font-medium text-stone-800">
+                    {receiveTarget.transfer_code ?? receiveTarget.id.slice(0, 8)}
+                  </span>{" "}
+                  · {getWarehouseLabel(receiveTarget.from_warehouse_code)} →{" "}
+                  {getWarehouseLabel(receiveTarget.to_warehouse_code)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiveTarget(null)}
+                className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                aria-label="Đóng"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {receiveError ? (
+              <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
+                {receiveError}
+              </p>
+            ) : null}
+
+            <form onSubmit={(e) => void handleSubmitReceiveInspection(e)} className="mt-4 space-y-4">
+              <div className="max-h-64 overflow-y-auto rounded-xl border border-stone-200">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">Mã SKU</th>
+                      <th className="px-3 py-2 text-right font-medium">Đã xuất</th>
+                      <th className="px-3 py-2 text-right font-medium">Nhận đạt chuẩn</th>
+                      <th className="px-3 py-2 text-right font-medium">Hư hỏng</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {receiveLines.map((line, idx) => (
+                      <tr key={line.variant_id}>
+                        <td className="px-3 py-2 font-mono font-medium text-stone-900">
+                          {line.sku}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-stone-600">
+                          {line.qty_shipped}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <input
+                            type="number"
+                            min={0}
+                            max={line.qty_shipped}
+                            value={line.qty_received}
+                            onChange={(e) => {
+                              const val = Math.max(0, Number(e.target.value) || 0);
+                              setReceiveLines((prev) =>
+                                prev.map((it, i) =>
+                                  i === idx ? { ...it, qty_received: val } : it,
+                                ),
+                              );
+                            }}
+                            aria-label={`Số lượng nhận đạt chuẩn ${line.sku}`}
+                            className="w-20 rounded-md border border-stone-300 px-2 py-1 text-right font-mono text-xs"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <input
+                            type="number"
+                            min={0}
+                            max={line.qty_shipped}
+                            value={line.qty_damaged}
+                            onChange={(e) => {
+                              const val = Math.max(0, Number(e.target.value) || 0);
+                              setReceiveLines((prev) =>
+                                prev.map((it, i) =>
+                                  i === idx ? { ...it, qty_damaged: val } : it,
+                                ),
+                              );
+                            }}
+                            aria-label={`Số lượng hư hỏng ${line.sku}`}
+                            className="w-20 rounded-md border border-stone-300 px-2 py-1 text-right font-mono text-xs"
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <label className="block text-xs font-medium text-stone-700">
+                Ghi chú kiểm nhận tại kho đích
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={receiveNote}
+                  onChange={(e) => setReceiveNote(e.target.value)}
+                  placeholder="VD: Đã kiểm đếm đủ số lượng, bao bì nguyên vẹn"
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs text-stone-900"
+                />
+              </label>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReceiveTarget(null)}
+                  className="min-h-[38px] rounded-lg border border-stone-300 px-4 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={receiveBusy}
+                  className="min-h-[38px] rounded-lg bg-emerald-700 px-4 text-xs font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
+                >
+                  {receiveBusy ? "Đang xác nhận…" : "Xác nhận nhập kho đích"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       ) : null}
