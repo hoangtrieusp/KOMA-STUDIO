@@ -2004,6 +2004,12 @@ export interface components {
             /** Is Active */
             is_active: boolean;
             /**
+             * Max Sale Price Vnd
+             * Format: int64
+             * @default 0
+             */
+            max_sale_price_vnd: number;
+            /**
              * Min Sale Price Vnd
              * Format: int64
              */
@@ -2014,6 +2020,11 @@ export interface components {
             slug: string;
             /** Spu Code */
             spu_code: string;
+            /**
+             * Total Available Stock
+             * @default 0
+             */
+            total_available_stock: number;
             /** Variant Count */
             variant_count: number;
             /** Variants */
@@ -2021,6 +2032,16 @@ export interface components {
         };
         /** AdminProductListResponse */
         AdminProductListResponse: {
+            /**
+             * Active Total
+             * @default 0
+             */
+            active_total: number;
+            /**
+             * Hidden Total
+             * @default 0
+             */
+            hidden_total: number;
             /** Items */
             items: components["schemas"]["AdminProductItem"][];
             /** Page */
@@ -2031,6 +2052,11 @@ export interface components {
             total: number;
             /** Total Pages */
             total_pages: number;
+            /**
+             * Total Variants
+             * @default 0
+             */
+            total_variants: number;
         };
         /** AdminProductUpdateRequest */
         AdminProductUpdateRequest: {
@@ -2167,6 +2193,11 @@ export interface components {
         };
         /** AdminVariantItem */
         AdminVariantItem: {
+            /**
+             * Available Stock
+             * @default 0
+             */
+            available_stock: number;
             /** Color */
             color: string;
             /** Ean13 */
@@ -6845,6 +6876,8 @@ export interface operations {
     admin_products_list: {
         parameters: {
             query?: {
+                category_id?: string | null;
+                is_active?: boolean | null;
                 page?: number;
                 page_size?: number;
                 q?: string | null;

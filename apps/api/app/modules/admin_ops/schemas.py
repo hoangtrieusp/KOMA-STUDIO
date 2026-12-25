@@ -321,6 +321,7 @@ class AdminVariantItem(BaseModel):
     sale_price_vnd: VndAmount
     unit_cost_vnd: VndAmount
     is_active: bool
+    available_stock: int = 0
 
 
 class AdminProductItem(BaseModel):
@@ -335,6 +336,8 @@ class AdminProductItem(BaseModel):
     is_active: bool
     variant_count: int
     min_sale_price_vnd: VndAmount
+    max_sale_price_vnd: VndAmount = 0
+    total_available_stock: int = 0
     created_at: datetime
     variants: list[AdminVariantItem] = Field(default_factory=list)
 
@@ -345,6 +348,9 @@ class AdminProductListResponse(BaseModel):
     page_size: int
     total: int
     total_pages: int
+    active_total: int = 0
+    hidden_total: int = 0
+    total_variants: int = 0
 
 
 class AdminProductCreateRequest(BaseModel):

@@ -877,6 +877,15 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "max_sale_price_vnd": {
+            "default": 0,
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Max Sale Price Vnd",
+            "type": "integer",
+            "x-currency": "VND"
+          },
           "min_sale_price_vnd": {
             "format": "int64",
             "maximum": 9007199254740991.0,
@@ -896,6 +905,11 @@
           "spu_code": {
             "title": "Spu Code",
             "type": "string"
+          },
+          "total_available_stock": {
+            "default": 0,
+            "title": "Total Available Stock",
+            "type": "integer"
           },
           "variant_count": {
             "title": "Variant Count",
@@ -926,6 +940,16 @@
       },
       "AdminProductListResponse": {
         "properties": {
+          "active_total": {
+            "default": 0,
+            "title": "Active Total",
+            "type": "integer"
+          },
+          "hidden_total": {
+            "default": 0,
+            "title": "Hidden Total",
+            "type": "integer"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AdminProductItem"
@@ -947,6 +971,11 @@
           },
           "total_pages": {
             "title": "Total Pages",
+            "type": "integer"
+          },
+          "total_variants": {
+            "default": 0,
+            "title": "Total Variants",
             "type": "integer"
           }
         },
@@ -1285,6 +1314,11 @@
       },
       "AdminVariantItem": {
         "properties": {
+          "available_stock": {
+            "default": 0,
+            "title": "Available Stock",
+            "type": "integer"
+          },
           "color": {
             "title": "Color",
             "type": "string"
@@ -11675,6 +11709,39 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "is_active",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Active"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
             }
           }
         ],
