@@ -182,6 +182,31 @@ export function AdminTopBar() {
           )}
         </div>
       </div>
+
+      <nav
+        aria-label="Điều hướng quản trị di động"
+        className="flex items-center gap-1.5 overflow-x-auto border-t border-stone-100 px-4 py-2 md:hidden"
+      >
+        {ADMIN_NAV_LINKS.map((item) => {
+          const isActive = item.exact
+            ? pathname === item.href
+            : Boolean(pathname?.startsWith(item.href));
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive ? "page" : undefined}
+              className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 ${
+                isActive
+                  ? "bg-stone-900 text-stone-50"
+                  : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+              }`}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }
