@@ -11,11 +11,13 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from app.core.config import get_settings
+from app.core.deps import CurrentUser, get_current_user
 from app.main import create_app
 from app.modules.ai_inference.circuit_breaker import AsyncCircuitBreaker
 from app.modules.ai_inference.hf_client import EMBEDDING_DIM
 from app.modules.ai_inference.image_guard import detect_image_mime
 from fastapi.testclient import TestClient
+from koma_contracts import UserRole
 
 ADMIN_SECRET = "dev-admin-secret-change-me"
 PRODUCT_A = UUID("11111111-1111-4111-8111-111111111111")
@@ -141,6 +143,7 @@ def _build_client(
     state: dict[str, Any] | None = None,
     hf_handler: Any = None,
     hf_url: str = "https://mock-hf.space",
+    current_user: CurrentUser | None = None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> tuple[TestClient, FakePool]:
     monkeypatch.setenv("ADMIN_SECRET", ADMIN_SECRET)
@@ -148,6 +151,8 @@ def _build_client(
     get_settings.cache_clear()
 
     app = create_app(enable_lifespan=False)
+    if current_user is not None:
+        app.dependency_overrides[get_current_user] = lambda: current_user
     pool = FakePool(state=state)
     app.state.pool = pool
     if hf_handler is not None:
@@ -291,7 +296,17 @@ def test_m1_visual_search_guards_and_fallback(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_m2_forecast_batch_and_fallback_and_404(monkeypatch: pytest.MonkeyPatch) -> None:
-    client_batch, _ = _build_client(state={"has_m2_insight": True}, monkeypatch=monkeypatch)
+    admin_user = CurrentUser(
+        user_id=UUID("99999999-9999-4999-8999-999999999999"),
+        email="admin@koma.studio",
+        role=UserRole.SUPER_ADMIN,
+        branch_id=None,
+        warehouse_code=None,
+        token_version=1,
+    )
+    client_batch, _ = _build_client(
+        state={"has_m2_insight": True}, current_user=admin_user, monkeypatch=monkeypatch
+    )
     r1 = client_batch.get(f"/api/v1/ai/forecast/{PRODUCT_A}")
     assert r1.status_code == 200
     d1 = r1.json()
@@ -300,7 +315,9 @@ def test_m2_forecast_batch_and_fallback_and_404(monkeypatch: pytest.MonkeyPatch)
     assert d1["forecast_28d_q50"] == 25
     assert isinstance(d1["projected_revenue_q50_vnd"], int)
 
-    client_fb, _ = _build_client(state={"has_m2_insight": False}, monkeypatch=monkeypatch)
+    client_fb, _ = _build_client(
+        state={"has_m2_insight": False}, current_user=admin_user, monkeypatch=monkeypatch
+    )
     r2 = client_fb.get(f"/api/v1/ai/forecast/{PRODUCT_A}")
     assert r2.status_code == 200
     d2 = r2.json()
@@ -460,3 +477,23 @@ def test_m5_absa_predict_and_atomic_persist(monkeypatch: pytest.MonkeyPatch) -> 
     assert pool.state["tx_count"] == 1
     assert pool.state["absa_upserts"] == 1
     assert pool.state["qc_upserts"] == 5
+
+
+def test_m2_forecast_requires_admin_or_manager_rbac(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = _build_client(state={"has_m2_insight": True}, monkeypatch=monkeypatch)
+    assert client.get(f"/api/v1/ai/forecast/{PRODUCT_A}").status_code == 401
+
+    customer = CurrentUser(
+        user_id=UUID("88888888-8888-4888-8888-888888888888"),
+        email="customer@koma.studio",
+        role=UserRole.CUSTOMER,
+        branch_id=None,
+        warehouse_code=None,
+        token_version=1,
+    )
+    client_customer, _ = _build_client(
+        state={"has_m2_insight": True},
+        current_user=customer,
+        monkeypatch=monkeypatch,
+    )
+    assert client_customer.get(f"/api/v1/ai/forecast/{PRODUCT_A}").status_code == 403

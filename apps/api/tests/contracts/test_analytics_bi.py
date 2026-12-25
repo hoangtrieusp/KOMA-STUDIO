@@ -9,8 +9,10 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from app.core.deps import CurrentUser, get_current_user
 from app.main import create_app
 from fastapi.testclient import TestClient
+from koma_contracts import UserRole
 
 WH_HCM_ID = UUID("11111111-1111-4111-8111-111111111111")
 WH_HN_ID = UUID("22222222-2222-4222-8222-222222222222")
@@ -342,6 +344,22 @@ class FakePool:
         yield FakeConnection(self.query_log)
 
 
+
+ADMIN_TEST_USER = CurrentUser(
+    user_id=UUID("99999999-9999-4999-8999-999999999999"),
+    email="admin@koma.studio",
+    role=UserRole.SUPER_ADMIN,
+    branch_id=None,
+    warehouse_code=None,
+    token_version=1,
+)
+
+
+def _with_admin_auth(app: Any) -> Any:
+    app.dependency_overrides[get_current_user] = lambda: ADMIN_TEST_USER
+    return app
+
+
 @pytest.fixture
 def fake_pool() -> FakePool:
     return FakePool()
@@ -349,7 +367,7 @@ def fake_pool() -> FakePool:
 
 @pytest.fixture
 def client(fake_pool: FakePool) -> TestClient:
-    app = create_app(enable_lifespan=False)
+    app = _with_admin_auth(create_app(enable_lifespan=False))
     app.state.pool = fake_pool
     return TestClient(app)
 
@@ -472,7 +490,7 @@ def test_security_health_returns_alerts_chain_and_rss_limit(client: TestClient) 
 
 
 def test_overview_returns_503_when_pool_is_none() -> None:
-    app = create_app(enable_lifespan=False)
+    app = _with_admin_auth(create_app(enable_lifespan=False))
     app.state.pool = None
     test_client = TestClient(app)
 
@@ -703,7 +721,7 @@ def test_invariant_1_channel_reconciliation_and_cm1_labeling() -> None:
     from app.modules.analytics_bi.service import clear_analytics_cache
 
     clear_analytics_cache()
-    app = create_app(enable_lifespan=False)
+    app = _with_admin_auth(create_app(enable_lifespan=False))
     app.state.pool = _SinglePassPool(prev_order_count=0)
     tc = TestClient(app)
 
@@ -729,7 +747,7 @@ def test_invariant_2_hub_hcm_pos_is_strictly_zero() -> None:
     from app.modules.analytics_bi.service import clear_analytics_cache
 
     clear_analytics_cache()
-    app = create_app(enable_lifespan=False)
+    app = _with_admin_auth(create_app(enable_lifespan=False))
     app.state.pool = _SinglePassPool(zero_for_hub_pos=True)
     tc = TestClient(app)
 
@@ -756,7 +774,7 @@ def test_invariant_3_pop_zero_baseline_has_no_nan_or_infinity() -> None:
     from app.modules.analytics_bi.service import clear_analytics_cache
 
     clear_analytics_cache()
-    app = create_app(enable_lifespan=False)
+    app = _with_admin_auth(create_app(enable_lifespan=False))
     app.state.pool = _SinglePassPool(prev_order_count=0)
     tc = TestClient(app)
 
@@ -779,7 +797,7 @@ def test_invariant_4_filter_cross_product_and_cache_isolation() -> None:
 
     clear_analytics_cache()
     pool = _SinglePassPool(prev_order_count=0)
-    app = create_app(enable_lifespan=False)
+    app = _with_admin_auth(create_app(enable_lifespan=False))
     app.state.pool = pool
     tc = TestClient(app)
 
@@ -817,7 +835,7 @@ def test_invariant_5_csv_formula_neutralization_and_security_headers() -> None:
         assert sanitize_csv_cell(payload).startswith("'")
 
     clear_analytics_cache()
-    app = create_app(enable_lifespan=False)
+    app = _with_admin_auth(create_app(enable_lifespan=False))
     app.state.pool = _SinglePassPool(malicious_product_name='=HYPERLINK("http://evil","Click")')
     tc = TestClient(app)
     secret = get_settings().admin_secret.get_secret_value()
@@ -850,7 +868,7 @@ def test_invariant_6_merchandising_payload_bound_and_cursor_pagination() -> None
     from app.modules.analytics_bi.service import clear_analytics_cache
 
     clear_analytics_cache()
-    app = create_app(enable_lifespan=False)
+    app = _with_admin_auth(create_app(enable_lifespan=False))
     app.state.pool = _SinglePassPool()
     tc = TestClient(app)
 
@@ -883,7 +901,7 @@ def test_invariant_6_merchandising_payload_bound_and_cursor_pagination() -> None
 
 def test_invariant_7_fail_closed_authz_and_rfc9457_problem_details() -> None:
     """Group 7: Fail-closed 401 on CSV exports and RFC 9457 problem+json on bad params."""
-    app = create_app(enable_lifespan=False)
+    app = _with_admin_auth(create_app(enable_lifespan=False))
     app.state.pool = _SinglePassPool()
     tc = TestClient(app)
 
@@ -915,3 +933,65 @@ def test_invariant_7_fail_closed_authz_and_rfc9457_problem_details() -> None:
         for key in ("type", "title", "status", "detail", "instance", "request_id"):
             assert key in body, f"Missing RFC 9457 key {key} in {body}"
         assert body["status"] == 400
+
+
+def test_analytics_bi_endpoints_reject_unauthenticated_and_customer(
+    fake_pool: FakePool,
+) -> None:
+    """All 6 BI read endpoints must fail-closed (401 unauth, 403 CUSTOMER)."""
+    bi_paths = [
+        "/api/v1/analytics/overview",
+        "/api/v1/analytics/funnel",
+        "/api/v1/analytics/forecast",
+        "/api/v1/analytics/security-health",
+        "/api/v1/analytics/voc-qc",
+        "/api/v1/analytics/merchandising",
+    ]
+
+    app_unauth = create_app(enable_lifespan=False)
+    app_unauth.state.pool = fake_pool
+    tc_unauth = TestClient(app_unauth)
+    for path in bi_paths:
+        res = tc_unauth.get(path)
+        assert res.status_code == 401, f"{path} expected 401 unauth, got {res.status_code}"
+
+    customer = CurrentUser(
+        user_id=UUID("88888888-8888-4888-8888-888888888888"),
+        email="customer@koma.studio",
+        role=UserRole.CUSTOMER,
+        branch_id=None,
+        warehouse_code=None,
+        token_version=1,
+    )
+    app_customer = create_app(enable_lifespan=False)
+    app_customer.state.pool = fake_pool
+    app_customer.dependency_overrides[get_current_user] = lambda: customer
+    tc_customer = TestClient(app_customer)
+    for path in bi_paths:
+        res = tc_customer.get(path)
+        assert res.status_code == 403, f"{path} expected 403 CUSTOMER, got {res.status_code}"
+
+
+def test_analytics_overview_locks_store_manager_to_assigned_warehouse(
+    fake_pool: FakePool,
+) -> None:
+    """STORE_MANAGER cannot override warehouse_code to query another branch."""
+    manager = CurrentUser(
+        user_id=UUID("77777777-7777-4777-8777-777777777777"),
+        email="manager@koma.studio",
+        role=UserRole.STORE_MANAGER,
+        branch_id=WH_HCM_ID,
+        warehouse_code="HCM-Q1",
+        token_version=1,
+    )
+    app = create_app(enable_lifespan=False)
+    app.state.pool = fake_pool
+    app.dependency_overrides[get_current_user] = lambda: manager
+    tc = TestClient(app)
+
+    res = tc.get(
+        "/api/v1/analytics/overview",
+        params={"warehouse_code": "HN-HK"},
+    )
+    assert res.status_code == 200
+    assert res.json()["warehouse_code"] == "HCM-Q1"

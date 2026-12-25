@@ -8,10 +8,10 @@ from uuid import UUID
 import asyncpg
 import httpx
 from fastapi import APIRouter, Depends, File, Header, Query, Request, UploadFile
-from koma_contracts import ErrorCode, ErrorEnvelope
+from koma_contracts import ErrorCode, ErrorEnvelope, UserRole
 
 from app.core.config import get_settings
-from app.core.deps import get_db_pool, raise_api_error, require_admin_secret
+from app.core.deps import get_db_pool, raise_api_error, require_admin_secret, require_roles
 from app.core.rate_limit import create_rate_limiter
 from app.modules.ai_inference.circuit_breaker import AsyncCircuitBreaker
 from app.modules.ai_inference.hf_client import M1HuggingFaceClient
@@ -158,11 +158,19 @@ async def visual_search(
     )
 
 
+_require_forecast_access = require_roles(UserRole.SUPER_ADMIN, UserRole.STORE_MANAGER)
+
+
 @router.get(
     "/forecast/{product_id}",
-    dependencies=[Depends(_ai_read_rate_limit)],
+    dependencies=[Depends(_ai_read_rate_limit), Depends(_require_forecast_access)],
     response_model=ProductForecastResponse,
-    responses={404: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
 )
 async def product_forecast(
     product_id: UUID,

@@ -9,9 +9,9 @@ from typing import Annotated
 import asyncpg
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response, StreamingResponse
-from koma_contracts import ErrorEnvelope
+from koma_contracts import ErrorEnvelope, UserRole
 
-from app.core.deps import get_db_pool, require_admin_secret
+from app.core.deps import CurrentUser, get_db_pool, require_admin_secret, require_roles
 from app.core.rate_limit import create_rate_limiter
 from app.modules.analytics_bi.schemas import (
     ForecastResponse,
@@ -44,6 +44,13 @@ _analytics_read_rate_limit = create_rate_limiter(
 _analytics_export_rate_limit = create_rate_limiter(
     key_prefix="analytics_export", max_requests=15, window_seconds=60
 )
+_require_bi_access = require_roles(UserRole.SUPER_ADMIN, UserRole.STORE_MANAGER)
+
+
+def _resolve_warehouse_scope(user: CurrentUser, warehouse_code: str | None) -> str | None:
+    if user.role == UserRole.STORE_MANAGER and user.warehouse_code:
+        return user.warehouse_code
+    return warehouse_code
 
 
 @router.get(
@@ -61,10 +68,16 @@ async def ping() -> ModulePingResponse:
     dependencies=[Depends(_analytics_read_rate_limit)],
     operation_id="analytics_overview",
     response_model=OverviewResponse,
-    responses={400: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+    responses={
+        400: {"model": ErrorEnvelope},
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
 )
 async def analytics_overview(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    user: Annotated[CurrentUser, Depends(_require_bi_access)],
     start_date: Annotated[date | None, Query()] = None,
     end_date: Annotated[date | None, Query()] = None,
     channel: Annotated[str | None, Query(max_length=32)] = None,
@@ -75,16 +88,21 @@ async def analytics_overview(
         start_date=start_date,
         end_date=end_date,
         channel=channel,
-        warehouse_code=warehouse_code,
+        warehouse_code=_resolve_warehouse_scope(user, warehouse_code),
     )
 
 
 @router.get(
     "/funnel",
-    dependencies=[Depends(_analytics_read_rate_limit)],
+    dependencies=[Depends(_analytics_read_rate_limit), Depends(_require_bi_access)],
     operation_id="analytics_funnel",
     response_model=FunnelResponse,
-    responses={400: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+    responses={
+        400: {"model": ErrorEnvelope},
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
 )
 async def analytics_funnel(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
@@ -105,26 +123,35 @@ async def analytics_funnel(
     dependencies=[Depends(_analytics_read_rate_limit)],
     operation_id="analytics_forecast",
     response_model=ForecastResponse,
-    responses={503: {"model": ErrorEnvelope}},
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
 )
 async def analytics_forecast(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    user: Annotated[CurrentUser, Depends(_require_bi_access)],
     warehouse_code: Annotated[str | None, Query(max_length=32)] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 15,
 ) -> ForecastResponse:
     return await get_forecast_analytics(
         pool,
-        warehouse_code=warehouse_code,
+        warehouse_code=_resolve_warehouse_scope(user, warehouse_code),
         limit=limit,
     )
 
 
 @router.get(
     "/security-health",
-    dependencies=[Depends(_analytics_read_rate_limit)],
+    dependencies=[Depends(_analytics_read_rate_limit), Depends(_require_bi_access)],
     operation_id="analytics_security_health",
     response_model=SecurityHealthResponse,
-    responses={503: {"model": ErrorEnvelope}},
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
 )
 async def analytics_security_health(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
@@ -135,10 +162,14 @@ async def analytics_security_health(
 
 @router.get(
     "/voc-qc",
-    dependencies=[Depends(_analytics_read_rate_limit)],
+    dependencies=[Depends(_analytics_read_rate_limit), Depends(_require_bi_access)],
     operation_id="analytics_voc_qc",
     response_model=VocQcSummaryResponse,
-    responses={503: {"model": ErrorEnvelope}},
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
 )
 async def analytics_voc_qc(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
@@ -152,17 +183,23 @@ async def analytics_voc_qc(
     dependencies=[Depends(_analytics_read_rate_limit)],
     operation_id="analytics_merchandising",
     response_model=MerchandisingResponse,
-    responses={400: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+    responses={
+        400: {"model": ErrorEnvelope},
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
 )
 async def analytics_merchandising(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    user: Annotated[CurrentUser, Depends(_require_bi_access)],
     warehouse_code: Annotated[str | None, Query(max_length=32)] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 15,
     cursor: Annotated[str | None, Query(max_length=256)] = None,
 ) -> MerchandisingResponse:
     return await get_merchandising_analytics(
         pool,
-        warehouse_code=warehouse_code,
+        warehouse_code=_resolve_warehouse_scope(user, warehouse_code),
         limit=limit,
         cursor=cursor,
     )

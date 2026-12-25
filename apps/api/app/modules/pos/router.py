@@ -98,8 +98,14 @@ async def exchange(
     return await service.exchange(pool, user, order_id, body)
 
 
+_shift_summary_limit = create_rate_limiter(
+    key_prefix="pos_shift_summary", max_requests=30, window_seconds=60
+)
+
+
 @router.get(
     "/shift-summary",
+    dependencies=[Depends(_shift_summary_limit)],
     operation_id="pos_shift_summary",
     response_model=ShiftSummaryResponse,
     responses=_ERR,
