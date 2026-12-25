@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -142,7 +143,7 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
   const aspects = [...(data.aspect_scorecard ?? [])].sort((a, b) => b.pos_pct - a.pos_pct);
   const alerts = data.qc_alerts ?? [];
   const bestAspect = aspects[0];
-  const weakestAspect = aspects[aspects.length - 1];
+  const weakestAspect = [...aspects].sort((a, b) => b.neg_pct - a.neg_pct)[0];
 
   return (
     <div className={`space-y-6 transition-opacity ${isLoading ? "opacity-60" : "opacity-100"}`}>
@@ -318,11 +319,25 @@ export function VocQcTab({ enabled }: VocQcTabProps) {
                         chưa hài lòng ({formatInt(alert.n_neg)}/{formatInt(alert.n_active)} đánh giá)
                       </p>
                     </div>
-                    <span
-                      className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${levelMeta.badgeClass}`}
-                    >
-                      {levelMeta.label}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${levelMeta.badgeClass}`}
+                      >
+                        {levelMeta.label}
+                      </span>
+                      <Link
+                        href="/admin/qc"
+                        className="inline-flex min-h-[30px] items-center rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-medium text-stone-800 hover:bg-stone-100"
+                      >
+                        Xử lý QC
+                      </Link>
+                      <Link
+                        href="/admin/products"
+                        className="inline-flex min-h-[30px] items-center rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-stone-600 hover:bg-stone-100"
+                      >
+                        Xem sản phẩm
+                      </Link>
+                    </div>
                   </div>
 
                   {visibleReviews.length > 0 ? (

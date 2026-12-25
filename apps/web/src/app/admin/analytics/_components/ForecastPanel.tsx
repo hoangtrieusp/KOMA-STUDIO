@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Building2, TrendingUp } from "lucide-react";
 import { fetchForecastV2 } from "@/lib/analytics/client";
-import type { ForecastResponseV2, WarehouseCode } from "@/lib/analytics/contracts";
+import type { AnalyticsQueryFilters, ForecastResponseV2, WarehouseCode } from "@/lib/analytics/contracts";
 import { formatInt, formatVndCompact } from "@/lib/analytics/format";
 import { AnalyticsApiError, isAbortError, type ProblemDetails } from "@/lib/analytics/problem";
+import { ExportButtons } from "./ExportButtons";
 import { ProblemBanner } from "./ProblemBanner";
 
 interface ForecastPanelProps {
+  filters: AnalyticsQueryFilters;
   warehouseCode?: WarehouseCode;
   enabled: boolean;
 }
@@ -68,7 +70,7 @@ function toProblemDetails(err: unknown): ProblemDetails {
   };
 }
 
-export function ForecastPanel({ warehouseCode, enabled }: ForecastPanelProps) {
+export function ForecastPanel({ filters, warehouseCode, enabled }: ForecastPanelProps) {
   const [data, setData] = useState<ForecastResponseV2 | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<ProblemDetails | null>(null);
@@ -230,7 +232,10 @@ export function ForecastPanel({ warehouseCode, enabled }: ForecastPanelProps) {
               Ưu tiên xếp hàng cần nhập gấp lên đầu · Mặc định ẩn nhóm An toàn để tập trung xử lý
             </p>
           </div>
+          <ExportButtons filters={filters} mode="po" compact />
+        </div>
 
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <div
             className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl bg-stone-100 p-1"
             role="group"

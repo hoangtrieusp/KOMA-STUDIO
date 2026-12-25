@@ -8,6 +8,8 @@ import type { AnalyticsQueryFilters } from "@/lib/analytics/contracts";
 
 interface ExportButtonsProps {
   filters: AnalyticsQueryFilters;
+  mode?: "all" | "po" | "transfers";
+  compact?: boolean;
 }
 
 interface ExportFeedback {
@@ -22,7 +24,7 @@ function parseFilename(contentDisposition: string | null, fallback: string): str
   return match?.[1]?.trim() || fallback;
 }
 
-export function ExportButtons({ filters }: ExportButtonsProps) {
+export function ExportButtons({ filters, mode = "all", compact = false }: ExportButtonsProps) {
   const [busyKind, setBusyKind] = useState<"po" | "transfers" | null>(null);
   const [feedback, setFeedback] = useState<ExportFeedback | null>(null);
 
@@ -103,27 +105,37 @@ export function ExportButtons({ filters }: ExportButtonsProps) {
     }
   }
 
+  const showPo = mode === "all" || mode === "po";
+  const showTransfers = mode === "all" || mode === "transfers";
+  const btnClass = compact
+    ? "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:opacity-60"
+    : "inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:opacity-60";
+
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Xuất báo cáo CSV">
-        <button
-          type="button"
-          disabled={busyKind !== null}
-          onClick={() => void handleExport("po")}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:opacity-60"
-        >
-          <Download className="h-4 w-4" aria-hidden="true" />
-          {busyKind === "po" ? "Đang tải..." : "Xuất đề xuất nhập hàng"}
-        </button>
-        <button
-          type="button"
-          disabled={busyKind !== null}
-          onClick={() => void handleExport("transfers")}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:opacity-60"
-        >
-          <Download className="h-4 w-4" aria-hidden="true" />
-          {busyKind === "transfers" ? "Đang tải..." : "Xuất phiếu điều chuyển"}
-        </button>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Xuất báo cáo">
+        {showPo ? (
+          <button
+            type="button"
+            disabled={busyKind !== null}
+            onClick={() => void handleExport("po")}
+            className={btnClass}
+          >
+            <Download className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} aria-hidden="true" />
+            {busyKind === "po" ? "Đang tải..." : "Xuất đề xuất nhập hàng"}
+          </button>
+        ) : null}
+        {showTransfers ? (
+          <button
+            type="button"
+            disabled={busyKind !== null}
+            onClick={() => void handleExport("transfers")}
+            className={btnClass}
+          >
+            <Download className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} aria-hidden="true" />
+            {busyKind === "transfers" ? "Đang tải..." : "Xuất phiếu điều chuyển"}
+          </button>
+        ) : null}
       </div>
 
       {feedback ? (

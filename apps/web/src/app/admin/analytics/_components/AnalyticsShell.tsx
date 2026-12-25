@@ -5,7 +5,6 @@ import { useAnalyticsFilters } from "../_hooks/useAnalyticsFilters";
 import { useDeadStockCursor } from "../_hooks/useDeadStockCursor";
 import { useOverviewData } from "../_hooks/useOverviewData";
 import { DeadStockPanel } from "./DeadStockPanel";
-import { ExportButtons } from "./ExportButtons";
 import { FilterBar } from "./FilterBar";
 import { ForecastPanel } from "./ForecastPanel";
 import { GrowthTab } from "./GrowthTab";
@@ -49,7 +48,6 @@ export function AnalyticsShell({ lockedWarehouseCode }: AnalyticsShellProps) {
             Tổng quan kinh doanh đa kênh
           </h1>
         </div>
-        <ExportButtons filters={filters} />
       </header>
 
       <FilterBar
@@ -90,10 +88,12 @@ export function AnalyticsShell({ lockedWarehouseCode }: AnalyticsShellProps) {
       {merchandisingEnabled ? (
         <div className="space-y-6">
           <ForecastPanel
+            filters={filters}
             warehouseCode={filters.warehouse_code}
             enabled={merchandisingEnabled}
           />
           <DeadStockPanel
+            filters={filters}
             state={deadStock.state}
             onRetryInitial={deadStock.loadInitial}
             onLoadMore={deadStock.loadMore}

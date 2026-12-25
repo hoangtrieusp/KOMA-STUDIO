@@ -24,6 +24,13 @@ const SOURCE_LABELS: Record<string, string> = {
   shopee: "Shopee",
 };
 
+const WAREHOUSE_DISPLAY_NAME: Record<string, string> = {
+  "HUB-HCM": "Kho Tổng Thủ Đức",
+  "HCM-Q1": "Chi nhánh Quận 1",
+  "HCM-TD": "Chi nhánh Thủ Đức",
+  "HN-CG": "Chi nhánh Cầu Giấy",
+};
+
 function formatSourceLabel(raw: string): string {
   const key = raw.trim().toLowerCase();
   if (SOURCE_LABELS[key]) return SOURCE_LABELS[key];
@@ -327,47 +334,59 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-stone-900">
-                Chỉ số ROPO — Xem Online, Nhận &amp; Mua Tại Cửa Hàng
+                Kết nối mua sắm trực tuyến và cửa hàng
               </h2>
               <p className="mt-0.5 text-xs text-stone-500">
-                Đo lường đơn Click &amp; Collect (BOPIS) và khách xem sản phẩm trực tuyến rồi hoàn tất nhận/mua tại cửa hàng trong 30 ngày
+                Theo dõi đơn đặt trực tuyến nhận tại chi nhánh và khách xem trên web rồi mua trực tiếp tại quầy trong 30 ngày
               </p>
             </div>
-            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 ring-1 ring-amber-200">
-              Omnichannel ROPO
+            <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-stone-700">
+              Đa kênh trực tuyến – cửa hàng
             </span>
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
-              <p className="text-xs font-medium text-stone-500">Đơn Click &amp; Collect (BOPIS)</p>
+              <p className="text-xs font-medium text-stone-500">Đơn đặt web, nhận tại cửa hàng</p>
               <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-stone-900">
                 {formatInt(data.ropo_summary.bopis_orders ?? 0)}
               </p>
               <p className="mt-1 text-xs text-stone-600">
                 Doanh thu: <strong>{formatVnd(data.ropo_summary.bopis_revenue_vnd ?? 0)}</strong> ·{" "}
-                {formatPct(data.ropo_summary.bopis_share_of_web_pct ?? 0, 1)} đơn Web
+                {formatPct(data.ropo_summary.bopis_share_of_web_pct ?? 0, 1)} tổng đơn web
               </p>
             </div>
 
             <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
-              <p className="text-xs font-medium text-stone-500">Đơn ROPO (xem Web → mua/nhận CH)</p>
-              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700">
+              <p className="text-xs font-medium text-stone-500">Đơn xem web rồi mua tại quầy</p>
+              <p
+                className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
+                  (data.ropo_summary.ropo_assisted_orders ?? 0) > 0
+                    ? "text-emerald-700"
+                    : "text-stone-500"
+                }`}
+              >
                 {formatInt(data.ropo_summary.ropo_assisted_orders ?? 0)}
               </p>
               <p className="mt-1 text-xs text-stone-600">
-                Doanh thu ROPO:{" "}
-                <strong>{formatVnd(data.ropo_summary.ropo_assisted_revenue_vnd ?? 0)}</strong>
+                {(data.ropo_summary.ropo_assisted_orders ?? 0) > 0 ? (
+                  <>
+                    Doanh thu:{" "}
+                    <strong>{formatVnd(data.ropo_summary.ropo_assisted_revenue_vnd ?? 0)}</strong>
+                  </>
+                ) : (
+                  "Chưa có đơn tại quầy gắn phiên xem web trong kỳ"
+                )}
               </p>
             </div>
 
             <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
-              <p className="text-xs font-medium text-stone-500">Tỷ lệ chuyển đổi ROPO</p>
+              <p className="text-xs font-medium text-stone-500">Tỷ lệ chuyển đổi sang mua tại quầy</p>
               <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-stone-900">
                 {formatPct(data.ropo_summary.ropo_conversion_rate_pct ?? 0, 2)}
               </p>
               <p className="mt-1 text-xs text-stone-600">
-                Trên tổng khách/phiên xem sản phẩm trực tuyến trong kỳ
+                Tính trên tổng phiên xem sản phẩm trực tuyến trong kỳ
               </p>
             </div>
           </div>
@@ -377,17 +396,17 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
               <table className="w-full min-w-[540px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-stone-200 text-xs text-stone-500">
-                    <th className="py-2 pr-3 font-medium">Chi nhánh nhận / mua</th>
-                    <th className="px-3 py-2 text-right font-medium">Đơn Click &amp; Collect</th>
-                    <th className="px-3 py-2 text-right font-medium">Doanh thu BOPIS</th>
-                    <th className="py-2 pl-3 text-right font-medium">Đơn ROPO hỗ trợ</th>
+                    <th className="py-2 pr-3 font-medium">Chi nhánh</th>
+                    <th className="px-3 py-2 text-right font-medium">Đơn nhận tại cửa hàng</th>
+                    <th className="px-3 py-2 text-right font-medium">Doanh thu nhận tại cửa hàng</th>
+                    <th className="py-2 pl-3 text-right font-medium">Đơn xem web, mua tại quầy</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {(data.ropo_summary.branch_breakdown ?? []).map((b) => (
                     <tr key={b.warehouse_code} className="hover:bg-stone-50">
                       <td className="py-2.5 pr-3 font-medium text-stone-900">
-                        {b.warehouse_name}{" "}
+                        {WAREHOUSE_DISPLAY_NAME[b.warehouse_code] ?? b.warehouse_name}{" "}
                         <span className="ml-1 text-xs font-normal text-stone-500">
                           ({b.warehouse_code})
                         </span>
@@ -398,7 +417,11 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums text-stone-800">
                         {formatVnd(b.bopis_revenue_vnd)}
                       </td>
-                      <td className="py-2.5 pl-3 text-right font-mono font-semibold tabular-nums text-emerald-700">
+                      <td
+                        className={`py-2.5 pl-3 text-right font-mono font-semibold tabular-nums ${
+                          b.ropo_assisted_orders > 0 ? "text-emerald-700" : "text-stone-400"
+                        }`}
+                      >
                         {formatInt(b.ropo_assisted_orders)}
                       </td>
                     </tr>
