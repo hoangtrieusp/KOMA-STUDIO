@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Cpu, Eye, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, Cpu, Eye, Filter, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { fetchSecurityHealthV2 } from "@/lib/analytics/client";
 import type { AnomalyAlertItemV2, SecurityHealthResponseV2 } from "@/lib/analytics/contracts";
 import { formatInt, formatPct } from "@/lib/analytics/format";
 import { AnalyticsApiError, isAbortError, type ProblemDetails } from "@/lib/analytics/problem";
 import { ProblemBanner } from "./ProblemBanner";
+import { RiskCharts } from "./RiskCharts";
 
 interface RiskTabProps {
   enabled: boolean;
@@ -173,7 +174,25 @@ export function RiskTab({ enabled }: RiskTabProps) {
   const [pendingAlertId, setPendingAlertId] = useState<string | null>(null);
   const [selectedAlert, setSelectedAlert] = useState<AnomalyAlertItemV2 | null>(null);
   const [feedback, setFeedback] = useState<TriageFeedback | null>(null);
+  const [selectedSeverity, setSelectedSeverity] = useState<string | null>(null);
+  const [selectedAnomalyType, setSelectedAnomalyType] = useState<string | null>(null);
   const seqRef = useRef(0);
+
+  const filteredAlerts = useMemo(() => {
+    if (!data) return [];
+    return data.alerts.filter((alert) => {
+      if (selectedSeverity && (alert.severity ?? "").toUpperCase() !== selectedSeverity) {
+        return false;
+      }
+      if (
+        selectedAnomalyType &&
+        alert.anomaly_type.trim().toLowerCase() !== selectedAnomalyType
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [data, selectedSeverity, selectedAnomalyType]);
 
   const retry = useCallback(() => setReloadToken((n) => n + 1), []);
 
@@ -378,18 +397,89 @@ export function RiskTab({ enabled }: RiskTabProps) {
         </div>
       </div>
 
+      <RiskCharts
+        alerts={data.alerts}
+        severityCounts={data.severity_counts}
+        openAlertsCount={data.open_alerts_count}
+        selectedSeverity={selectedSeverity}
+        selectedAnomalyType={selectedAnomalyType}
+        onToggleSeverity={(sev) => setSelectedSeverity((cur) => (cur === sev ? null : sev))}
+        onToggleAnomalyType={(type) =>
+          setSelectedAnomalyType((cur) => (cur === type ? null : type))
+        }
+        formatAnomalyLabel={formatAnomalyType}
+      />
+
       <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-stone-900">Cảnh báo đơn hàng bất thường</h2>
+            <h2 className="text-base font-semibold text-stone-900">Cảnh báo an toàn vận hành</h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Hệ thống tự động ghi nhận khi phát hiện dấu hiệu bất thường về đơn hàng, mã giảm giá hoặc tồn kho
+              Hiển thị {formatInt(filteredAlerts.length)} / {formatInt(data.alerts.length)} cảnh báo gần nhất · Bấm biểu đồ phía trên để lọc chéo
             </p>
           </div>
-          <span className="text-xs text-stone-500">
-            Hiển thị {formatInt(data.alerts.length)} cảnh báo gần nhất
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/admin/fraud"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100"
+            >
+              <span>Trung tâm chống gian lận</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+            <Link
+              href="/admin/audit"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-3 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100"
+            >
+              <span>Nhật ký kiểm toán</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
+
+        {selectedSeverity || selectedAnomalyType ? (
+          <div
+            role="region"
+            aria-label="Bộ lọc chéo cảnh báo đang áp dụng"
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-300 bg-stone-100/90 px-3.5 py-2 text-xs text-stone-800"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-stone-900">
+                <Filter className="h-3.5 w-3.5 text-stone-600" aria-hidden="true" />
+                Đang lọc chéo:
+              </span>
+              {selectedAnomalyType ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedAnomalyType(null)}
+                  className="inline-flex min-h-[26px] items-center gap-1 rounded-full bg-stone-900 px-2.5 py-0.5 font-medium text-white hover:bg-stone-700"
+                >
+                  <span>Nhóm: {formatAnomalyType(selectedAnomalyType)}</span>
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              ) : null}
+              {selectedSeverity ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedSeverity(null)}
+                  className="inline-flex min-h-[26px] items-center gap-1 rounded-full bg-stone-900 px-2.5 py-0.5 font-medium text-white hover:bg-stone-700"
+                >
+                  <span>Mức độ: {SEVERITY_LABEL[selectedSeverity] ?? selectedSeverity}</span>
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSeverity(null);
+                setSelectedAnomalyType(null);
+              }}
+              className="inline-flex min-h-[26px] items-center rounded-lg border border-stone-300 bg-white px-2.5 font-medium text-stone-700 hover:bg-stone-50 hover:text-stone-900"
+            >
+              Xóa bộ lọc
+            </button>
+          </div>
+        ) : null}
 
         {feedback ? (
           <div
@@ -426,7 +516,7 @@ export function RiskTab({ enabled }: RiskTabProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
-              {data.alerts.map((alert) => {
+              {filteredAlerts.map((alert) => {
                 const badgeClass =
                   SEVERITY_BADGE[alert.severity?.toUpperCase?.() ?? ""] ??
                   "bg-stone-100 text-stone-800";
@@ -481,10 +571,26 @@ export function RiskTab({ enabled }: RiskTabProps) {
                   </tr>
                 );
               })}
-              {data.alerts.length === 0 ? (
+              {filteredAlerts.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-6 text-center text-sm text-stone-500">
-                    Hiện không có cảnh báo gian lận nào đang mở.
+                    {data.alerts.length > 0 ? (
+                      <div className="flex flex-col items-center gap-2">
+                        <span>Không có cảnh báo nào khớp bộ lọc chéo đang chọn.</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSeverity(null);
+                            setSelectedAnomalyType(null);
+                          }}
+                          className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-100"
+                        >
+                          Xóa bộ lọc
+                        </button>
+                      </div>
+                    ) : (
+                      "Hiện không có cảnh báo gian lận nào đang mở."
+                    )}
                   </td>
                 </tr>
               ) : null}
@@ -545,10 +651,10 @@ export function RiskTab({ enabled }: RiskTabProps) {
                   <span>{formatAlertContext(selectedAlert) || "Hệ thống vận hành"}</span>
                   {selectedAlert.order_code ? (
                     <Link
-                      href="/admin/orders"
+                      href={`/admin/orders?q=${encodeURIComponent(selectedAlert.order_code)}`}
                       className="text-xs font-semibold text-stone-900 underline hover:text-stone-600"
                     >
-                      Mở trang Đơn hàng →
+                      Mở đơn {selectedAlert.order_code} →
                     </Link>
                   ) : null}
                 </dd>
