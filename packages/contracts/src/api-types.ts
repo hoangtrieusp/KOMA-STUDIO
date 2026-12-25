@@ -90,6 +90,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/dashboard-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Dashboard Summary Endpoint */
+        get: operations["admin_dashboard_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/marketing/notifications": {
         parameters: {
             query?: never;
@@ -1802,6 +1819,26 @@ export interface components {
             /** Warehouse Id */
             warehouse_id?: string | null;
         };
+        /** AdminDashboardSummaryResponse */
+        AdminDashboardSummaryResponse: {
+            /** Channels */
+            channels: components["schemas"]["DashboardChannelItem"][];
+            /** Days */
+            days: number;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            kpis: components["schemas"]["DashboardKpis"];
+            /** Low Stock Items */
+            low_stock_items: components["schemas"]["DashboardLowStockItem"][];
+            /** Recent Orders */
+            recent_orders: components["schemas"]["DashboardRecentOrderItem"][];
+            todo: components["schemas"]["DashboardTodoCounts"];
+            /** Warehouse Scope */
+            warehouse_scope?: string | null;
+        };
         /** AdminMutationResponse */
         AdminMutationResponse: {
             /** Audit Event Hash */
@@ -3212,6 +3249,99 @@ export interface components {
              * Format: date
              */
             revenue_date: string;
+        };
+        /** DashboardChannelItem */
+        DashboardChannelItem: {
+            /** Channel */
+            channel: string;
+            /** Net Revenue Vnd */
+            net_revenue_vnd: number;
+            /** Orders Count */
+            orders_count: number;
+            /** Share Pct */
+            share_pct: number;
+        };
+        /** DashboardKpis */
+        DashboardKpis: {
+            /** Active Vouchers Count */
+            active_vouchers_count: number;
+            /** Aov Vnd */
+            aov_vnd: number;
+            /** Net Revenue Vnd */
+            net_revenue_vnd: number;
+            /** Orders Count */
+            orders_count: number;
+            /** Orders Delta Pct */
+            orders_delta_pct?: number | null;
+            /** Prev Net Revenue Vnd */
+            prev_net_revenue_vnd: number;
+            /** Prev Orders Count */
+            prev_orders_count: number;
+            /** Return Rate Pct */
+            return_rate_pct: number;
+            /** Returns Count */
+            returns_count: number;
+            /** Revenue Delta Pct */
+            revenue_delta_pct?: number | null;
+        };
+        /** DashboardLowStockItem */
+        DashboardLowStockItem: {
+            /** Available Qty */
+            available_qty: number;
+            /** Color */
+            color?: string | null;
+            /** Product Name */
+            product_name: string;
+            /** Size */
+            size?: string | null;
+            /** Sku */
+            sku: string;
+            /** Warehouse Code */
+            warehouse_code: string;
+            /** Warehouse Name */
+            warehouse_name: string;
+        };
+        /** DashboardRecentOrderItem */
+        DashboardRecentOrderItem: {
+            /** Channel */
+            channel: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Name */
+            customer_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Order Code */
+            order_code: string;
+            /** Payment Status */
+            payment_status: string;
+            /** Status */
+            status: string;
+            /** Total Vnd */
+            total_vnd: number;
+            /** Warehouse Code */
+            warehouse_code: string;
+        };
+        /** DashboardTodoCounts */
+        DashboardTodoCounts: {
+            /** Draft Transfers */
+            draft_transfers: number;
+            /** High Qc Alerts */
+            high_qc_alerts: number;
+            /** Low Stock Skus */
+            low_stock_skus: number;
+            /** Open Fraud Alerts */
+            open_fraud_alerts: number;
+            /** Pending Orders */
+            pending_orders: number;
+            /** Pending Returns */
+            pending_returns: number;
         };
         /** DeadStockItem */
         DeadStockItem: {
@@ -6129,6 +6259,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEventListResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_dashboard_summary: {
+        parameters: {
+            query?: {
+                days?: 1 | 7 | 30;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDashboardSummaryResponse"];
                 };
             };
             /** @description Forbidden */
@@ -11726,6 +11905,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
+export const pathsApiV1AdminDashboardSummaryGetParametersQueryDaysValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/dashboard-summary"]["get"]["parameters"]["query"]["days"]> = [1, 7, 30];
 export const pathsApiV1AdminMarketplaceCatalogExportGetParametersQueryChannelValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/catalog-export"]["get"]["parameters"]["query"]["channel"]> = ["SHOPEE", "TIKTOK"];
 export const pathsApiV1AdminMarketplaceCatalogExportGetParametersQueryFormatValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/catalog-export"]["get"]["parameters"]["query"]["format"]> = ["xlsx", "csv"];
 export const pathsApiV1AdminMarketplacePayoutsGetParametersQueryChannelAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/admin/marketplace/payouts"]["get"]["parameters"]["query"]["channel"]> = ["SHOPEE", "TIKTOK"];

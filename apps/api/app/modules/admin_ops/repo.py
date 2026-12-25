@@ -624,3 +624,191 @@ async def update_variant(
     )
     assert row is not None
     return row
+
+
+# --- Admin Home Dashboard Summary ---
+async def fetch_dashboard_kpis(
+    conn: asyncpg.Connection,
+    *,
+    days: int,
+    warehouse_id: UUID | None,
+) -> asyncpg.Record:
+    row = await conn.fetchrow(
+        """
+        SELECT
+            COALESCE(SUM(total_vnd) FILTER (
+                WHERE status <> 'CANCELLED'
+                  AND created_at >= NOW() - make_interval(days => $1)
+            ), 0)::bigint AS net_revenue_vnd,
+            COALESCE(SUM(total_vnd) FILTER (
+                WHERE status <> 'CANCELLED'
+                  AND created_at >= NOW() - make_interval(days => $1 * 2)
+                  AND created_at < NOW() - make_interval(days => $1)
+            ), 0)::bigint AS prev_net_revenue_vnd,
+            COUNT(*) FILTER (
+                WHERE status <> 'CANCELLED'
+                  AND created_at >= NOW() - make_interval(days => $1)
+            )::int AS orders_count,
+            COUNT(*) FILTER (
+                WHERE status <> 'CANCELLED'
+                  AND created_at >= NOW() - make_interval(days => $1 * 2)
+                  AND created_at < NOW() - make_interval(days => $1)
+            )::int AS prev_orders_count,
+            (
+                SELECT COUNT(*)::int
+                FROM public.returns_exchanges r
+                WHERE r.created_at >= NOW() - make_interval(days => $1)
+                  AND ($2::uuid IS NULL OR r.branch_warehouse_id = $2::uuid)
+            ) AS returns_count,
+            (
+                SELECT COUNT(*)::int
+                FROM public.vouchers v
+                WHERE v.is_active = TRUE
+                  AND v.start_at <= NOW()
+                  AND v.end_at >= NOW()
+            ) AS active_vouchers_count
+        FROM public.orders o
+        WHERE ($2::uuid IS NULL OR o.warehouse_id = $2::uuid)
+          AND o.created_at >= NOW() - make_interval(days => $1 * 2)
+        """,
+        days,
+        warehouse_id,
+    )
+    assert row is not None
+    return row
+
+
+async def fetch_dashboard_todo(
+    conn: asyncpg.Connection,
+    *,
+    warehouse_id: UUID | None,
+) -> asyncpg.Record:
+    row = await conn.fetchrow(
+        """
+        SELECT
+            (
+                SELECT COUNT(*)::int
+                FROM public.orders o
+                WHERE o.status IN ('PENDING_PAYMENT', 'CONFIRMED', 'PACKING')
+                  AND ($1::uuid IS NULL OR o.warehouse_id = $1::uuid)
+            ) AS pending_orders,
+            (
+                SELECT COUNT(*)::int
+                FROM public.returns_exchanges r
+                WHERE r.status = 'REQUESTED'
+                  AND ($1::uuid IS NULL OR r.branch_warehouse_id = $1::uuid)
+            ) AS pending_returns,
+            (
+                SELECT COUNT(*)::int
+                FROM public.inventory_balances b
+                JOIN public.warehouses w ON w.id = b.warehouse_id
+                WHERE b.available < 5
+                  AND (
+                      ($1::uuid IS NULL AND w.is_virtual = FALSE)
+                      OR b.warehouse_id = $1::uuid
+                  )
+            ) AS low_stock_skus,
+            (
+                SELECT COUNT(*)::int
+                FROM public.stock_transfers t
+                WHERE t.status = 'DRAFT'
+                  AND (
+                      $1::uuid IS NULL
+                      OR t.from_warehouse_id = $1::uuid
+                      OR t.to_warehouse_id = $1::uuid
+                  )
+            ) AS draft_transfers,
+            (
+                SELECT COUNT(*)::int
+                FROM public.anomaly_alerts a
+                WHERE a.status = 'OPEN'
+                  AND ($1::uuid IS NULL OR a.warehouse_id = $1::uuid)
+            ) AS open_fraud_alerts,
+            (
+                SELECT COUNT(*)::int
+                FROM public.product_aspect_qc_summary q
+                WHERE q.qc_alert_level <> 'OK'
+            ) AS high_qc_alerts
+        """,
+        warehouse_id,
+    )
+    assert row is not None
+    return row
+
+
+async def fetch_dashboard_channels(
+    conn: asyncpg.Connection,
+    *,
+    days: int,
+    warehouse_id: UUID | None,
+) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT
+            o.channel,
+            COUNT(*)::int AS orders_count,
+            COALESCE(SUM(o.total_vnd), 0)::bigint AS net_revenue_vnd
+        FROM public.orders o
+        WHERE o.status <> 'CANCELLED'
+          AND o.created_at >= NOW() - make_interval(days => $1)
+          AND ($2::uuid IS NULL OR o.warehouse_id = $2::uuid)
+        GROUP BY o.channel
+        ORDER BY net_revenue_vnd DESC, o.channel ASC
+        """,
+        days,
+        warehouse_id,
+    )
+
+
+async def fetch_dashboard_recent_orders(
+    conn: asyncpg.Connection,
+    *,
+    warehouse_id: UUID | None,
+    limit: int = 6,
+) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT o.id, o.order_code,
+               COALESCE(NULLIF(BTRIM(o.shipping_recipient), ''), 'Khách tại quầy') AS customer_name,
+               o.channel, w.code AS warehouse_code, o.total_vnd,
+               o.status, o.payment_status, o.created_at
+        FROM public.orders o
+        JOIN public.warehouses w ON w.id = o.warehouse_id
+        WHERE ($1::uuid IS NULL OR o.warehouse_id = $1::uuid)
+        ORDER BY o.created_at DESC, o.id DESC
+        LIMIT $2
+        """,
+        warehouse_id,
+        limit,
+    )
+
+
+async def fetch_dashboard_low_stock(
+    conn: asyncpg.Connection,
+    *,
+    warehouse_id: UUID | None,
+    limit: int = 5,
+) -> list[asyncpg.Record]:
+    return await conn.fetch(
+        """
+        SELECT v.sku,
+               COALESCE(p.name, v.sku) AS product_name,
+               v.color, v.size,
+               w.code AS warehouse_code,
+               w.name AS warehouse_name,
+               b.available AS available_qty
+        FROM public.inventory_balances b
+        JOIN public.warehouses w ON w.id = b.warehouse_id
+        JOIN public.product_variants v ON v.id = b.variant_id
+        LEFT JOIN public.products p ON p.id = v.product_id
+        WHERE b.available < 5
+          AND (
+              ($1::uuid IS NULL AND w.is_virtual = FALSE)
+              OR b.warehouse_id = $1::uuid
+          )
+        ORDER BY b.available ASC, w.is_hub DESC, v.sku ASC
+        LIMIT $2
+        """,
+        warehouse_id,
+        limit,
+    )

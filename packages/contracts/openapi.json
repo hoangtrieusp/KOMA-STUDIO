@@ -457,6 +457,68 @@
         "title": "AdminAnomalyAlertItem",
         "type": "object"
       },
+      "AdminDashboardSummaryResponse": {
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardChannelItem"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/DashboardKpis"
+          },
+          "low_stock_items": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardLowStockItem"
+            },
+            "title": "Low Stock Items",
+            "type": "array"
+          },
+          "recent_orders": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardRecentOrderItem"
+            },
+            "title": "Recent Orders",
+            "type": "array"
+          },
+          "todo": {
+            "$ref": "#/components/schemas/DashboardTodoCounts"
+          },
+          "warehouse_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Scope"
+          }
+        },
+        "required": [
+          "days",
+          "kpis",
+          "todo",
+          "channels",
+          "recent_orders",
+          "low_stock_items",
+          "generated_at"
+        ],
+        "title": "AdminDashboardSummaryResponse",
+        "type": "object"
+      },
       "AdminMutationResponse": {
         "properties": {
           "audit_event_hash": {
@@ -3840,6 +3902,252 @@
           "gross_revenue_vnd"
         ],
         "title": "DailyRevenuePoint",
+        "type": "object"
+      },
+      "DashboardChannelItem": {
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "net_revenue_vnd": {
+            "title": "Net Revenue Vnd",
+            "type": "integer"
+          },
+          "orders_count": {
+            "title": "Orders Count",
+            "type": "integer"
+          },
+          "share_pct": {
+            "title": "Share Pct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "channel",
+          "orders_count",
+          "net_revenue_vnd",
+          "share_pct"
+        ],
+        "title": "DashboardChannelItem",
+        "type": "object"
+      },
+      "DashboardKpis": {
+        "properties": {
+          "active_vouchers_count": {
+            "title": "Active Vouchers Count",
+            "type": "integer"
+          },
+          "aov_vnd": {
+            "title": "Aov Vnd",
+            "type": "integer"
+          },
+          "net_revenue_vnd": {
+            "title": "Net Revenue Vnd",
+            "type": "integer"
+          },
+          "orders_count": {
+            "title": "Orders Count",
+            "type": "integer"
+          },
+          "orders_delta_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orders Delta Pct"
+          },
+          "prev_net_revenue_vnd": {
+            "title": "Prev Net Revenue Vnd",
+            "type": "integer"
+          },
+          "prev_orders_count": {
+            "title": "Prev Orders Count",
+            "type": "integer"
+          },
+          "return_rate_pct": {
+            "title": "Return Rate Pct",
+            "type": "number"
+          },
+          "returns_count": {
+            "title": "Returns Count",
+            "type": "integer"
+          },
+          "revenue_delta_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Delta Pct"
+          }
+        },
+        "required": [
+          "net_revenue_vnd",
+          "prev_net_revenue_vnd",
+          "orders_count",
+          "prev_orders_count",
+          "aov_vnd",
+          "returns_count",
+          "return_rate_pct",
+          "active_vouchers_count"
+        ],
+        "title": "DashboardKpis",
+        "type": "object"
+      },
+      "DashboardLowStockItem": {
+        "properties": {
+          "available_qty": {
+            "title": "Available Qty",
+            "type": "integer"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "warehouse_code": {
+            "title": "Warehouse Code",
+            "type": "string"
+          },
+          "warehouse_name": {
+            "title": "Warehouse Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku",
+          "product_name",
+          "warehouse_code",
+          "warehouse_name",
+          "available_qty"
+        ],
+        "title": "DashboardLowStockItem",
+        "type": "object"
+      },
+      "DashboardRecentOrderItem": {
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "order_code": {
+            "title": "Order Code",
+            "type": "string"
+          },
+          "payment_status": {
+            "title": "Payment Status",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_vnd": {
+            "title": "Total Vnd",
+            "type": "integer"
+          },
+          "warehouse_code": {
+            "title": "Warehouse Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_code",
+          "customer_name",
+          "channel",
+          "warehouse_code",
+          "total_vnd",
+          "status",
+          "payment_status",
+          "created_at"
+        ],
+        "title": "DashboardRecentOrderItem",
+        "type": "object"
+      },
+      "DashboardTodoCounts": {
+        "properties": {
+          "draft_transfers": {
+            "title": "Draft Transfers",
+            "type": "integer"
+          },
+          "high_qc_alerts": {
+            "title": "High Qc Alerts",
+            "type": "integer"
+          },
+          "low_stock_skus": {
+            "title": "Low Stock Skus",
+            "type": "integer"
+          },
+          "open_fraud_alerts": {
+            "title": "Open Fraud Alerts",
+            "type": "integer"
+          },
+          "pending_orders": {
+            "title": "Pending Orders",
+            "type": "integer"
+          },
+          "pending_returns": {
+            "title": "Pending Returns",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pending_orders",
+          "pending_returns",
+          "low_stock_skus",
+          "draft_transfers",
+          "open_fraud_alerts",
+          "high_qc_alerts"
+        ],
+        "title": "DashboardTodoCounts",
         "type": "object"
       },
       "DeadStockItem": {
@@ -10497,6 +10805,74 @@
           }
         },
         "summary": "Audit Events Endpoint",
+        "tags": [
+          "admin_ops"
+        ]
+      }
+    },
+    "/api/v1/admin/dashboard-summary": {
+      "get": {
+        "operationId": "admin_dashboard_summary",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "enum": [
+                1,
+                7,
+                30
+              ],
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDashboardSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Admin Dashboard Summary Endpoint",
         "tags": [
           "admin_ops"
         ]
