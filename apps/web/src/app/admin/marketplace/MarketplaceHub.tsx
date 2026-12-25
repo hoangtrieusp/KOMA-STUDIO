@@ -118,7 +118,7 @@ export function MarketplaceHub() {
     setWhResult(null);
     try {
       const orderCode =
-        whOrderCode.trim() || `${whChannel === "SHOPEE" ? "SP" : "TT"}-WH-${Date.now()}`;
+        whOrderCode.trim() || `${whChannel === "SHOPEE" ? "SP" : "TT"}-WH-DEMO-001`;
       const res = await fetch("/api/backend/api/v1/admin/marketplace/webhook-simulate", {
         method: "POST",
         credentials: "include",
@@ -676,9 +676,7 @@ export function MarketplaceHub() {
                 onChange={(e) => {
                   const ch = e.target.value as Channel;
                   setWhChannel(ch);
-                  setWhOrderCode(
-                    `${ch === "SHOPEE" ? "SP" : "TT"}-WH-${Math.floor(1000 + Math.random() * 9000)}`,
-                  );
+                  setWhOrderCode(`${ch === "SHOPEE" ? "SP" : "TT"}-WH-DEMO-001`);
                 }}
                 className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
               >
