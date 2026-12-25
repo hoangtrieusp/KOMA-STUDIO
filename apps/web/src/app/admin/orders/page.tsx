@@ -18,9 +18,14 @@ export default async function AdminOrdersPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8">
       <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight">Quản lý đơn hàng và đổi trả</h1>
+        <p className="text-xs font-medium uppercase tracking-widest text-stone-400">
+          KOMA STUDIO · VẬN HÀNH ĐƠN HÀNG
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-stone-950">
+          Quản lý đơn hàng và đổi trả
+        </h1>
         <p className="mt-1 text-sm text-stone-600">
-          Xác nhận đơn COD, cập nhật trạng thái giao vận, ký số hoá đơn và duyệt yêu cầu hoàn trả.
+          Xác nhận đơn COD, điều phối đóng gói, giao vận hoặc nhận tại cửa hàng (BOPIS), theo dõi hóa đơn điện tử và duyệt yêu cầu đổi trả theo SLA 48 giờ.
         </p>
       </header>
       <Suspense fallback={<p className="text-sm text-stone-500">Đang tải danh sách đơn…</p>}>
