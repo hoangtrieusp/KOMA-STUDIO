@@ -13,6 +13,7 @@ import {
   UserRound,
   XCircle,
 } from "lucide-react";
+import { notifyAuthChanged } from "@/lib/auth-session";
 import { formatVnd } from "@/lib/format";
 
 interface SessionUser {
@@ -138,6 +139,7 @@ export function AccountPanel() {
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
     setUser(null);
+    notifyAuthChanged();
   }
 
   async function handleAnonymize(event: FormEvent<HTMLFormElement>) {

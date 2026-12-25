@@ -13,12 +13,23 @@ import {
   updateCartQty,
 } from "@/lib/cart";
 import { formatVnd } from "@/lib/format";
+import { readStoredVoucher, writeStoredVoucher } from "@/lib/voucher-storage";
 
 const FREE_SHIPPING_THRESHOLD_VND = 500_000;
 
 export function CartView() {
   const lines = useSyncExternalStore(subscribeToCart, readCart, getServerCartSnapshot);
-  const [voucher, setVoucher] = useState<AppliedVoucher | null>(null);
+  const [voucher, setVoucher] = useState<AppliedVoucher | null>(() => readStoredVoucher());
+
+  function handleApplyVoucher(next: AppliedVoucher) {
+    setVoucher(next);
+    writeStoredVoucher(next);
+  }
+
+  function handleClearVoucher() {
+    setVoucher(null);
+    writeStoredVoucher(null);
+  }
 
   if (lines.length === 0) {
     return (
@@ -95,8 +106,8 @@ export function CartView() {
         <VoucherBox
           subtotalVnd={subtotal}
           applied={voucher}
-          onApplied={setVoucher}
-          onCleared={() => setVoucher(null)}
+          onApplied={handleApplyVoucher}
+          onCleared={handleClearVoucher}
         />
         <div className="rounded-xl border border-neutral-200 bg-white p-5">
           <h2 className="text-sm font-semibold">Tóm tắt đơn hàng</h2>

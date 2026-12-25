@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, MapPin, QrCode, Sparkles, Truck } from "lucide-react";
+import { ArrowRight, MapPin, QrCode, Search, Sparkles, Truck } from "lucide-react";
 import { RecommendationsCarousel } from "@/components/ai/RecommendationsCarousel";
 import { HeroShowcase } from "@/components/storefront/HeroShowcase";
 
@@ -46,11 +46,11 @@ export default function StorefrontHomePage() {
             <h1 className="mt-3 text-3xl leading-tight font-bold tracking-tight sm:text-4xl md:text-5xl">
               Thời trang tối giản,
               <br />
-              phối bằng AI.
+              chuẩn phong cách riêng.
             </h1>
             <p className="mt-4 max-w-lg text-sm text-neutral-600 sm:text-base">
-              KOMA STUDIO là hệ thống thời trang đa kênh: mua trực tuyến, thử tại cửa hàng và nhận
-              gợi ý phong cách được cá nhân hoá cho riêng bạn.
+              KOMA STUDIO là hệ thống thời trang đa kênh: mua trực tuyến, thử trực tiếp tại cửa hàng
+              và nhận gợi ý trang phục phù hợp với gu của bạn.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
@@ -64,8 +64,8 @@ export default function StorefrontHomePage() {
                 href="/search"
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-neutral-300 px-5 text-sm font-medium text-neutral-800 transition-colors hover:bg-neutral-100"
               >
-                <Sparkles className="h-4 w-4 text-indigo-600" aria-hidden="true" />
-                Tìm kiếm bằng AI
+                <Search className="h-4 w-4 text-neutral-700" aria-hidden="true" />
+                Tìm theo ảnh & mô tả
               </Link>
               <Link
                 href="/stores"
