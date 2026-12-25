@@ -3,9 +3,11 @@ import gc
 import hashlib
 import json
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
+import httpx
 from koma_contracts import ArtifactsManifest
 
 logger = logging.getLogger(__name__)
@@ -80,6 +82,7 @@ _READY_SLOT_STATES: frozenset[str] = frozenset(
     {
         "loaded",
         "remote_hf_space",
+        "remote_hf_space_sleeping",
         "pgvector_ready",
         "db_batch_ready",
         "db_recsys_ready",
@@ -102,10 +105,39 @@ class ModelRegistry:
         self._lock = asyncio.Lock()
         self.status: dict[str, str] = {slot: "missing" for slot in MODEL_SLOTS}
         self.artifact_status: dict[str, str] = {}
+        self._hf_probe_checked_at: float = 0.0
+        self._hf_probe_state: str | None = None
 
     @property
     def models_loaded(self) -> bool:
         return bool(self.status) and all(v in _READY_SLOT_STATES for v in self.status.values())
+
+    async def probe_hf_space(
+        self,
+        http_client: httpx.AsyncClient | None,
+        hf_space_m1_url: str | None,
+        cache_ttl_sec: float = 60.0,
+    ) -> str | None:
+        """Cached lightweight upstream reachability check for HF Space M1."""
+        base = (hf_space_m1_url or "").strip().rstrip("/")
+        if not base or http_client is None:
+            return None
+        if self.status.get("m1_retrieval") not in {"remote_hf_space", "remote_hf_space_sleeping"}:
+            return self.status.get("m1_retrieval")
+        now = time.monotonic()
+        if self._hf_probe_state and (now - self._hf_probe_checked_at) < cache_ttl_sec:
+            return self._hf_probe_state
+        try:
+            res = await http_client.get(f"{base}/healthz", timeout=1.8)
+            state = "remote_hf_space" if res.status_code < 500 else "remote_hf_space_sleeping"
+        except httpx.HTTPError:
+            state = "remote_hf_space_sleeping"
+        async with self._lock:
+            self._hf_probe_checked_at = now
+            self._hf_probe_state = state
+            if self.status.get("m1_retrieval") in {"remote_hf_space", "remote_hf_space_sleeping"}:
+                self.status["m1_retrieval"] = state
+        return state
 
     async def refresh_runtime_readiness(
         self,

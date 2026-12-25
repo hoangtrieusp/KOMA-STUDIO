@@ -124,6 +124,14 @@ async def mark_attempt_failed(conn: asyncpg.Connection, attempt_id: UUID) -> Non
     )
 
 
+async def mark_attempt_cancelled(conn: asyncpg.Connection, attempt_id: UUID) -> None:
+    await conn.execute(
+        "UPDATE public.payment_attempts SET status = 'CANCELLED', updated_at = NOW() "
+        "WHERE id = $1 AND status IN ('INITIATED', 'PENDING')",
+        attempt_id,
+    )
+
+
 async def mark_attempt_succeeded(conn: asyncpg.Connection, attempt_id: UUID) -> None:
     await conn.execute(
         "UPDATE public.payment_attempts SET status = 'SUCCEEDED', paid_at = NOW(), "

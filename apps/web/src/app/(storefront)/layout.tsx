@@ -90,12 +90,28 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
           </div>
           <div>
             <p className="text-xs font-semibold tracking-wide text-neutral-600 uppercase">
-              Quyền riêng tư
+              Pháp lý &amp; Quyền riêng tư
             </p>
             <p className="mt-2 text-xs text-neutral-600">
-              Dữ liệu cá nhân được xử lý theo Luật Bảo vệ dữ liệu cá nhân 91/2025. Bạn có thể yêu
-              cầu ẩn danh hoá tài khoản bất cứ lúc nào trong mục Tài khoản.
+              Dữ liệu cá nhân được xử lý theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15.
             </p>
+            <ul className="mt-2 space-y-1 text-xs text-neutral-600">
+              <li>
+                <Link href="/privacy" className="hover:text-neutral-900 hover:underline">
+                  Chính sách Bảo vệ dữ liệu cá nhân
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms" className="hover:text-neutral-900 hover:underline">
+                  Điều khoản sử dụng &amp; Giao dịch
+                </Link>
+              </li>
+              <li>
+                <Link href="/verify" className="hover:text-neutral-900 hover:underline">
+                  Xác thực chứng từ điện tử nội bộ
+                </Link>
+              </li>
+            </ul>
           </div>
         </div>
       </footer>

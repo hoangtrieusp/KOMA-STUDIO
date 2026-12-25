@@ -17,9 +17,13 @@ from app.core.config import get_settings
 from app.core.deps import CurrentUser, raise_api_error
 from app.core.security import (
     create_access_token,
+    create_password_reset_token,
+    decode_password_reset_token,
     generate_refresh_token,
     hash_password,
     hash_refresh_token,
+    password_hash_fingerprint,
+    verify_constant_time,
     verify_password,
 )
 from app.modules.auth import repo
@@ -27,9 +31,11 @@ from app.modules.auth.schemas import (
     AnonymizeRequest,
     AuthUserResponse,
     ChangePasswordRequest,
+    ForgotPasswordRequest,
     ModulePingResponse,
     ProfileUpdateRequest,
     RegisterRequest,
+    ResetPasswordRequest,
 )
 
 logger = logging.getLogger(__name__)
@@ -345,3 +351,96 @@ async def change_password(
         if updated_row is None:
             raise_api_error(404, ErrorCode.NOT_FOUND, "Tài khoản không tồn tại.")
         return await _issue_session(conn, updated_row)
+
+
+async def request_password_reset(
+    pool: asyncpg.Pool, payload: ForgotPasswordRequest, ip_hmac: str
+) -> tuple[str, str | None, str | None]:
+    """Generate a single-use password reset link if email exists.
+
+    Returns (public_message, target_email_or_none, reset_url_or_none).
+    Never reveals whether an email is registered (anti-enumeration).
+    """
+    public_msg = (
+        "Nếu email tồn tại trong hệ thống, chúng tôi đã gửi liên kết đặt lại mật khẩu. "
+        "Liên kết có hiệu lực trong 15 phút."
+    )
+    async with pool.acquire() as conn:
+        row = await repo.get_user_by_email(conn, payload.email)
+
+    if row is None or row["is_anonymized"]:
+        logger.info(
+            "PASSWORD_RESET_IGNORED email=%s ip_hmac=%s",
+            _mask_email(payload.email),
+            ip_hmac[:12],
+        )
+        return public_msg, None, None
+
+    settings = get_settings()
+    token = create_password_reset_token(
+        user_id=row["id"],
+        token_version=int(row["token_version"] or 0),
+        password_hash=str(row["password_hash"]),
+        secret=settings.effective_jwt_secret,
+        ttl_minutes=15,
+    )
+    web_origin = (
+        settings.cors_origin_list[0].rstrip("/")
+        if settings.cors_origin_list
+        else "https://koma-studio-gold.vercel.app"
+    )
+    reset_url = f"{web_origin}/reset-password?token={token}"
+    logger.info(
+        "PASSWORD_RESET_REQUESTED email=%s ip_hmac=%s",
+        _mask_email(payload.email),
+        ip_hmac[:12],
+    )
+    return public_msg, str(row["email"]), reset_url
+
+
+async def reset_password(pool: asyncpg.Pool, payload: ResetPasswordRequest) -> None:
+    """Verify single-use reset token, update password, and revoke all active sessions."""
+    settings = get_settings()
+    claims = decode_password_reset_token(payload.token, settings.effective_jwt_secret)
+    if claims is None:
+        raise_api_error(
+            400,
+            ErrorCode.BAD_REQUEST,
+            "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.",
+        )
+
+    try:
+        user_id = UUID(str(claims["sub"]))
+        expected_tv = int(claims.get("tv", -1))
+        expected_ph = str(claims.get("ph", ""))
+    except (TypeError, ValueError):
+        raise_api_error(
+            400,
+            ErrorCode.BAD_REQUEST,
+            "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.",
+        )
+
+    async with pool.acquire() as conn:
+        row = await repo.get_user_by_id(conn, user_id)
+
+    if (
+        row is None
+        or row["is_anonymized"]
+        or int(row["token_version"] or 0) != expected_tv
+        or not verify_constant_time(
+            password_hash_fingerprint(str(row["password_hash"])),
+            expected_ph,
+        )
+    ):
+        raise_api_error(
+            400,
+            ErrorCode.BAD_REQUEST,
+            "Liên kết đặt lại mật khẩu đã được sử dụng hoặc không còn hiệu lực.",
+        )
+
+    new_hash = await _hash(payload.new_password)
+    async with pool.acquire() as conn, conn.transaction():
+        await repo.update_user_password(conn, user_id, new_hash)
+        await repo.revoke_all_refresh_tokens(conn, user_id)
+        await repo.bump_token_version(conn, user_id)
+    logger.info("PASSWORD_RESET_COMPLETED user_id=%s", str(user_id))

@@ -362,6 +362,63 @@ async def get_status(
     )
 
 
+async def get_status_by_payos_code(
+    pool: asyncpg.Pool, user: CurrentUser, payos_order_code: int
+) -> PaymentStatusResponse:
+    async with pool.acquire() as conn:
+        attempt = await repo.get_attempt_by_code(conn, payos_order_code)
+        if attempt is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, "Payment attempt not found")
+        order_id: UUID = attempt["order_id"]
+    return await get_status(pool, user, order_id)
+
+
+async def cancel_payment_by_payos_code(
+    pool: asyncpg.Pool, user: CurrentUser, payos_order_code: int
+) -> PaymentStatusResponse:
+    """Cancel an unpaid payOS payment attempt when customer returns via cancelUrl."""
+    async with pool.acquire() as conn:
+        attempt = await repo.get_attempt_by_code(conn, payos_order_code)
+        if attempt is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, "Payment attempt not found")
+        order = await repo.get_order(conn, attempt["order_id"])
+        if order is None:
+            raise_api_error(404, ErrorCode.NOT_FOUND, "Order not found")
+        if order["user_id"] != user.user_id:
+            if user.role not in _STAFF:
+                raise_api_error(404, ErrorCode.NOT_FOUND, "Order not found")
+            enforce_branch_scope(user, order["warehouse_id"])
+        order_id: UUID = order["id"]
+        attempt_id: UUID = attempt["id"]
+        should_cancel_upstream = (
+            order["payment_status"] != "PAID"
+            and attempt["status"] in ("INITIATED", "PENDING")
+            and get_settings().payment_mode == "PAYOS"
+        )
+
+    if should_cancel_upstream:
+        client_id, api_key = _setting("payos_client_id"), _setting("payos_api_key")
+        if client_id and api_key:
+            await payos.cancel_payment_link(
+                client_id=client_id,
+                api_key=api_key,
+                order_code=payos_order_code,
+            )
+
+    async with pool.acquire() as conn, conn.transaction():
+        locked_order = await repo.lock_order(conn, order_id)
+        if locked_order is not None and locked_order["payment_status"] != "PAID":
+            await repo.mark_attempt_cancelled(conn, attempt_id)
+            await _audit(
+                conn,
+                "PAYOS_LINK_CANCELLED_BY_USER",
+                order_id,
+                {"payos_order_code": payos_order_code},
+            )
+
+    return await get_status(pool, user, order_id)
+
+
 # ------------------------------------------- internal (returns, COD, POS)
 async def sync_order_refunds(conn: asyncpg.Connection, order_id: UUID) -> int:
     """Book COMPLETED returns not yet in the ledger. Idempotent; call inside a transaction.

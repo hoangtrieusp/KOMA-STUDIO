@@ -11,7 +11,7 @@ ProductSort = Literal["newest", "price_asc", "price_desc", "name"]
 
 class ModulePingResponse(BaseModel):
     module: str
-    status: str = "skeleton_ready"
+    status: str = "operational"
     sample_price_vnd: VndAmount = 15000
 
 

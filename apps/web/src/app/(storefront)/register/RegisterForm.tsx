@@ -219,8 +219,15 @@ export function RegisterForm() {
               className="mt-0.5 h-4 w-4 shrink-0"
             />
             <span>
-              Tôi đồng ý để KOMA STUDIO xử lý dữ liệu cá nhân theo Luật Bảo vệ dữ liệu cá nhân
-              91/2025. <span className="text-red-600">*</span>
+              Tôi đồng ý để KOMA STUDIO xử lý dữ liệu cá nhân theo{" "}
+              <Link href="/privacy" className="font-medium text-neutral-900 underline">
+                Chính sách Bảo vệ dữ liệu cá nhân
+              </Link>{" "}
+              (Luật 91/2025/QH15) và{" "}
+              <Link href="/terms" className="font-medium text-neutral-900 underline">
+                Điều khoản sử dụng
+              </Link>
+              . <span className="text-red-600">*</span>
             </span>
           </label>
           <label className="flex items-start gap-2.5 text-xs text-neutral-700">

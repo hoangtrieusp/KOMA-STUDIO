@@ -130,10 +130,14 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         if app.state.pool is not None:
             await app.state.pool.close()
 
+    is_prod = settings.environment == "production"
     app = FastAPI(
         title="KOMA STUDIO API",
         version="0.1.0",
         lifespan=lifespan if enable_lifespan else None,
+        docs_url=None if is_prod else "/docs",
+        redoc_url=None if is_prod else "/redoc",
+        openapi_url=None if is_prod else "/openapi.json",
         generate_unique_id_function=lambda r: f"{r.tags[0]}_{r.name}" if r.tags else r.name,
     )
 
@@ -141,6 +145,12 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
     _CSRF_EXEMPT_PREFIXES = (
         "/api/v1/payments/payos/webhook",
         "/api/v1/admin/marketplace/webhooks/",
+    )
+    _NO_STORE_PREFIXES = (
+        "/api/v1/auth/",
+        "/api/v1/admin/",
+        "/api/v1/orders/",
+        "/api/v1/payments/",
     )
     _ALLOWED_CSRF_ORIGINS = {o.rstrip("/").lower() for o in settings.cors_origin_list}
 
@@ -152,6 +162,29 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
             return f"{parsed.scheme}://{parsed.netloc}".lower()
         return None
 
+    def _apply_security_headers(response: Response, path: str, req_id: str) -> None:
+        response.headers["X-Request-ID"] = req_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-site"
+        response.headers["Permissions-Policy"] = "()"
+        if not path.startswith(("/docs", "/redoc")):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; frame-ancestors 'none'"
+            )
+        if path.startswith(_NO_STORE_PREFIXES) and "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Pragma"] = "no-cache"
+        existing_vary = response.headers.get("Vary", "")
+        vary_tokens = {t.strip().lower() for t in existing_vary.split(",") if t.strip()}
+        for needed in ("Sec-Fetch-Site", "Origin"):
+            if needed.lower() not in vary_tokens:
+                existing_vary = f"{existing_vary}, {needed}" if existing_vary else needed
+        response.headers["Vary"] = existing_vary
+        if is_prod:
+            response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+
     @app.middleware("http")
     async def _request_context_and_security_headers(
         request: Request,
@@ -162,7 +195,7 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         request.state.request_id = req_id
         token = request_id_ctx.set(req_id)
         try:
-            # Defense-in-depth CSRF Origin/Referer validation for cookie-authenticated mutations.
+            # Defense-in-depth CSRF Fetch Metadata + Origin/Referer validation for cookie mutations.
             has_session_cookie = bool(
                 request.cookies.get("koma_access_token")
                 or request.cookies.get("koma_refresh_token")
@@ -174,33 +207,43 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
                 and not has_bearer
                 and not request.url.path.startswith(_CSRF_EXEMPT_PREFIXES)
             ):
-                req_origin = _extract_origin(request.headers.get("origin")) or _extract_origin(
+                sec_fetch_site = (request.headers.get("sec-fetch-site") or "").strip().lower()
+                raw_origin = (request.headers.get("origin") or "").strip()
+                req_origin = _extract_origin(raw_origin) or _extract_origin(
                     request.headers.get("referer")
                 )
-                if req_origin is not None:
+                blocked_reason: str | None = None
+                if sec_fetch_site == "cross-site":
+                    blocked_reason = "sec_fetch_site_cross_site"
+                elif raw_origin.lower() == "null":
+                    blocked_reason = "null_origin"
+                elif req_origin is None:
+                    if is_prod and sec_fetch_site not in {"same-origin", "none"}:
+                        blocked_reason = "missing_origin_and_referer"
+                else:
                     host = (request.headers.get("host") or "").strip().lower()
                     same_host_origins = {f"http://{host}", f"https://{host}"} if host else set()
                     allowed = _ALLOWED_CSRF_ORIGINS | same_host_origins
-                    if settings.environment != "production":
+                    if not is_prod:
                         allowed |= {"http://testserver", "https://testserver"}
                     if req_origin not in allowed:
-                        logger.warning(
-                            "CSRF_ORIGIN_BLOCKED path=%s origin=%s request_id=%s",
-                            request.url.path,
-                            req_origin,
-                            req_id,
-                        )
-                        env = ErrorEnvelope(
-                            code=ErrorCode.FORBIDDEN,
-                            message="Cross-origin request blocked by CSRF policy",
-                            request_id=req_id,
-                        )
-                        response = JSONResponse(status_code=403, content=env.model_dump())
-                        response.headers["X-Request-ID"] = req_id
-                        response.headers["X-Content-Type-Options"] = "nosniff"
-                        response.headers["X-Frame-Options"] = "DENY"
-                        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-                        return response
+                        blocked_reason = f"disallowed_origin:{req_origin}"
+
+                if blocked_reason is not None:
+                    logger.warning(
+                        "CSRF_ORIGIN_BLOCKED path=%s reason=%s request_id=%s",
+                        request.url.path,
+                        blocked_reason,
+                        req_id,
+                    )
+                    env = ErrorEnvelope(
+                        code=ErrorCode.FORBIDDEN,
+                        message="Cross-origin request blocked by CSRF policy",
+                        request_id=req_id,
+                    )
+                    response = JSONResponse(status_code=403, content=env.model_dump())
+                    _apply_security_headers(response, request.url.path, req_id)
+                    return response
 
             response = await call_next(request)
         except Exception as exc:
@@ -213,12 +256,7 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
             response = JSONResponse(status_code=500, content=env.model_dump())
         finally:
             request_id_ctx.reset(token)
-        response.headers["X-Request-ID"] = req_id
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        if settings.environment == "production":
-            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        _apply_security_headers(response, request.url.path, req_id)
         return response
 
     # Registered AFTER _request_context_and_security_headers so CORSMiddleware is OUTERMOST
@@ -346,24 +384,39 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
             except Exception as exc:
                 logger.warning("Readiness DB check failed: %s", exc)
                 raw_err = "database_check_failed"
+        if registry is not None and db_ok and schema_ok:
+            ai_http_client = getattr(app.state, "ai_http_client", None)
+            await registry.probe_hf_space(ai_http_client, settings.hf_space_m1_url)
         models_loaded = registry.models_loaded if registry else False
+        hf_sleeping = (
+            registry is not None
+            and registry.status.get("m1_retrieval") == "remote_hf_space_sleeping"
+        )
         ready_base = db_ok and schema_ok
         safe_err = (
             "database_unavailable"
             if (raw_err and settings.environment == "production")
             else (redact_text(str(raw_err)) if raw_err else None)
         )
+        strict_ok = models_loaded and not hf_sleeping
+        ready_status = (
+            "ready"
+            if (ready_base and strict_ok)
+            else (
+                "degraded_ai_upstream"
+                if (ready_base and hf_sleeping)
+                else ("degraded_pre_ai" if ready_base else "unavailable")
+            )
+        )
         payload = ReadyResponse(
-            status="ready"
-            if (ready_base and models_loaded)
-            else ("degraded_pre_ai" if ready_base else "unavailable"),
+            status=ready_status,
             db_connected=db_ok,
             schema_ready=schema_ok,
             models_loaded=models_loaded,
             models=registry.status if registry else {},
             error=safe_err,
         )
-        code = 200 if (ready_base and (not strict or models_loaded)) else 503
+        code = 200 if (ready_base and (not strict or strict_ok)) else 503
         return JSONResponse(status_code=code, content=payload.model_dump())
 
     def custom_openapi() -> dict[str, Any]:

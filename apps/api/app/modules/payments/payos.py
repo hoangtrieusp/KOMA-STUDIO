@@ -87,3 +87,23 @@ async def create_payment_link(
         # Never echo the upstream body: it carries bank account numbers.
         raise_api_error(503, ErrorCode.UPSTREAM_UNAVAILABLE, "payOS could not create the link")
     return data
+
+
+async def cancel_payment_link(
+    *,
+    client_id: str,
+    api_key: str,
+    order_code: int,
+    cancellation_reason: str = "Customer cancelled payment",
+) -> bool:
+    """Best-effort payOS payment link cancellation. Never raises on upstream errors."""
+    try:
+        async with httpx.AsyncClient(base_url=PAYOS_BASE_URL, timeout=8.0) as client:
+            res = await client.post(
+                f"/v2/payment-requests/{order_code}/cancel",
+                json={"cancellationReason": cancellation_reason[:120]},
+                headers={"x-client-id": client_id, "x-api-key": api_key},
+            )
+            return res.status_code < 400
+    except httpx.HTTPError:
+        return False

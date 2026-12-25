@@ -101,3 +101,38 @@ def generate_refresh_token() -> tuple[str, str]:
 
 def hash_refresh_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def password_hash_fingerprint(password_hash: str) -> str:
+    """Short non-reversible fingerprint binding a reset token to the current password."""
+    return hashlib.sha256(password_hash.encode("utf-8")).hexdigest()[:16]
+
+
+def create_password_reset_token(
+    *,
+    user_id: UUID,
+    token_version: int,
+    password_hash: str,
+    secret: str,
+    ttl_minutes: int = 15,
+) -> str:
+    now = datetime.now(UTC)
+    payload: dict[str, Any] = {
+        "sub": str(user_id),
+        "tv": token_version,
+        "ph": password_hash_fingerprint(password_hash),
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=ttl_minutes)).timestamp()),
+        "type": "password_reset",
+    }
+    return jwt.encode(payload, f"{secret}:pwd-reset", algorithm=_JWT_ALGORITHM)
+
+
+def decode_password_reset_token(token: str, secret: str) -> dict[str, Any] | None:
+    try:
+        payload = jwt.decode(token, f"{secret}:pwd-reset", algorithms=[_JWT_ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+    if payload.get("type") != "password_reset" or not payload.get("sub") or not payload.get("ph"):
+        return None
+    return payload
