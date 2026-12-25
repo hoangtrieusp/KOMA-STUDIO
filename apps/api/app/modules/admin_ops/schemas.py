@@ -127,6 +127,37 @@ class VoucherCreateResponse(BaseModel):
     audit_event_hash: str
 
 
+class AdminVoucherItem(BaseModel):
+    id: UUID
+    code: str
+    discount_type: str
+    discount_value: VndAmount
+    min_order_vnd: VndAmount
+    max_discount_vnd: VndAmount | None = None
+    usage_limit: int | None = None
+    used_count: int = 0
+    per_user_limit: int = 1
+    start_at: datetime
+    end_at: datetime
+    is_active: bool
+
+
+class AdminVoucherListResponse(BaseModel):
+    items: list[AdminVoucherItem]
+    total: int
+
+
+class AdminVoucherStatusUpdateRequest(BaseModel):
+    is_active: bool
+
+
+class AdminVoucherStatusUpdateResponse(BaseModel):
+    id: UUID
+    code: str
+    is_active: bool
+    audit_event_hash: str
+
+
 class AffiliateCreateRequest(BaseModel):
     code: str = Field(min_length=3, max_length=32, pattern=CODE_PATTERN)
     display_name: Text = Field(min_length=1, max_length=120)
@@ -139,6 +170,37 @@ class AffiliateCreateResponse(BaseModel):
     code: str
     display_name: str
     commission_rate_bps: int
+    status: str
+    audit_event_hash: str
+
+
+AffiliateStatusLiteral = Literal["ACTIVE", "PAUSED", "SUSPENDED"]
+
+
+class AdminAffiliateItem(BaseModel):
+    id: UUID
+    code: str
+    display_name: str
+    commission_rate_bps: int
+    status: str
+    orders_count: int = 0
+    total_net_vnd: VndAmount = 0
+    total_commission_vnd: VndAmount = 0
+    created_at: datetime
+
+
+class AdminAffiliateListResponse(BaseModel):
+    items: list[AdminAffiliateItem]
+    total: int
+
+
+class AdminAffiliateStatusUpdateRequest(BaseModel):
+    status: AffiliateStatusLiteral
+
+
+class AdminAffiliateStatusUpdateResponse(BaseModel):
+    id: UUID
+    code: str
     status: str
     audit_event_hash: str
 

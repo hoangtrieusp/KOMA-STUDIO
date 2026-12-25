@@ -17,6 +17,9 @@ from app.modules.admin_ops.marketplace import (
     verify_marketplace_webhook_signature,
 )
 from app.modules.admin_ops.schemas import (
+    AdminAffiliateListResponse,
+    AdminAffiliateStatusUpdateRequest,
+    AdminAffiliateStatusUpdateResponse,
     AdminMutationResponse,
     AdminOrderListResponse,
     AdminOrderStatusUpdateRequest,
@@ -29,6 +32,9 @@ from app.modules.admin_ops.schemas import (
     AdminReturnReviewResponse,
     AdminVariantCreateRequest,
     AdminVariantUpdateRequest,
+    AdminVoucherListResponse,
+    AdminVoucherStatusUpdateRequest,
+    AdminVoucherStatusUpdateResponse,
     AffiliateCreateRequest,
     AffiliateCreateResponse,
     AnomalyAlertListResponse,
@@ -57,16 +63,20 @@ from app.modules.admin_ops.service import (
     list_admin_orders,
     list_admin_products,
     list_admin_returns,
+    list_affiliates,
     list_anomaly_alerts,
     list_audit_events,
     list_post_purchase_notifications,
     list_qc_alerts,
+    list_vouchers,
     review_admin_return,
     send_post_purchase_notification,
     triage_anomaly_alert,
     update_admin_order_status,
     update_admin_product,
     update_admin_variant,
+    update_affiliate_status,
+    update_voucher_status,
 )
 
 router = APIRouter(prefix="/admin", tags=["admin_ops"])
@@ -163,6 +173,19 @@ async def audit_events_endpoint(
     return await list_audit_events(pool, page=page, page_size=page_size, action=action)
 
 
+@router.get(
+    "/vouchers",
+    operation_id="admin_vouchers_list",
+    response_model=AdminVoucherListResponse,
+    responses={403: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+async def list_vouchers_endpoint(
+    _user: Annotated[CurrentUser, Depends(_admin_only)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> AdminVoucherListResponse:
+    return await list_vouchers(pool)
+
+
 @router.post(
     "/vouchers",
     operation_id="admin_voucher_create",
@@ -183,6 +206,38 @@ async def create_voucher_endpoint(
     return await create_voucher(pool, user=user, payload=payload)
 
 
+@router.patch(
+    "/vouchers/{voucher_id}/status",
+    operation_id="admin_voucher_status_update",
+    response_model=AdminVoucherStatusUpdateResponse,
+    responses={
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def update_voucher_status_endpoint(
+    voucher_id: UUID,
+    payload: AdminVoucherStatusUpdateRequest,
+    user: Annotated[CurrentUser, Depends(_admin_only)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> AdminVoucherStatusUpdateResponse:
+    return await update_voucher_status(pool, user=user, voucher_id=voucher_id, payload=payload)
+
+
+@router.get(
+    "/affiliates",
+    operation_id="admin_affiliates_list",
+    response_model=AdminAffiliateListResponse,
+    responses={403: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+async def list_affiliates_endpoint(
+    _user: Annotated[CurrentUser, Depends(_admin_only)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> AdminAffiliateListResponse:
+    return await list_affiliates(pool)
+
+
 @router.post(
     "/affiliates",
     operation_id="admin_affiliate_create",
@@ -200,6 +255,27 @@ async def create_affiliate_endpoint(
     pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
 ) -> AffiliateCreateResponse:
     return await create_affiliate(pool, user=user, payload=payload)
+
+
+@router.patch(
+    "/affiliates/{affiliate_id}/status",
+    operation_id="admin_affiliate_status_update",
+    response_model=AdminAffiliateStatusUpdateResponse,
+    responses={
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def update_affiliate_status_endpoint(
+    affiliate_id: UUID,
+    payload: AdminAffiliateStatusUpdateRequest,
+    user: Annotated[CurrentUser, Depends(_admin_only)],
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+) -> AdminAffiliateStatusUpdateResponse:
+    return await update_affiliate_status(
+        pool, user=user, affiliate_id=affiliate_id, payload=payload
+    )
 
 
 # --- Admin Orders & Returns ---
