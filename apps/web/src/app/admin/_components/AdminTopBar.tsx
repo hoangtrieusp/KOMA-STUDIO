@@ -185,7 +185,7 @@ export function AdminTopBar() {
 
       <nav
         aria-label="Điều hướng quản trị di động"
-        className="flex items-center gap-1.5 overflow-x-auto border-t border-stone-100 px-4 py-2 md:hidden"
+        className="flex items-center gap-1.5 overflow-x-auto border-t border-stone-100 px-4 py-1.5 md:hidden"
       >
         {ADMIN_NAV_LINKS.map((item) => {
           const isActive = item.exact
@@ -196,7 +196,7 @@ export function AdminTopBar() {
               key={item.href}
               href={item.href}
               aria-current={isActive ? "page" : undefined}
-              className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 ${
+              className={`inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 ${
                 isActive
                   ? "bg-stone-900 text-stone-50"
                   : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
