@@ -633,7 +633,7 @@ async def process_marketplace_webhook_order(
 
     async with pool.acquire() as conn:
         wh = await conn.fetchrow(
-            "SELECT id, code FROM public.warehouses WHERE code = $1 AND is_active = TRUE",
+            "SELECT id, code FROM public.warehouses WHERE code = $1",
             wh_code,
         )
         if wh is None:
@@ -701,7 +701,7 @@ async def process_marketplace_webhook_order(
             for variant_id, sku, qty, _, _ in resolved_items:
                 bal = await conn.fetchrow(
                     """
-                    SELECT (qty_on_hand - qty_reserved) AS available_qty
+                    SELECT available AS available_qty
                     FROM public.inventory_balances
                     WHERE variant_id = $1 AND warehouse_id = $2
                     """,
