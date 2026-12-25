@@ -84,12 +84,16 @@ class AspectSummaryResponse(BaseModel):
     aspects: list[AspectSummaryItem]
 
 
+DeviceType = Literal["desktop", "mobile", "tablet", "unknown"]
+
+
 class TrackingEventRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     session_id: Text = Field(min_length=1, max_length=128)
     event_type: EventType
     source_surface: Text = Field(default="storefront", max_length=64)
+    device_type: DeviceType = "desktop"
     variant_id: UUID | None = None
     rec_request_id: UUID | None = None
     utm_source: Text | None = Field(default=None, max_length=120)

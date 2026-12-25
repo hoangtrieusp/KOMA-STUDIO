@@ -49,3 +49,12 @@ def test_migration_014_payos_qr_is_idempotent() -> None:
     assert "ADD COLUMN IF NOT EXISTS checkout_url" in sql
     assert "ADD COLUMN IF NOT EXISTS qr_code" in sql
     assert "CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_provider_tx_id" in sql
+
+
+def test_migration_017_device_type_and_fk_indexes_is_idempotent() -> None:
+    target = MIGRATIONS_DIR / "017_device_type_and_fk_indexes.sql"
+    assert target.exists(), "Migration 017_device_type_and_fk_indexes.sql is missing"
+    sql = target.read_text(encoding="utf-8")
+    assert "ADD COLUMN IF NOT EXISTS device_type" in sql
+    assert "DROP INDEX IF EXISTS public.idx_refresh_tokens_user_active" in sql
+    assert "CREATE INDEX IF NOT EXISTS idx_stock_reservations_variant_id" in sql

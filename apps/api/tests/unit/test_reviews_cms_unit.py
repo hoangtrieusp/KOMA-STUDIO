@@ -150,3 +150,24 @@ def test_commission_query_is_scoped_to_callers_partner() -> None:
     res = _client(pool, ip="10.6.0.1", logged_in=True).get(f"{BASE}/affiliates/me")
     assert res.json()["referral_link"] == "/?ref=A%20B&utm_source=affiliate"
     assert [a for _q, a in pool.conn.queries] == [(USER.user_id,), (partner,)]
+
+
+def test_event_persists_device_type() -> None:
+    pool = FakePool(lambda _q, _a: {"id": uuid4()})
+    client = _client(pool, ip="10.7.0.1")
+    res_default = client.post(
+        f"{BASE}/events", json={"session_id": "s1", "event_type": "page_view"}
+    )
+    res_mobile = client.post(
+        f"{BASE}/events",
+        json={"session_id": "s2", "event_type": "product_view", "device_type": "mobile"},
+    )
+    res_bad = client.post(
+        f"{BASE}/events",
+        json={"session_id": "s3", "event_type": "click", "device_type": "smartwatch"},
+    )
+    assert res_default.status_code == 201
+    assert res_mobile.status_code == 201
+    assert res_bad.status_code == 422
+    rows = _inserts(pool, "user_events")
+    assert [r[12] for r in rows] == ["desktop", "mobile"]

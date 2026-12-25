@@ -8467,6 +8467,17 @@
       "TrackingEventRequest": {
         "additionalProperties": false,
         "properties": {
+          "device_type": {
+            "default": "desktop",
+            "enum": [
+              "desktop",
+              "mobile",
+              "tablet",
+              "unknown"
+            ],
+            "title": "Device Type",
+            "type": "string"
+          },
           "event_type": {
             "enum": [
               "page_view",
