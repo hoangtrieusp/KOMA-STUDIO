@@ -64,7 +64,7 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
       setResult(data);
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
-      setErrorMsg("Không thể kết nối dịch vụ tìm kiếm AI.");
+      setErrorMsg("Không thể kết nối dịch vụ tìm kiếm.");
     } finally {
       setLoading(false);
     }
@@ -76,11 +76,11 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
     if (!file) return;
 
     if (!ALLOWED_MIME_TYPES.has(file.type)) {
-      setErrorMsg("Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP (415).");
+      setErrorMsg("Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP.");
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setErrorMsg("Ảnh vượt quá giới hạn 4 MB (413). Vui lòng chọn ảnh nhẹ hơn.");
+      setErrorMsg("Ảnh vượt quá giới hạn 4 MB. Vui lòng chọn ảnh nhẹ hơn.");
       return;
     }
 
@@ -105,22 +105,22 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
       });
 
       if (resp.status === 413) {
-        setErrorMsg("Ảnh vượt quá dung lượng tối đa cho phép (413).");
+        setErrorMsg("Ảnh vượt quá dung lượng tối đa cho phép.");
         return;
       }
       if (resp.status === 415) {
-        setErrorMsg("Định dạng file không hợp lệ sau khi kiểm tra magic bytes (415).");
+        setErrorMsg("Định dạng tệp ảnh không hợp lệ.");
         return;
       }
       if (resp.status === 503) {
         const retryHeader = Number(resp.headers.get("retry-after") || "30");
         const sec = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 30;
         setRetryCountdown(sec);
-        setErrorMsg(`Dịch vụ tìm kiếm ảnh đang khởi động (503). Vui lòng thử lại sau ${sec}s.`);
+        setErrorMsg(`Dịch vụ tìm kiếm ảnh đang khởi động. Vui lòng thử lại sau ${sec}s.`);
         return;
       }
       if (!resp.ok) {
-        setErrorMsg(`Tìm kiếm bằng hình ảnh thất bại (${resp.status}).`);
+        setErrorMsg("Chưa thể tìm kiếm bằng hình ảnh lúc này.");
         return;
       }
 
@@ -152,7 +152,7 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
           disabled={loading}
           className="min-h-[44px] rounded-xl bg-neutral-900 px-4 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
         >
-          {loading ? "Đang tìm..." : "Tìm AI"}
+          {loading ? "Đang tìm..." : "Tìm kiếm"}
         </button>
         <input
           ref={fileInputRef}

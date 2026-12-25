@@ -40,7 +40,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const displayName = info?.name || slug.replace(/-/g, " ");
   const description =
     info?.description?.trim() ||
-    `Chi tiết sản phẩm ${displayName} tại KOMA STUDIO — thời trang đa kênh, gợi ý bằng AI.`;
+    `Chi tiết sản phẩm ${displayName} tại KOMA STUDIO — thời trang đa kênh chính hãng.`;
   return {
     title: `${displayName} | KOMA STUDIO`,
     description,

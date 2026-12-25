@@ -5,16 +5,16 @@ import { AiSearchPanel } from "@/components/ai/AiSearchPanel";
 import { buildBreadcrumbJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Tìm kiếm bằng AI | KOMA STUDIO",
+  title: "Tìm kiếm sản phẩm | KOMA STUDIO",
   description:
-    "Tìm sản phẩm theo phong cách, chất liệu bằng ngôn ngữ tự nhiên hoặc tải ảnh để tìm sản phẩm tương đồng.",
+    "Tìm sản phẩm theo tên, phong cách, chất liệu hoặc tải ảnh mẫu để tìm món đồ tương tự.",
   alternates: { canonical: "/search" },
 };
 
 export default function SearchPage() {
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: "Trang chủ", path: "/" },
-    { name: "Khám phá AI", path: "/search" },
+    { name: "Tìm kiếm", path: "/search" },
   ]);
 
   return (
@@ -24,7 +24,7 @@ export default function SearchPage() {
         dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumb) }}
       />
       <header className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Khám phá bằng AI</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Tìm kiếm sản phẩm</h1>
         <p className="mt-1 text-sm text-neutral-600">
           Mô tả điều bạn đang tìm (ví dụ: “áo khoác denim form rộng”) hoặc tải ảnh mẫu.
         </p>

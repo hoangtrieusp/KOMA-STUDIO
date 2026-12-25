@@ -7,6 +7,8 @@ import { Eye, EyeOff } from "lucide-react";
 import { notifyAuthChanged } from "@/lib/auth-session";
 import { readCart } from "@/lib/cart";
 
+const EMAIL_FORMAT_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 function getSafeNextPath(raw: string | null): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/account";
   return raw;
@@ -27,8 +29,13 @@ export function LoginForm() {
     event.preventDefault();
     setError(null);
 
-    if (!email.trim() || !password) {
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail || !password) {
       setError("Vui lòng nhập đầy đủ email và mật khẩu.");
+      return;
+    }
+    if (!EMAIL_FORMAT_RE.test(normalizedEmail)) {
+      setError("Email chưa đúng định dạng (ví dụ: ten@domain.vn).");
       return;
     }
 
@@ -38,7 +45,7 @@ export function LoginForm() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ email: normalizedEmail, password }),
       });
 
       const payload = (await res.json().catch(() => null)) as { message?: string } | null;
@@ -73,7 +80,7 @@ export function LoginForm() {
     <div className="mx-auto w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm sm:p-8">
       <h1 className="text-xl font-semibold tracking-tight">Đăng nhập tài khoản</h1>
       <p className="mt-1 text-sm text-neutral-600">
-        Theo dõi đơn hàng, tải hoá đơn có chữ ký số và nhận ưu đãi thành viên KOMA STUDIO.
+        Theo dõi đơn hàng, tải hóa đơn và nhận ưu đãi thành viên KOMA STUDIO.
       </p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">

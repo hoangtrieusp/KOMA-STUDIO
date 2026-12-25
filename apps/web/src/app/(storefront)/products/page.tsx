@@ -34,7 +34,7 @@ export default function ProductsPage() {
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">Bộ sưu tập</h1>
         <p className="mt-1 text-sm text-neutral-600">
-          Lọc theo danh mục, kích cỡ, giá bán hoặc mô tả phong cách bằng AI.
+          Lọc theo danh mục, kích cỡ, giá bán hoặc tìm theo mô tả.
         </p>
       </header>
 
@@ -43,8 +43,8 @@ export default function ProductsPage() {
       </Suspense>
 
       <section className="rounded-2xl border border-neutral-200 bg-white p-5">
-        <h2 className="mb-3 text-base font-semibold">Tìm theo phong cách hoặc hình ảnh (AI)</h2>
-        <Suspense fallback={<p className="text-sm text-neutral-500">Đang tải tìm kiếm AI…</p>}>
+        <h2 className="mb-3 text-base font-semibold">Tìm theo mô tả hoặc hình ảnh</h2>
+        <Suspense fallback={<p className="text-sm text-neutral-500">Đang tải công cụ tìm kiếm…</p>}>
           <AiSearchPanel limit={8} />
         </Suspense>
       </section>
