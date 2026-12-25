@@ -21,6 +21,7 @@ import { formatVnd } from "@/lib/format";
 interface SessionUser {
   user_id?: string;
   email?: string;
+  full_name?: string | null;
   role?: string;
   branch_id?: string | null;
   warehouse_code?: string | null;
@@ -303,7 +304,12 @@ export function AccountPanel() {
               </span>
             )}
             <div>
-              <p className="text-sm font-semibold">{user.email ?? "Khách thành viên"}</p>
+              <p className="text-sm font-semibold">
+                {user.full_name || user.email || "Khách thành viên"}
+              </p>
+              {user.full_name && user.email ? (
+                <p className="text-xs text-neutral-600">{user.email}</p>
+              ) : null}
               <p className="text-xs text-neutral-500">
                 {user.role ?? "CUSTOMER"}
                 {user.warehouse_code ? ` · ${user.warehouse_code}` : ""}

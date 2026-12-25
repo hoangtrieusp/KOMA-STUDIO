@@ -135,3 +135,18 @@ async def bump_token_version(conn: asyncpg.Connection, user_id: UUID) -> None:
 
 async def anonymize_user(conn: asyncpg.Connection, user_id: UUID) -> None:
     await conn.execute("SELECT public.anonymize_user_account($1)", user_id)
+
+
+async def get_last_shipping_info(conn: asyncpg.Connection, user_id: UUID) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        """
+        SELECT shipping_recipient, shipping_address
+        FROM public.orders
+        WHERE user_id = $1
+          AND shipping_address IS NOT NULL
+          AND btrim(shipping_address) <> ''
+        ORDER BY created_at DESC
+        LIMIT 1
+        """,
+        user_id,
+    )

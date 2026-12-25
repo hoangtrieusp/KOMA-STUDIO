@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from uuid import UUID
 
 import asyncpg
 from koma_contracts import ErrorCode, UserRole
@@ -96,14 +97,39 @@ def _to_public(row: asyncpg.Record) -> AuthUserResponse:
         warehouse_code = row["warehouse_code"]
     except KeyError:
         warehouse_code = None
+    try:
+        full_name = row["full_name"]
+    except KeyError:
+        full_name = None
 
     return AuthUserResponse(
         user_id=row["id"],
         email=row["email"],
+        full_name=full_name,
         role=UserRole(row["role"]),
         branch_id=row["branch_id"],
         warehouse_code=warehouse_code,
     )
+
+
+async def get_last_shipping_info(
+    pool: asyncpg.Pool | None, user_id: UUID
+) -> tuple[str | None, str | None]:
+    if pool is None:
+        return None, None
+    try:
+        async with pool.acquire() as conn:
+            row = await repo.get_last_shipping_info(conn, user_id)
+        if row is None:
+            return None, None
+        recipient = row["shipping_recipient"]
+        address = row["shipping_address"]
+        return (
+            str(recipient).strip() if recipient else None,
+            str(address).strip() if address else None,
+        )
+    except Exception:
+        return None, None
 
 
 async def _hash(plain: str) -> str:
@@ -144,19 +170,13 @@ async def _issue_session(conn: asyncpg.Connection, row: asyncpg.Record) -> AuthS
     )
 
 
-async def register(
-    pool: asyncpg.Pool, payload: RegisterRequest, ip_hmac: str
-) -> AuthSession:
+async def register(pool: asyncpg.Pool, payload: RegisterRequest, ip_hmac: str) -> AuthSession:
     password_hash = await _hash(payload.password)
     session: AuthSession | None = None
     async with pool.acquire() as conn, conn.transaction():
-        row = await repo.create_user(
-            conn, payload.email, password_hash, payload.full_name
-        )
+        row = await repo.create_user(conn, payload.email, password_hash, payload.full_name)
         if row is not None:
-            await repo.insert_consent(
-                conn, row["id"], "PRIVACY_POLICY", True, ip_hmac
-            )
+            await repo.insert_consent(conn, row["id"], "PRIVACY_POLICY", True, ip_hmac)
             await repo.insert_consent(
                 conn, row["id"], "MARKETING_EMAIL", payload.consent_marketing, ip_hmac
             )
@@ -174,9 +194,7 @@ async def authenticate_user(
 ) -> AuthSession:
     normalized_email = email.strip().lower()
     if not normalized_email or "@" not in normalized_email:
-        raise_api_error(
-            401, ErrorCode.UNAUTHORIZED, "Email hoặc mật khẩu không chính xác."
-        )
+        raise_api_error(401, ErrorCode.UNAUTHORIZED, "Email hoặc mật khẩu không chính xác.")
 
     key = f"{ip_hmac}:{normalized_email}"
     wait = login_throttle.retry_after(key)
@@ -195,9 +213,7 @@ async def authenticate_user(
     password_ok = await _verify(password, str(stored_hash))
     if row is None or row["is_anonymized"] or not password_ok:
         login_throttle.record_failure(key)
-        raise_api_error(
-            401, ErrorCode.UNAUTHORIZED, "Email hoặc mật khẩu không chính xác."
-        )
+        raise_api_error(401, ErrorCode.UNAUTHORIZED, "Email hoặc mật khẩu không chính xác.")
 
     login_throttle.reset(key)
     # Không bọc transaction ở đây để tương thích fake conn trong unit test.
@@ -205,9 +221,7 @@ async def authenticate_user(
         return await _issue_session(conn, row)
 
 
-async def refresh_session(
-    pool: asyncpg.Pool, raw_token: str | None
-) -> AuthSession:
+async def refresh_session(pool: asyncpg.Pool, raw_token: str | None) -> AuthSession:
     if not raw_token:
         raise_api_error(401, ErrorCode.UNAUTHORIZED, "Refresh token missing")
 
@@ -237,9 +251,7 @@ async def refresh_session(
 
     # Raise sau khi transaction commit, tránh rollback việc revoke ở trên.
     if outcome != "ok" or session is None:
-        raise_api_error(
-            401, ErrorCode.UNAUTHORIZED, "Invalid or expired refresh token"
-        )
+        raise_api_error(401, ErrorCode.UNAUTHORIZED, "Invalid or expired refresh token")
     return session
 
 
@@ -247,9 +259,7 @@ async def logout(pool: asyncpg.Pool | None, raw_token: str | None) -> None:
     if not raw_token or pool is None:
         return
     async with pool.acquire() as conn:
-        await repo.revoke_refresh_token_by_hash(
-            conn, hash_refresh_token(raw_token)
-        )
+        await repo.revoke_refresh_token_by_hash(conn, hash_refresh_token(raw_token))
 
 
 async def anonymize_account(
@@ -263,9 +273,7 @@ async def anonymize_account(
         or row["is_anonymized"]
         or not await _verify(payload.password, str(row["password_hash"]))
     ):
-        raise_api_error(
-            401, ErrorCode.UNAUTHORIZED, "Password confirmation failed"
-        )
+        raise_api_error(401, ErrorCode.UNAUTHORIZED, "Password confirmation failed")
 
     async with pool.acquire() as conn, conn.transaction():
         await repo.anonymize_user(conn, user.user_id)

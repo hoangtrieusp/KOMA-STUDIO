@@ -18,6 +18,7 @@ from app.core.security import (
 class CurrentUser(BaseModel):
     user_id: UUID
     email: str
+    full_name: str | None = None
     role: UserRole
     branch_id: UUID | None = None
     warehouse_code: str | None = None
@@ -106,7 +107,7 @@ async def get_current_user(
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT u.id, u.email, u.role, u.branch_id, u.token_version,
+            SELECT u.id, u.email, u.full_name, u.role, u.branch_id, u.token_version,
                    u.is_anonymized, w.code AS warehouse_code
             FROM public.users u
             LEFT JOIN public.warehouses w ON w.id = u.branch_id
@@ -121,6 +122,7 @@ async def get_current_user(
     return CurrentUser(
         user_id=row["id"],
         email=row["email"],
+        full_name=row.get("full_name"),
         role=UserRole(row["role"]),
         branch_id=row["branch_id"],
         warehouse_code=row.get("warehouse_code"),
