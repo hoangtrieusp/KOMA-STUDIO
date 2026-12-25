@@ -89,7 +89,7 @@ export default function StorefrontHomePage() {
               </span>
               <div>
                 <h2 className="text-sm font-semibold">{title}</h2>
-                <p className="mt-0.5 text-xs text-neutral-500">{body}</p>
+                <p className="mt-0.5 text-xs text-neutral-600">{body}</p>
               </div>
             </div>
           ))}

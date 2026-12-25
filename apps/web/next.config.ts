@@ -16,10 +16,10 @@ const csp = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
-  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${devScriptEval} https://cdn.payos.vn`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${devScriptEval} https://cdn.payos.vn https://www.googletagmanager.com`,
   "style-src 'self' 'unsafe-inline'",
-  `connect-src 'self' blob: data: ${supabaseOrigin} ${supabaseWsOrigin} ${apiOrigin} https://payos.vn https://api-merchant.payos.vn https://router.project-osrm.org`,
-  `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io https://server.arcgisonline.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org`,
+  `connect-src 'self' blob: data: ${supabaseOrigin} ${supabaseWsOrigin} ${apiOrigin} https://payos.vn https://api-merchant.payos.vn https://router.project-osrm.org https://www.google-analytics.com https://region1.google-analytics.com`,
+  `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io https://server.arcgisonline.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://www.google-analytics.com`,
   "frame-src 'self' https://pay.payos.vn https://next.payos.vn",
   "form-action 'self'",
   "worker-src 'self' blob:",
@@ -32,6 +32,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   images: {
+    formats: ["image/avif", "image/webp"],
     loader: "custom",
     loaderFile: "./src/lib/image-loader.ts",
     imageSizes: [384],
@@ -63,6 +64,10 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/wasm/:path*.wasm",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
+        source: "/images/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
     ];
