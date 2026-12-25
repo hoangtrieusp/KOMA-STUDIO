@@ -48,7 +48,7 @@ const CHANNEL_COLORS: Record<string, string> = {
   POS: "#1c1917",
   SHOPEE: "#ea580c",
   TIKTOK: "#0d9488",
-  WEB: "#d97706",
+  WEB: "#2563eb",
 };
 
 const WAREHOUSE_SHORT_LABELS: Record<string, string> = {
@@ -394,7 +394,7 @@ export function OverviewCharts({
             </h2>
             <p className="mt-0.5 text-xs text-stone-500">
               {canFilterBranch
-                ? "Bấm vào cột hoặc thẻ chi nhánh để lọc chéo toàn bộ chỉ số & biểu đồ"
+                ? "Kho Tổng TĐ ghi nhận đơn online (Web, Shopee, TikTok); các cửa hàng ghi nhận bán tại quầy (POS) · Bấm cột để lọc chéo"
                 : "Đang khóa phạm vi theo chi nhánh được phân quyền"}
             </p>
           </div>

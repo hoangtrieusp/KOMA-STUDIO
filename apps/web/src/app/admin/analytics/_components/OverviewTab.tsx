@@ -46,9 +46,9 @@ const CHANNEL_NAME_MAP: Record<string, string> = {
 
 const CHANNEL_BAR_TONE: Record<string, { bar: string; dot: string }> = {
   POS: { bar: "bg-stone-800", dot: "bg-stone-800" },
-  SHOPEE: { bar: "bg-orange-500", dot: "bg-orange-500" },
+  SHOPEE: { bar: "bg-orange-600", dot: "bg-orange-600" },
   TIKTOK: { bar: "bg-teal-600", dot: "bg-teal-600" },
-  WEB: { bar: "bg-amber-500", dot: "bg-amber-500" },
+  WEB: { bar: "bg-blue-600", dot: "bg-blue-600" },
 };
 
 const WAREHOUSE_NAME_MAP: Record<string, string> = {
@@ -612,6 +612,8 @@ export function OverviewTab({
         cohortSeries={data.cohort_series}
         topProducts={data.top_products}
         activeChannel={filters.channel}
+        startDate={filters.start_date}
+        endDate={filters.end_date}
         onToggleChannel={onToggleChannel}
       />
     </div>

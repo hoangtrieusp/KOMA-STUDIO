@@ -21,7 +21,6 @@ import { formatInt, formatPct } from "@/lib/analytics/format";
 
 interface RiskChartsProps {
   alerts: AnomalyAlertItemV2[];
-  severityCounts: Record<string, number>;
   openAlertsCount: number;
   selectedSeverity: string | null;
   selectedAnomalyType: string | null;
@@ -35,7 +34,7 @@ const SEVERITY_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const;
 const SEVERITY_META: Record<string, { label: string; color: string }> = {
   CRITICAL: { label: "Nghiêm trọng", color: "#be123c" },
   HIGH: { label: "Cao", color: "#c2410c" },
-  MEDIUM: { label: "Trung bình", color: "#b45309" },
+  MEDIUM: { label: "Trung bình", color: "#1d4ed8" },
   LOW: { label: "Thấp", color: "#57534e" },
 };
 
@@ -142,7 +141,6 @@ function SeverityTooltip(props: TooltipContentProps) {
 
 export function RiskCharts({
   alerts,
-  severityCounts,
   openAlertsCount,
   selectedSeverity,
   selectedAnomalyType,
@@ -206,23 +204,20 @@ export function RiskCharts({
       if (isOpenAlert(alert.status)) alertCounts[sev].open += 1;
     }
 
-    const raw = SEVERITY_ORDER.map((sev) => {
-      const count = Math.max(severityCounts[sev] ?? 0, alertCounts[sev]?.total ?? 0);
-      return {
-        severity: sev,
-        label: SEVERITY_META[sev].label,
-        color: SEVERITY_META[sev].color,
-        count,
-        openCount: alertCounts[sev]?.open ?? 0,
-      };
-    }).filter((s) => s.count > 0);
+    const raw = SEVERITY_ORDER.map((sev) => ({
+      severity: sev,
+      label: SEVERITY_META[sev].label,
+      color: SEVERITY_META[sev].color,
+      count: alertCounts[sev]?.total ?? 0,
+      openCount: alertCounts[sev]?.open ?? 0,
+    })).filter((s) => s.count > 0);
 
     const total = raw.reduce((acc, r) => acc + r.count, 0);
     return raw.map((r) => ({
       ...r,
       share_pct: total > 0 ? (r.count / total) * 100 : 0,
     }));
-  }, [alerts, severityCounts]);
+  }, [alerts]);
 
   const activeSeveritySlice = selectedSeverity
     ? severitySlices.find((s) => s.severity === selectedSeverity) ?? null
@@ -377,7 +372,7 @@ export function RiskCharts({
               Phân tầng mức độ nghiêm trọng
             </h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Bấm lát cắt hoặc nhãn mức độ để lọc chéo nhanh danh sách xử lý
+              Đồng bộ trên {formatInt(alerts.length)} cảnh báo gần nhất ({formatInt(openAlertsCount)} đang mở) · Bấm để lọc chéo
             </p>
           </div>
           {selectedSeverity ? (
@@ -415,16 +410,20 @@ export function RiskCharts({
               </PieChart>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
                 <span className="text-[11px] font-medium text-stone-500">
-                  {activeSeveritySlice ? activeSeveritySlice.label : "Cảnh báo mở"}
+                  {activeSeveritySlice ? activeSeveritySlice.label : "Trong mẫu"}
                 </span>
                 <span className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-stone-900">
-                  {formatInt(activeSeveritySlice ? activeSeveritySlice.count : openAlertsCount)}
+                  {formatInt(activeSeveritySlice ? activeSeveritySlice.count : alerts.length)}
                 </span>
                 {activeSeveritySlice ? (
                   <span className="text-[11px] font-semibold tabular-nums text-stone-600">
                     {formatPct(activeSeveritySlice.share_pct, 1)}
                   </span>
-                ) : null}
+                ) : (
+                  <span className="text-[10px] text-stone-500">
+                    {formatInt(openAlertsCount)} đang mở
+                  </span>
+                )}
               </div>
             </div>
 
