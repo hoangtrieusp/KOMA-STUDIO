@@ -15,6 +15,7 @@ import { type AppliedVoucher, VoucherBox } from "@/components/storefront/Voucher
 import { formatStoreName } from "@/lib/store-display";
 import { formatVnd } from "@/lib/format";
 import { getStoredAttribution, trackMarketingEvent } from "@/lib/tracking";
+import { PROVINCE_WARD_SUGGESTIONS, VN_PROVINCES } from "@/lib/vietnam-address";
 import { readStoredVoucher, writeStoredVoucher } from "@/lib/voucher-storage";
 
 type Fulfillment = "DELIVERY" | "BOPIS";
@@ -30,44 +31,6 @@ type StoreItem = {
 const FREE_SHIPPING_THRESHOLD_VND = 500_000;
 const FLAT_SHIPPING_FEE_VND = 30_000;
 const VN_PHONE_RE = /^(0|\+84)(3|5|7|8|9)\d{8}$/;
-
-/** 34 tỉnh/thành phố Việt Nam theo địa giới hành chính 2 cấp (hiệu lực từ 01/07/2025). */
-const VN_PROVINCES = [
-  "TP. Hồ Chí Minh",
-  "TP. Hà Nội",
-  "TP. Đà Nẵng",
-  "TP. Hải Phòng",
-  "TP. Cần Thơ",
-  "TP. Huế",
-  "An Giang",
-  "Bắc Ninh",
-  "Cà Mau",
-  "Cao Bằng",
-  "Đắk Lắk",
-  "Điện Biên",
-  "Đồng Nai",
-  "Đồng Tháp",
-  "Gia Lai",
-  "Hà Tĩnh",
-  "Hưng Yên",
-  "Khánh Hòa",
-  "Lai Châu",
-  "Lâm Đồng",
-  "Lạng Sơn",
-  "Lào Cai",
-  "Nghệ An",
-  "Ninh Bình",
-  "Phú Thọ",
-  "Quảng Ngãi",
-  "Quảng Ninh",
-  "Quảng Trị",
-  "Sơn La",
-  "Tây Ninh",
-  "Thái Nguyên",
-  "Thanh Hóa",
-  "Tuyên Quang",
-  "Vĩnh Long",
-] as const;
 
 interface CheckoutResult {
   order_id?: string;
@@ -463,7 +426,10 @@ export function CheckoutForm() {
                   Tỉnh / Thành phố (địa giới 2 cấp)
                   <select
                     value={province}
-                    onChange={(e) => setProvince(e.target.value)}
+                    onChange={(e) => {
+                      setProvince(e.target.value);
+                      setWard("");
+                    }}
                     required
                     className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm focus:border-neutral-900 focus:outline-none"
                   >
@@ -475,8 +441,9 @@ export function CheckoutForm() {
                   </select>
                 </label>
                 <label className="text-xs font-medium text-neutral-600">
-                  Phường / Xã
+                  Phường / Xã (chọn gợi ý hoặc nhập trực tiếp)
                   <input
+                    list="vn-ward-suggestions"
                     value={ward}
                     onChange={(e) => setWard(e.target.value)}
                     required
@@ -484,6 +451,11 @@ export function CheckoutForm() {
                     placeholder="VD: Phường Tăng Nhơn Phú"
                     className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
                   />
+                  <datalist id="vn-ward-suggestions">
+                    {(PROVINCE_WARD_SUGGESTIONS[province] ?? []).map((suggestedWard) => (
+                      <option key={suggestedWard} value={suggestedWard} />
+                    ))}
+                  </datalist>
                 </label>
               </div>
               <label className="block text-xs font-medium text-neutral-600">

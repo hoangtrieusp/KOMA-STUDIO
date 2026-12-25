@@ -7,6 +7,8 @@ import { Eye, EyeOff } from "lucide-react";
 import { notifyAuthChanged } from "@/lib/auth-session";
 import { readCart } from "@/lib/cart";
 
+const SPECIAL_CHAR_RE = /[!@#$%^&*()_+\-=[\]{};':",./<>?\\|`~]/;
+
 function getSafeNextPath(raw: string | null): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/account";
   return raw;
@@ -27,6 +29,10 @@ export function RegisterForm() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const hasMinLen = password.length >= 8;
+  const hasUppercase = /[A-Z]/.test(password);
+  const hasSpecialChar = SPECIAL_CHAR_RE.test(password);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -35,8 +41,16 @@ export function RegisterForm() {
       setError("Vui lòng nhập đầy đủ họ tên, email và mật khẩu.");
       return;
     }
-    if (password.length < 8) {
+    if (!hasMinLen) {
       setError("Mật khẩu phải có ít nhất 8 ký tự.");
+      return;
+    }
+    if (!hasUppercase) {
+      setError("Mật khẩu phải chứa ít nhất một chữ cái viết hoa (A-Z).");
+      return;
+    }
+    if (!hasSpecialChar) {
+      setError("Mật khẩu phải chứa ít nhất một ký tự đặc biệt (VD: @, #, !, $).");
       return;
     }
     if (password !== confirmPassword) {
@@ -126,7 +140,7 @@ export function RegisterForm() {
         </label>
 
         <label className="block text-xs font-medium text-neutral-700">
-          Mật khẩu (tối thiểu 8 ký tự)
+          Mật khẩu (tối thiểu 8 ký tự, gồm chữ hoa và ký tự đặc biệt)
           <div className="relative mt-1">
             <input
               type={showPassword ? "text" : "password"}
@@ -135,7 +149,7 @@ export function RegisterForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              placeholder="••••••••"
+              placeholder="VD: Koma@2026"
               className="min-h-[44px] w-full rounded-lg border border-neutral-300 pr-11 pl-3 text-sm focus:border-neutral-900 focus:outline-none"
             />
             <button
@@ -150,6 +164,35 @@ export function RegisterForm() {
                 <Eye className="h-4 w-4" aria-hidden="true" />
               )}
             </button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+            <span
+              className={`rounded-full border px-2 py-0.5 ${
+                hasMinLen
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-neutral-200 bg-neutral-50 text-neutral-500"
+              }`}
+            >
+              {hasMinLen ? "✓ " : ""}Tối thiểu 8 ký tự
+            </span>
+            <span
+              className={`rounded-full border px-2 py-0.5 ${
+                hasUppercase
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-neutral-200 bg-neutral-50 text-neutral-500"
+              }`}
+            >
+              {hasUppercase ? "✓ " : ""}Có chữ viết hoa (A-Z)
+            </span>
+            <span
+              className={`rounded-full border px-2 py-0.5 ${
+                hasSpecialChar
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-neutral-200 bg-neutral-50 text-neutral-500"
+              }`}
+            >
+              {hasSpecialChar ? "✓ " : ""}Có ký tự đặc biệt (@, #, !...)
+            </span>
           </div>
         </label>
 
