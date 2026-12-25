@@ -21,12 +21,13 @@ const csp = [
   `connect-src 'self' blob: data: ${supabaseOrigin} ${supabaseWsOrigin} ${apiOrigin} https://payos.vn https://api-merchant.payos.vn`,
   `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io https://tile.openstreetmap.org https://*.tile.openstreetmap.org`,
   "frame-src 'self' https://pay.payos.vn https://next.payos.vn",
-  "form-action 'self' https://sandbox.vnpayment.vn https://pay.vnpay.vn",
+  "form-action 'self'",
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   cacheComponents: true,
   partialPrefetching: true,
@@ -57,6 +58,7 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
         ],
       },
       {

@@ -1,3 +1,4 @@
+import { safeJsonLd } from "@/lib/json-ld";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { buildBreadcrumbJsonLd } from "@/lib/seo";
@@ -19,7 +20,7 @@ export default function StoresPage() {
     <main>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumb) }}
       />
       <Suspense
         fallback={
