@@ -291,7 +291,12 @@ export function CheckoutForm() {
         }
       }
 
-      void trackMarketingEvent({ event_type: "purchase" });
+      void trackMarketingEvent({
+        event_type: "purchase",
+        order_id: payload.order_id,
+        value_vnd: payload.total_vnd,
+        use_beacon: paymentMethod === "PAYOS" && Boolean(paymentUrl),
+      });
       if (authUser?.user_id) {
         writeSavedShippingProfile(authUser.user_id, {
           receiverName: receiverName.trim(),

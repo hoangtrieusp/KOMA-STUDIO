@@ -7,6 +7,7 @@ import type { AnalyticsQueryFilters, FunnelResponseV2 } from "@/lib/analytics/co
 import { formatDateVi, formatInt, formatPct, formatVnd } from "@/lib/analytics/format";
 import { AnalyticsApiError, isAbortError, type ProblemDetails } from "@/lib/analytics/problem";
 import { ProblemBanner } from "./ProblemBanner";
+import { GrowthCharts } from "./GrowthCharts";
 
 interface GrowthTabProps {
   filters: AnalyticsQueryFilters;
@@ -178,6 +179,14 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
           </p>
         </div>
       </div>
+
+      <GrowthCharts
+        totals={totals}
+        conversionRates={conversion_rates}
+        utmBreakdown={utm_breakdown}
+        affiliatePartners={affiliate_partners}
+        formatSourceLabel={formatSourceLabel}
+      />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm xl:col-span-5">
