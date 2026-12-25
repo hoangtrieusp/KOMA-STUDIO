@@ -48,14 +48,22 @@ interface PosLine {
 }
 
 interface PosOrderResult {
-  id: string;
+  order_id?: string;
+  id?: string;
   order_code: string;
   total_vnd: number;
   discount_vnd: number;
   subtotal_vnd: number;
   payment_status: string;
   receipt_signature?: string | null;
-  items: { variant_id: string; name: string; qty: number; unit_price_vnd: number }[];
+  items: {
+    order_item_id?: string;
+    variant_id: string;
+    product_name?: string;
+    name?: string;
+    qty: number;
+    unit_price_vnd: number;
+  }[];
 }
 
 interface ShiftSummary {
@@ -360,23 +368,31 @@ export function PosTerminal() {
    * The backend restocks returned goods and computes the refund (BIGINT VND).
    */
   async function handleExchange() {
-    if (!order || exchangeBusy) return;
+    const resolvedOrderId = order?.order_id ?? order?.id;
+    if (!order || !resolvedOrderId || exchangeBusy) return;
+    const validItems = order.items
+      .filter((item) => Boolean(item.order_item_id))
+      .map((item) => ({
+        order_item_id: item.order_item_id as string,
+        qty: item.qty,
+        condition: "NEW",
+      }));
+    if (validItems.length === 0) {
+      setExchangeError("Không tìm thấy mã dòng sản phẩm (order_item_id) để xử lý đổi/trả.");
+      return;
+    }
     setExchangeBusy(true);
     setExchangeError(null);
     try {
       const res = await fetch(
-        `/api/backend/api/v1/pos/orders/${encodeURIComponent(order.id)}/exchange`,
+        `/api/backend/api/v1/pos/orders/${encodeURIComponent(resolvedOrderId)}/exchange`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
           body: JSON.stringify({
-            idempotency_key: crypto.randomUUID(),
-            items: order.items.map((item) => ({
-              variant_id: item.variant_id,
-              qty: item.qty,
-              condition: "NEW",
-            })),
+            idempotency_key: `pos-ex-${resolvedOrderId}`,
+            items: validItems,
             reason: exchangeReason.trim() || "Đổi/trả tại quầy",
           }),
         },
@@ -391,10 +407,15 @@ export function PosTerminal() {
       }
       const data = (await res.json()) as {
         refund_vnd: number;
-        restocked_qty: number;
-        status: string;
+        restocked_qty?: number;
+        order_status?: string;
+        status?: string;
       };
-      setExchangeResult(data);
+      setExchangeResult({
+        refund_vnd: data.refund_vnd,
+        restocked_qty: data.restocked_qty ?? validItems.reduce((s, i) => s + i.qty, 0),
+        status: data.order_status ?? data.status ?? "RETURNED",
+      });
     } catch {
       setExchangeError("Không thể kết nối máy chủ POS.");
     } finally {

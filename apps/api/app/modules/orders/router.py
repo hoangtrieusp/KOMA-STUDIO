@@ -138,6 +138,20 @@ async def list_orders(
     return await service.list_orders(pool, user, page=page, page_size=page_size)
 
 
+@router.get(
+    "/public/verify-receipt",
+    operation_id="orders_public_verify_receipt",
+    response_model=ReceiptVerifyResponse,
+    dependencies=[Depends(_cart_rate_limit)],
+    responses=_ERR,
+)
+async def public_verify_receipt(
+    pool: Pool,
+    order_code: Annotated[str, Query(min_length=4, max_length=64)],
+) -> ReceiptVerifyResponse:
+    return await service.verify_receipt_public(pool, order_code)
+
+
 @router.get("/{order_id}", operation_id="orders_get", response_model=OrderDetail, responses=_ERR)
 async def get_order(
     order_id: UUID,

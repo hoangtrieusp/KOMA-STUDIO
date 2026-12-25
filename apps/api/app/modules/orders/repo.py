@@ -272,6 +272,21 @@ async def list_orders(
     )
 
 
+async def get_order_by_code(conn: asyncpg.Connection, order_code: str) -> asyncpg.Record | None:
+    """Public non-PII lookup by order_code for cryptographic receipt verification."""
+    return await conn.fetchrow(
+        """
+        SELECT o.id, o.order_code, o.channel, o.status, o.payment_status,
+               o.total_vnd, o.paid_at, o.receipt_signature,
+               w.code AS warehouse_code
+        FROM public.orders o
+        JOIN public.warehouses w ON w.id = o.warehouse_id
+        WHERE UPPER(o.order_code) = UPPER($1)
+        """,
+        order_code.strip(),
+    )
+
+
 async def get_order(
     conn: asyncpg.Connection, order_id: UUID, user_id: UUID, *, for_update: bool = False
 ) -> asyncpg.Record | None:

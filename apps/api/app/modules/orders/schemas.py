@@ -147,6 +147,14 @@ class ReceiptVerifyResponse(BaseModel):
     order_code: str
     valid: bool
     signature_version: str | None = None
+    signature_fingerprint: str | None = None
+    total_vnd: VndAmount | None = None
+    paid_at: datetime | None = None
+    channel: str | None = None
+    warehouse_code: str | None = None
+    document_notice: str = (
+        "Chứng từ điện tử nội bộ có chữ ký số HMAC-SHA256 (không thay thế hóa đơn GTGT có mã CQT)."
+    )
 
 
 class CancelOrderRequest(BaseModel):

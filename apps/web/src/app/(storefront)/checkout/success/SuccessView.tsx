@@ -2,40 +2,202 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, Clock, Download, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
+
+interface PaymentStatusPayload {
+  order_id: string;
+  order_code?: string;
+  status: string;
+  payment_status: string;
+  paid_at?: string | null;
+  has_receipt_signature?: boolean;
+}
+
+const MAX_POLL_ATTEMPTS = 10;
+const POLL_INTERVAL_MS = 3000;
 
 export function CheckoutSuccessView() {
   const params = useSearchParams();
-  const orderCode = params.get("orderCode") || params.get("order_code");
-  const status = params.get("status");
+  const urlOrderId = params.get("order_id");
+  const orderCodeParam = params.get("orderCode") || params.get("order_code");
+
+  const [storedOrderId, setStoredOrderId] = useState<string | null>(null);
+  const resolvedOrderId = urlOrderId || storedOrderId;
+  const [statusData, setStatusData] = useState<PaymentStatusPayload | null>(null);
+  const [checking, setChecking] = useState(Boolean(urlOrderId));
+  const [pollCount, setPollCount] = useState(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (urlOrderId) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.sessionStorage.getItem("koma_last_payos_order_id");
+        if (saved) setStoredOrderId(saved);
+      } catch {
+        // Ignore storage access errors.
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [urlOrderId]);
+
+  const fetchStatus = useCallback(async (oid: string): Promise<PaymentStatusPayload | null> => {
+    setChecking(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(
+        `/api/backend/api/v1/payments/orders/${encodeURIComponent(oid)}/status`,
+        { credentials: "include", cache: "no-store" },
+      );
+      if (res.status === 401) {
+        setErrorMsg("Vui lòng đăng nhập tài khoản đã đặt hàng để xác thực trạng thái giao dịch.");
+        return null;
+      }
+      if (!res.ok) {
+        setErrorMsg("Không thể truy vấn trạng thái thanh toán từ máy chủ lúc này.");
+        return null;
+      }
+      const data = (await res.json()) as PaymentStatusPayload;
+      setStatusData(data);
+      return data;
+    } catch {
+      setErrorMsg("Mất kết nối máy chủ khi xác thực giao dịch.");
+      return null;
+    } finally {
+      setChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!resolvedOrderId) return;
+    let active = true;
+    let attempts = 0;
+    let timer: number | null = null;
+
+    async function poll() {
+      if (!active || !resolvedOrderId) return;
+      attempts += 1;
+      setPollCount(attempts);
+      const data = await fetchStatus(resolvedOrderId);
+      if (!active) return;
+      const done =
+        data?.payment_status === "PAID" ||
+        data?.status === "CANCELLED" ||
+        data?.status === "FAILED";
+      if (!done && attempts < MAX_POLL_ATTEMPTS) {
+        timer = window.setTimeout(() => void poll(), POLL_INTERVAL_MS);
+      }
+    }
+
+    void poll();
+    return () => {
+      active = false;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [resolvedOrderId, fetchStatus]);
+
+  const isPaid = statusData?.payment_status === "PAID";
+  const isCancelled = statusData?.status === "CANCELLED" || statusData?.status === "FAILED";
+  const displayOrderCode = statusData?.order_code || orderCodeParam;
+
+  if (isPaid) {
+    return (
+      <div className="mx-auto max-w-lg rounded-2xl border border-emerald-200 bg-emerald-50/70 p-8 text-center">
+        <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" aria-hidden="true" />
+        <h1 className="mt-4 text-xl font-semibold text-emerald-950">
+          Thanh toán đã được xác thực
+        </h1>
+        <p className="mt-2 text-sm text-emerald-900">
+          Máy chủ KOMA STUDIO đã xác nhận giao dịch thành công và phát hành chứng từ điện tử có chữ
+          ký số HMAC-SHA256 cho đơn hàng của bạn.
+        </p>
+        {displayOrderCode ? (
+          <p className="mt-3 text-xs text-emerald-800">
+            Mã đơn hàng:{" "}
+            <span className="rounded bg-white px-2 py-0.5 font-mono font-semibold">
+              {displayOrderCode}
+            </span>
+          </p>
+        ) : null}
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          {resolvedOrderId ? (
+            <a
+              href={`/api/backend/api/v1/orders/${encodeURIComponent(resolvedOrderId)}/receipt.pdf`}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-700 px-5 text-sm font-medium text-white hover:bg-emerald-600"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Tải hoá đơn PDF
+            </a>
+          ) : null}
+          {displayOrderCode ? (
+            <Link
+              href={`/verify?code=${encodeURIComponent(displayOrderCode)}`}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-5 text-sm font-medium text-emerald-900 hover:bg-emerald-100"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              Xác thực công khai
+            </Link>
+          ) : null}
+          <Link
+            href="/account"
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-emerald-300 bg-white px-5 text-sm font-medium text-emerald-900 hover:bg-emerald-100"
+          >
+            Xem đơn hàng
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="mx-auto max-w-lg rounded-2xl border border-emerald-200 bg-emerald-50/70 p-8 text-center">
-      <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" aria-hidden="true" />
-      <h1 className="mt-4 text-xl font-semibold text-emerald-950">Thanh toán thành công</h1>
-      <p className="mt-2 text-sm text-emerald-900">
-        Cảm ơn bạn đã mua sắm tại KOMA STUDIO. Hệ thống đang xác nhận giao dịch và phát hành hoá
-        đơn điện tử có chữ ký số cho đơn hàng của bạn.
+    <div className="mx-auto max-w-lg rounded-2xl border border-amber-200 bg-amber-50/70 p-8 text-center">
+      {isCancelled || errorMsg || !resolvedOrderId ? (
+        <ShieldAlert className="mx-auto h-10 w-10 text-amber-700" aria-hidden="true" />
+      ) : (
+        <Clock className="mx-auto h-10 w-10 animate-pulse text-amber-700" aria-hidden="true" />
+      )}
+      <h1 className="mt-4 text-xl font-semibold text-amber-950">
+        {isCancelled
+          ? "Giao dịch đã bị huỷ hoặc chưa hoàn tất"
+          : resolvedOrderId
+            ? "Đang xác thực thanh toán từ máy chủ"
+            : "Chưa thể xác thực trạng thái giao dịch"}
+      </h1>
+      <p className="mt-2 text-sm text-amber-900">
+        {errorMsg
+          ? errorMsg
+          : isCancelled
+            ? "Đơn hàng chưa ghi nhận thanh toán thành công. Bạn có thể kiểm tra hoặc đặt lại trong mục Tài khoản."
+            : resolvedOrderId
+              ? `Hệ thống đang đối soát webhook từ payOS (lần kiểm tra ${pollCount}/${MAX_POLL_ATTEMPTS}). Trang sẽ tự động cập nhật ngay khi ngân hàng xác nhận.`
+              : "Chúng tôi không xác nhận thanh toán chỉ dựa trên tham số URL để đảm bảo toàn vẹn dữ liệu. Vui lòng kiểm tra trạng thái thực tế trong mục Tài khoản."}
       </p>
-      {orderCode ? (
-        <p className="mt-3 text-xs text-emerald-800">
-          Mã giao dịch payOS:{" "}
-          <span className="rounded bg-white px-2 py-0.5 font-mono font-semibold">{orderCode}</span>
-          {status ? ` · ${status}` : ""}
+      {displayOrderCode ? (
+        <p className="mt-3 text-xs text-amber-800">
+          Mã tham chiếu:{" "}
+          <span className="rounded bg-white px-2 py-0.5 font-mono font-semibold">
+            {displayOrderCode}
+          </span>
         </p>
       ) : null}
       <div className="mt-6 flex flex-wrap justify-center gap-3">
+        {resolvedOrderId ? (
+          <button
+            type="button"
+            disabled={checking}
+            onClick={() => void fetchStatus(resolvedOrderId)}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-amber-700 px-5 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${checking ? "animate-spin" : ""}`} aria-hidden="true" />
+            {checking ? "Đang kiểm tra…" : "Kiểm tra lại ngay"}
+          </button>
+        ) : null}
         <Link
           href="/account"
-          className="inline-flex min-h-[44px] items-center rounded-lg bg-emerald-700 px-5 text-sm font-medium text-white hover:bg-emerald-600"
+          className="inline-flex min-h-[44px] items-center rounded-lg border border-amber-300 bg-white px-5 text-sm font-medium text-amber-900 hover:bg-amber-100"
         >
-          Xem đơn hàng & Tải hoá đơn PDF
-        </Link>
-        <Link
-          href="/products"
-          className="inline-flex min-h-[44px] items-center rounded-lg border border-emerald-300 bg-white px-5 text-sm font-medium text-emerald-900 hover:bg-emerald-100"
-        >
-          Tiếp tục mua sắm
+          Kiểm tra trong Tài khoản
         </Link>
       </div>
     </div>

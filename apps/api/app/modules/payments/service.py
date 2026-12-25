@@ -175,7 +175,7 @@ async def create_link(
                 qr_code=old["qr_code"],
                 reused=True,
             )
-                
+
         expires_at = await orders_repo.get_reservation_expiry(conn, body.order_id)
         if expires_at is None or (expires_at - datetime.now(UTC)).total_seconds() < 60:
             raise_api_error(409, ErrorCode.RESERVATION_EXPIRED, "Stock reservation has expired")
@@ -194,6 +194,13 @@ async def create_link(
 
     qr_code: str | None = None
     if mode == "PAYOS":
+        base_return = _web_url("payos_return_url", "/checkout/success")
+        sep = "&" if "?" in base_return else "?"
+        return_url = (
+            base_return
+            if "order_id=" in base_return
+            else f"{base_return}{sep}order_id={body.order_id}"
+        )
         try:
             data = await payos.create_payment_link(
                 client_id=client_id,
@@ -202,7 +209,7 @@ async def create_link(
                 order_code=code,
                 amount_vnd=amount,
                 description=f"KM{code % 10**7:07d}",  # 9 chars: non-linked bank limit
-                return_url=_web_url("payos_return_url", "/checkout/return"),
+                return_url=return_url,
                 cancel_url=_web_url("payos_cancel_url", "/checkout/cancel"),
                 expired_at=int(expires_at.timestamp()),
             )
