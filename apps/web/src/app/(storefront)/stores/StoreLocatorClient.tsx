@@ -81,15 +81,22 @@ export function StoreLocatorClient() {
         <button
           type="button"
           onClick={handleLocateMe}
-          className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
+          className="inline-flex min-h-[44px] items-center rounded-md bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700"
         >
           Tìm chi nhánh gần tôi
         </button>
       </div>
 
       {error ? (
-        <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {error}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void loadStores()}
+            className="inline-flex min-h-[44px] items-center rounded-md border border-red-300 bg-white px-3.5 text-xs font-medium text-red-800 hover:bg-red-100"
+          >
+            Thử lại
+          </button>
         </div>
       ) : null}
 

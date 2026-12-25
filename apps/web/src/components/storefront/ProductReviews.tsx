@@ -59,20 +59,26 @@ function Stars({ rating, interactive = false, onChange }: {
 export function ProductReviews({ productId }: { productId: string }) {
   const [list, setList] = useState<ReviewList | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
   const load = useCallback(async () => {
+    setLoadError(null);
     try {
       const res = await fetch(
         `/api/backend/api/v1/reviews-cms/products/${encodeURIComponent(productId)}/reviews?page=1&page_size=5`,
         { credentials: "include", cache: "no-store" },
       );
-      if (res.ok) setList((await res.json()) as ReviewList);
+      if (!res.ok) {
+        setLoadError("Không thể tải đánh giá sản phẩm lúc này.");
+        return;
+      }
+      setList((await res.json()) as ReviewList);
     } catch {
-      // Reviews are an enhancement: fail silently.
+      setLoadError("Không thể kết nối máy chủ đánh giá.");
     } finally {
       setLoading(false);
     }
@@ -135,6 +141,20 @@ export function ProductReviews({ productId }: { productId: string }) {
 
       {loading ? (
         <p className="mt-2 text-xs text-neutral-500">Đang tải đánh giá…</p>
+      ) : loadError ? (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              void load();
+            }}
+            className="inline-flex min-h-[44px] items-center rounded-md border border-red-300 bg-white px-3 text-xs font-medium text-red-800 hover:bg-red-100"
+          >
+            Thử lại
+          </button>
+        </div>
       ) : !list || list.items.length === 0 ? (
         <p className="mt-2 text-xs text-neutral-500">Chưa có đánh giá nào cho sản phẩm này.</p>
       ) : (

@@ -92,7 +92,7 @@ export function RecommendationsCarousel({
           {title}
         </h2>
         {data?.inference_mode === "fallback_rule" && (
-          <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+          <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] text-neutral-600">
             {WAREHOUSE_DISPLAY_LABEL[data.warehouse_code] ?? "Xu hướng nổi bật"}
           </span>
         )}
@@ -103,7 +103,7 @@ export function RecommendationsCarousel({
           {Array.from({ length: Math.min(limit, 6) }).map((_, idx) => (
             <div
               key={idx}
-              className="aspect-[3/4] animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-900"
+              className="aspect-[3/4] animate-pulse rounded-xl bg-neutral-100"
             />
           ))}
         </div>
@@ -113,7 +113,7 @@ export function RecommendationsCarousel({
             <Link
               key={item.product_id}
               href={`/products/${item.slug}`}
-              className="group block overflow-hidden rounded-xl border border-zinc-200 bg-white transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950"
+              className="group block overflow-hidden rounded-xl border border-neutral-200 bg-white transition hover:border-neutral-400"
             >
               <KomaImage
                 src={item.thumbnail_url ?? ""}
@@ -122,12 +122,14 @@ export function RecommendationsCarousel({
                 className="transition duration-300 group-hover:scale-105"
               />
               <div className="p-2.5">
-                <p className="line-clamp-2 text-xs font-medium">{item.name}</p>
+                <p className="line-clamp-2 text-xs font-medium text-neutral-900">{item.name}</p>
                 <div className="mt-1.5 flex items-center justify-between gap-1">
-                  <span className="text-xs font-semibold">{formatVnd(item.price_vnd)}</span>
+                  <span className="text-xs font-semibold tabular-nums">
+                    {formatVnd(item.price_vnd)}
+                  </span>
                   <span
                     className={`text-[10px] ${
-                      item.in_stock ? "text-emerald-600" : "text-zinc-400"
+                      item.in_stock ? "text-emerald-600" : "text-neutral-400"
                     }`}
                   >
                     {item.in_stock ? "Còn hàng" : "Hết hàng"}
