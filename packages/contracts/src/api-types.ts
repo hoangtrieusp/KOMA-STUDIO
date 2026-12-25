@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/marketplace/webhook-simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Marketplace Webhook Simulate Endpoint */
+        post: operations["admin_marketplace_webhook_simulate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders": {
         parameters: {
             query?: never;
@@ -1414,6 +1431,23 @@ export interface paths {
         put?: never;
         /** Create Review Endpoint */
         post: operations["reviews_create_product"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/marketplace/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marketplace Webhook Order Ingest Endpoint */
+        post: operations["marketplace_webhook_order_ingest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3394,6 +3428,105 @@ export interface components {
              * Format: int64
              */
             tax_withheld_vnd: number;
+        };
+        /** MarketplaceWebhookOrderItem */
+        MarketplaceWebhookOrderItem: {
+            /** Qty */
+            qty: number;
+            /** Sku */
+            sku: string;
+            /** Unit Price Vnd */
+            unit_price_vnd?: number | null;
+        };
+        /** MarketplaceWebhookOrderRequest */
+        MarketplaceWebhookOrderRequest: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "SHOPEE" | "TIKTOK";
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /** External Order Code */
+            external_order_code: string;
+            /** Items */
+            items: components["schemas"]["MarketplaceWebhookOrderItem"][];
+            /**
+             * Platform Fee Vnd
+             * Format: int64
+             * @default 0
+             */
+            platform_fee_vnd: number;
+            /**
+             * Platform Tax Withheld Vnd
+             * Format: int64
+             * @default 0
+             */
+            platform_tax_withheld_vnd: number;
+            /**
+             * Shipping Address
+             * @default
+             */
+            shipping_address: string;
+            /**
+             * Shipping Carrier
+             * @default
+             */
+            shipping_carrier: string;
+            /**
+             * Shipping Recipient
+             * @default
+             */
+            shipping_recipient: string;
+            /** Tracking Code */
+            tracking_code?: string | null;
+            /**
+             * Warehouse Code
+             * @default HUB-HCM
+             */
+            warehouse_code: string;
+        };
+        /** MarketplaceWebhookOrderResponse */
+        MarketplaceWebhookOrderResponse: {
+            /** Audit Event Hash */
+            audit_event_hash?: string | null;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "SHOPEE" | "TIKTOK";
+            /**
+             * Gross Vnd
+             * Format: int64
+             */
+            gross_vnd: number;
+            /** Hmac Verified */
+            hmac_verified: boolean;
+            /** Message */
+            message: string;
+            /**
+             * Net Payout Vnd
+             * Format: int64
+             */
+            net_payout_vnd: number;
+            /** Order Code */
+            order_code: string;
+            /** Order Id */
+            order_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "SYNCED" | "DUPLICATE_SKIPPED" | "DRY_RUN_OK";
+            /** Stock Deducted */
+            stock_deducted: boolean;
+            /** Total Items Qty */
+            total_items_qty: number;
+            /** Warehouse Code */
+            warehouse_code: string;
         };
         /** MerchandisingResponse */
         MerchandisingResponse: {
@@ -5646,6 +5779,75 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_marketplace_webhook_simulate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplaceWebhookOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceWebhookOrderResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10306,6 +10508,73 @@ export interface operations {
             };
         };
     };
+    marketplace_webhook_order_ingest: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Marketplace-Signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceWebhookOrderResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     ops_healthz: {
         parameters: {
             query?: never;
@@ -10411,6 +10680,9 @@ export const marketplaceChannelSummaryChannelValues: ReadonlyArray<FlattenedDeep
 export const marketplaceOrderImportResponseChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MarketplaceOrderImportResponse"]["channel"]> = ["SHOPEE", "TIKTOK"];
 export const marketplacePayoutResponseChannelAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MarketplacePayoutResponse"]["channel"]> = ["SHOPEE", "TIKTOK"];
 export const marketplacePayoutRowChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MarketplacePayoutRow"]["channel"]> = ["SHOPEE", "TIKTOK"];
+export const marketplaceWebhookOrderRequestChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MarketplaceWebhookOrderRequest"]["channel"]> = ["SHOPEE", "TIKTOK"];
+export const marketplaceWebhookOrderResponseChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MarketplaceWebhookOrderResponse"]["channel"]> = ["SHOPEE", "TIKTOK"];
+export const marketplaceWebhookOrderResponseStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MarketplaceWebhookOrderResponse"]["status"]> = ["SYNCED", "DUPLICATE_SKIPPED", "DRY_RUN_OK"];
 export const orderChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderChannel"]> = ["WEB", "POS", "SHOPEE", "TIKTOK"];
 export const orderPaymentStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderPaymentStatus"]> = ["UNPAID", "UNPAID_COD", "PARTIALLY_PAID", "PAID", "PARTIALLY_REFUNDED", "REFUNDED", "FAILED"];
 export const orderStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderStatus"]> = ["DRAFT", "PENDING_PAYMENT", "CONFIRMED", "PACKING", "READY_FOR_PICKUP", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED", "RETURN_REQUESTED", "RETURNED"];

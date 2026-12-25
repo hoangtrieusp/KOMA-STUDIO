@@ -11,7 +11,16 @@ const beVietnam = Be_Vietnam_Pro({
 
 export const metadata: Metadata = {
   title: "KOMA STUDIO — Thời trang & Phụ kiện Omnichannel AI",
-  description: "Hệ thống TMĐT đa kênh KOMA STUDIO",
+  description:
+    "Hệ thống thương mại điện tử đa kênh KOMA STUDIO — đồng bộ Web, POS tại quầy, Shopee & TikTok Shop tích hợp AI.",
+  openGraph: {
+    title: "KOMA STUDIO — Thời trang & Phụ kiện Omnichannel AI",
+    description:
+      "Hệ thống thương mại điện tử đa kênh KOMA STUDIO — đồng bộ Web, POS tại quầy, Shopee & TikTok Shop tích hợp AI.",
+    type: "website",
+    locale: "vi_VN",
+    siteName: "KOMA STUDIO",
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

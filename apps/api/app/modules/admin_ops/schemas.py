@@ -378,3 +378,38 @@ class MarketplaceOrderImportResponse(BaseModel):
     total_gross_vnd: VndAmount
     total_net_vnd: VndAmount
     errors: list[MarketplaceImportError] = Field(default_factory=list)
+
+
+class MarketplaceWebhookOrderItem(BaseModel):
+    sku: str = Field(min_length=2, max_length=64)
+    qty: int = Field(ge=1, le=500)
+    unit_price_vnd: VndAmount | None = Field(default=None, gt=0)
+
+
+class MarketplaceWebhookOrderRequest(BaseModel):
+    channel: MarketplaceChannel
+    external_order_code: str = Field(min_length=3, max_length=64)
+    warehouse_code: str = Field(default="HUB-HCM", min_length=2, max_length=32)
+    items: list[MarketplaceWebhookOrderItem] = Field(min_length=1, max_length=50)
+    platform_fee_vnd: VndAmount = Field(default=0, ge=0)
+    platform_tax_withheld_vnd: VndAmount = Field(default=0, ge=0)
+    shipping_recipient: Text = Field(default="", max_length=160)
+    shipping_address: Text = Field(default="", max_length=300)
+    shipping_carrier: Text = Field(default="", max_length=80)
+    tracking_code: str | None = Field(default=None, max_length=80)
+    dry_run: bool = False
+
+
+class MarketplaceWebhookOrderResponse(BaseModel):
+    status: Literal["SYNCED", "DUPLICATE_SKIPPED", "DRY_RUN_OK"]
+    channel: MarketplaceChannel
+    order_code: str
+    order_id: UUID | None = None
+    warehouse_code: str
+    total_items_qty: int
+    gross_vnd: VndAmount
+    net_payout_vnd: VndAmount
+    stock_deducted: bool
+    hmac_verified: bool
+    audit_event_hash: str | None = None
+    message: str

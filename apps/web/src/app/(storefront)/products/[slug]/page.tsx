@@ -8,18 +8,49 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
+interface ProductSeoInfo {
+  name: string;
+  description: string | null;
+}
+
+async function fetchProductSeoInfo(slug: string): Promise<ProductSeoInfo | null> {
+  const apiBase =
+    process.env.INTERNAL_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://127.0.0.1:8105";
+  const base = apiBase.replace(/\/$/, "");
+  try {
+    const res = await fetch(`${base}/api/v1/catalog/products/${encodeURIComponent(slug)}`, {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { name?: string; description?: string | null };
+    if (!data?.name) return null;
+    return { name: data.name, description: data.description ?? null };
+  } catch {
+    return null;
+  }
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const readable = slug.replace(/-/g, " ");
+  const info = await fetchProductSeoInfo(slug);
+  const displayName = info?.name || slug.replace(/-/g, " ");
+  const description =
+    info?.description?.trim() ||
+    `Chi tiết sản phẩm ${displayName} tại KOMA STUDIO — thời trang đa kênh, gợi ý bằng AI.`;
   return {
-    title: `${readable} | KOMA STUDIO`,
-    description: `Chi tiết sản phẩm ${readable} tại KOMA STUDIO — thời trang đa kênh, gợi ý bằng AI.`,
+    title: `${displayName} | KOMA STUDIO`,
+    description,
     alternates: { canonical: `/products/${slug}` },
     openGraph: {
-      title: `${readable} | KOMA STUDIO`,
-      description: `Khám phá ${readable} tại KOMA STUDIO.`,
+      title: `${displayName} | KOMA STUDIO`,
+      description,
       url: `/products/${slug}`,
       type: "website",
+      locale: "vi_VN",
+      siteName: "KOMA STUDIO",
     },
   };
 }
@@ -28,10 +59,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 async function ProductRoute({ params }: PageProps) {
   await connection();
   const { slug } = await params;
+  const info = await fetchProductSeoInfo(slug);
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: "Trang chủ", path: "/" },
     { name: "Bộ sưu tập", path: "/products" },
-    { name: slug, path: `/products/${slug}` },
+    { name: info?.name || slug, path: `/products/${slug}` },
   ]);
 
   return (

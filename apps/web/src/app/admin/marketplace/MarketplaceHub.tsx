@@ -1,9 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Download, FileSpreadsheet, RefreshCw, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, RefreshCw, ShieldCheck, Upload, Webhook } from "lucide-react";
 
 type Channel = "SHOPEE" | "TIKTOK";
+
+interface WebhookSimulateResponse {
+  status: "SYNCED" | "DUPLICATE_SKIPPED" | "DRY_RUN_OK";
+  channel: Channel;
+  order_code: string;
+  order_id: string | null;
+  warehouse_code: string;
+  total_items_qty: number;
+  gross_vnd: number;
+  net_payout_vnd: number;
+  stock_deducted: boolean;
+  hmac_verified: boolean;
+  audit_event_hash: string | null;
+  message: string;
+}
 
 interface PayoutRow {
   order_date: string;
@@ -85,6 +100,63 @@ export function MarketplaceHub() {
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResponse | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+
+  const [whChannel, setWhChannel] = useState<Channel>("SHOPEE");
+  const [whWarehouse, setWhWarehouse] = useState<string>("HUB-HCM");
+  const [whOrderCode, setWhOrderCode] = useState<string>("SP-WH-DEMO-001");
+  const [whSku, setWhSku] = useState<string>("KOMA-001-S");
+  const [whQty, setWhQty] = useState<number>(1);
+  const [whDryRun, setWhDryRun] = useState<boolean>(true);
+  const [whLoading, setWhLoading] = useState<boolean>(false);
+  const [whResult, setWhResult] = useState<WebhookSimulateResponse | null>(null);
+  const [whError, setWhError] = useState<string | null>(null);
+
+  async function handleWebhookSimulate(e: React.FormEvent) {
+    e.preventDefault();
+    setWhLoading(true);
+    setWhError(null);
+    setWhResult(null);
+    try {
+      const orderCode =
+        whOrderCode.trim() || `${whChannel === "SHOPEE" ? "SP" : "TT"}-WH-${Date.now()}`;
+      const res = await fetch("/api/backend/api/v1/admin/marketplace/webhook-simulate", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: whChannel,
+          external_order_code: orderCode,
+          warehouse_code: whWarehouse,
+          items: [{ sku: whSku.trim(), qty: Math.max(1, Number(whQty) || 1) }],
+          platform_fee_vnd: 45000,
+          platform_tax_withheld_vnd: 6500,
+          shipping_recipient: `Khách test ${CHANNEL_LABEL[whChannel]}`,
+          shipping_address: "Đơn giả lập webhook đồng bộ kho trung tâm",
+          shipping_carrier: whChannel === "SHOPEE" ? "SPX Express" : "J&T Express",
+          dry_run: whDryRun,
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as
+        | WebhookSimulateResponse
+        | { message?: string; detail?: string }
+        | null;
+      if (!res.ok) {
+        const msg =
+          (body && "message" in body && body.message) ||
+          (body && "detail" in body && body.detail) ||
+          `HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      setWhResult(body as WebhookSimulateResponse);
+      if (!whDryRun && (body as WebhookSimulateResponse)?.status === "SYNCED") {
+        void loadPayouts();
+      }
+    } catch (err) {
+      setWhError(err instanceof Error ? err.message : "Không thể giả lập webhook đơn sàn.");
+    } finally {
+      setWhLoading(false);
+    }
+  }
 
   const loadPayouts = useCallback(async () => {
     setLoadingPayouts(true);
@@ -568,6 +640,169 @@ export function MarketplaceHub() {
           )}
         </section>
       </div>
+
+      {/* Giả lập API Webhook Sàn (Shopee / TikTok Shop) chống bán âm kho */}
+      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-stone-900 text-white">
+              <Webhook className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-stone-900">
+                Giả lập API Webhook Sàn (Shopee / TikTok Shop)
+              </h2>
+              <p className="mt-0.5 text-xs text-stone-500">
+                Gửi đơn giả lập ký chữ ký HMAC-SHA256 về kho trung tâm (
+                <code className="rounded bg-stone-100 px-1 py-0.5 text-[11px]">
+                  POST /api/v1/webhooks/marketplace/orders
+                </code>
+                ), kiểm tra chống trùng mã đơn (idempotent) và trừ kho nguyên tử chống bán âm kho.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            HMAC-SHA256 + Atomic Lock
+          </span>
+        </div>
+
+        <form onSubmit={(e) => void handleWebhookSimulate(e)} className="mt-4 space-y-3 text-xs">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <label className="block">
+              <span className="font-medium text-stone-700">Sàn nguồn</span>
+              <select
+                value={whChannel}
+                onChange={(e) => {
+                  const ch = e.target.value as Channel;
+                  setWhChannel(ch);
+                  setWhOrderCode(
+                    `${ch === "SHOPEE" ? "SP" : "TT"}-WH-${Math.floor(1000 + Math.random() * 9000)}`,
+                  );
+                }}
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
+              >
+                <option value="SHOPEE">Shopee</option>
+                <option value="TIKTOK">TikTok Shop</option>
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="font-medium text-stone-700">Kho đồng bộ</span>
+              <select
+                value={whWarehouse}
+                onChange={(e) => setWhWarehouse(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
+              >
+                {WAREHOUSE_OPTIONS.map((w) => (
+                  <option key={w.code} value={w.code}>
+                    {w.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="font-medium text-stone-700">Mã đơn sàn</span>
+              <input
+                type="text"
+                value={whOrderCode}
+                onChange={(e) => setWhOrderCode(e.target.value)}
+                placeholder="SP-WH-DEMO-001"
+                required
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
+              />
+            </label>
+
+            <label className="block">
+              <span className="font-medium text-stone-700">SKU sản phẩm</span>
+              <input
+                type="text"
+                value={whSku}
+                onChange={(e) => setWhSku(e.target.value)}
+                placeholder="KOMA-001-S"
+                required
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
+              />
+            </label>
+
+            <label className="block">
+              <span className="font-medium text-stone-700">Số lượng</span>
+              <input
+                type="number"
+                min={1}
+                max={500}
+                value={whQty}
+                onChange={(e) => setWhQty(Number(e.target.value) || 1)}
+                required
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label className="flex items-center gap-2 text-xs text-stone-700">
+              <input
+                type="checkbox"
+                checked={whDryRun}
+                onChange={(e) => setWhDryRun(e.target.checked)}
+                className="h-4 w-4 rounded border-stone-300"
+              />
+              Chế độ thử nghiệm (Dry-run: kiểm tra chữ ký &amp; tồn kho, chưa ghi đơn)
+            </label>
+
+            <button
+              type="submit"
+              disabled={whLoading}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-stone-900 px-4 py-2 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
+            >
+              <Webhook className="h-4 w-4" aria-hidden="true" />
+              {whLoading
+                ? "Đang gửi webhook…"
+                : whDryRun
+                  ? "Test Webhook (Dry-run)"
+                  : "Bắn Webhook & trừ kho thật"}
+            </button>
+          </div>
+        </form>
+
+        {whError && (
+          <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            {whError}
+          </p>
+        )}
+
+        {whResult && (
+          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-stone-900">{whResult.message}</p>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                {whResult.status}
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-stone-700 sm:grid-cols-4">
+              <div>
+                <span className="text-stone-500">Kênh:</span>{" "}
+                <strong>{CHANNEL_LABEL[whResult.channel]}</strong>
+              </div>
+              <div>
+                <span className="text-stone-500">Kho:</span>{" "}
+                <strong>{whResult.warehouse_code}</strong>
+              </div>
+              <div>
+                <span className="text-stone-500">GMV:</span>{" "}
+                <strong>{formatVnd(whResult.gross_vnd)}</strong>
+              </div>
+              <div>
+                <span className="text-stone-500">Trừ kho:</span>{" "}
+                <strong className={whResult.stock_deducted ? "text-emerald-700" : "text-stone-600"}>
+                  {whResult.stock_deducted ? "Đã trừ nguyên tử" : "Chưa trừ"}
+                </strong>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
