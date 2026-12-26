@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from app.modules.ai_inference.service import (
@@ -80,7 +81,7 @@ def test_fuse_rrf_hits_hard_filters_opposite_gender_and_boosts_exact_match() -> 
     unisex_id = uuid4()
     male_id = uuid4()
 
-    vec_rows = [
+    vec_rows: list[Any] = [
         {
             "product_id": female_id,
             "name": "Áo Hoodie Nữ KOMA Theron (Trơn Tối Giản)",
