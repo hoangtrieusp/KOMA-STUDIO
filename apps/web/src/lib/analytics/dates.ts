@@ -6,8 +6,13 @@
 export const ANALYTICS_TIMEZONE = "Asia/Ho_Chi_Minh";
 export const MAX_ANALYTICS_RANGE_DAYS = 366;
 
-/** Matches latest seeded order date in the live dataset. */
-export const DEFAULT_DATASET_ANCHOR_DATE = "2026-12-12";
+/** Dynamic default anchor date (yesterday ICT, ensuring a full completed day without future dates). */
+export function defaultAnalyticsAnchorDate(): string {
+  return addDaysIso(todayICT(), -1);
+}
+
+/** Legacy fallback constant kept for backwards compatibility. */
+export const DEFAULT_DATASET_ANCHOR_DATE = "2026-12-26";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -91,9 +96,11 @@ export type AnalyticsPresetDays = 7 | 30 | 90 | 180 | 365 | 366;
 
 export function presetToDateWindow(
   days: AnalyticsPresetDays,
-  anchorDate: string = DEFAULT_DATASET_ANCHOR_DATE,
+  anchorDate: string = defaultAnalyticsAnchorDate(),
 ): { start_date: string; end_date: string } {
-  const safeAnchor = isValidIsoDate(anchorDate) ? anchorDate : todayICT();
+  const today = todayICT();
+  const safeAnchor =
+    isValidIsoDate(anchorDate) && anchorDate <= today ? anchorDate : today;
   return {
     start_date: addDaysIso(safeAnchor, -(days - 1)),
     end_date: safeAnchor,
