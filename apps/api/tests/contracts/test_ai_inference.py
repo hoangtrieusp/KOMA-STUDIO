@@ -357,6 +357,22 @@ def test_m1_visual_and_semantic_threshold_guards() -> None:
     assert _fuse_rrf_hits(low_sem, [], limit=5) == []
 
 
+def test_m2_velocity_quantiles_horizon_scaling() -> None:
+    from app.modules.ai_inference.engines import compute_28d_velocity_quantiles
+
+    q10_0, q50_0, q90_0 = compute_28d_velocity_quantiles(0)
+    assert (q10_0, q50_0) == (0, 0)
+    assert 0 <= q90_0 <= 2
+
+    q10_7, q50_7, q90_7 = compute_28d_velocity_quantiles(7)
+    assert q50_7 == 28
+    assert 18 <= q10_7 <= q50_7 <= q90_7 <= 40
+
+    q10_25, q50_25, q90_25 = compute_28d_velocity_quantiles(25)
+    assert q50_25 == 100
+    assert 80 <= q10_25 <= q50_25 <= q90_25 <= 120
+
+
 def test_m2_forecast_batch_and_fallback_and_404(monkeypatch: pytest.MonkeyPatch) -> None:
     admin_user = CurrentUser(
         user_id=UUID("99999999-9999-4999-8999-999999999999"),
