@@ -16,6 +16,7 @@ import { formatVnd } from "@/lib/format";
 import { readStoredVoucher, writeStoredVoucher } from "@/lib/voucher-storage";
 
 const FREE_SHIPPING_THRESHOLD_VND = 500_000;
+const ESTIMATED_STANDARD_SHIPPING_VND = 30_000;
 
 export function CartView() {
   const lines = useSyncExternalStore(subscribeToCart, readCart, getServerCartSnapshot);
@@ -47,8 +48,9 @@ export function CartView() {
 
   const subtotal = cartSubtotal(lines);
   const discount = Math.min(voucher?.discount_vnd ?? 0, subtotal);
-  const estimatedTotal = Math.max(0, subtotal - discount);
   const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD_VND - subtotal);
+  const shippingVnd = remaining === 0 ? 0 : ESTIMATED_STANDARD_SHIPPING_VND;
+  const estimatedTotal = Math.max(0, subtotal - discount) + shippingVnd;
 
   return (
     <div className="grid gap-6 md:grid-cols-[1fr_340px]">
@@ -123,21 +125,35 @@ export function CartView() {
               </div>
             ) : null}
             <div className="flex justify-between">
-              <dt className="text-neutral-500">Vận chuyển</dt>
-              <dd className="font-medium text-emerald-700">
-                {remaining === 0 ? "Miễn phí" : "Tính khi thanh toán"}
+              <dt className="text-neutral-500">Vận chuyển (dự kiến)</dt>
+              <dd
+                className={
+                  shippingVnd === 0
+                    ? "font-medium text-emerald-700"
+                    : "font-medium tabular-nums text-neutral-900"
+                }
+              >
+                {shippingVnd === 0 ? "Miễn phí" : formatVnd(shippingVnd)}
               </dd>
             </div>
             <div className="flex justify-between border-t border-neutral-200 pt-2 font-semibold">
-              <dt>Tạm tính sau giảm</dt>
+              <dt>Tổng dự kiến</dt>
               <dd className="tabular-nums">{formatVnd(estimatedTotal)}</dd>
             </div>
           </dl>
           {remaining > 0 ? (
             <p className="mt-2 rounded-md bg-neutral-50 px-3 py-2 text-xs text-neutral-600">
-              Thêm {formatVnd(remaining)} để được miễn phí vận chuyển.
+              Thêm {formatVnd(remaining)} để được miễn phí vận chuyển, hoặc{" "}
+              <span className="font-medium text-neutral-900">
+                miễn phí khi nhận tại cửa hàng (BOPIS)
+              </span>
+              .
             </p>
           ) : null}
+          <p className="mt-2 text-[11px] leading-relaxed text-neutral-500">
+            Giao dự kiến: TP.HCM / Hà Nội 1–2 ngày · Tỉnh khác 2–4 ngày làm việc. Hỗ trợ đổi trả
+            miễn phí 14 ngày.
+          </p>
           <Link
             href="/checkout"
             className="mt-4 flex min-h-[48px] items-center justify-center rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700"
