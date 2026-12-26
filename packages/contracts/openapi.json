@@ -20749,6 +20749,26 @@
         ]
       }
     },
+    "/health/visual": {
+      "get": {
+        "description": "Event-driven M1 visual search warm-up probe (cached 60s).",
+        "operationId": "ops_health_visual",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health Visual",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
     "/healthz": {
       "get": {
         "operationId": "ops_healthz",
