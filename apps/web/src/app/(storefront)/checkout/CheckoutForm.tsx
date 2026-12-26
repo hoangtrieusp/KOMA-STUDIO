@@ -488,6 +488,12 @@ export function CheckoutForm() {
             expiresAt={success.expires_at ?? null}
             qrCode={success.qr_code ?? null}
             orderCode={success.order_code}
+            onRetryPayment={
+              !hasPaymentWarning && success.order_id
+                ? () => void handleRetryPaymentLink()
+                : undefined
+            }
+            retryingPayment={retryingPayment}
           />
         ) : null}
         {hasPaymentWarning ? (
@@ -1027,10 +1033,14 @@ function PaymentExpiryAndQr({
   expiresAt,
   qrCode,
   orderCode,
+  onRetryPayment,
+  retryingPayment,
 }: {
   expiresAt: string | null;
   qrCode: string | null;
   orderCode: string;
+  onRetryPayment?: () => void;
+  retryingPayment?: boolean;
 }) {
   const [remainingSec, setRemainingSec] = useState<number>(() => {
     if (!expiresAt) return 1;
@@ -1056,11 +1066,23 @@ function PaymentExpiryAndQr({
   return (
     <>
       {expiresAt ? (
-        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-white px-3 py-1 font-mono text-xs font-semibold tabular-nums text-amber-900">
-          {remainingSec > 0
-            ? `Thời gian giữ chỗ thanh toán còn lại: ${formatted}`
-            : "Phiên giữ chỗ đã hết hạn — vui lòng tạo lại liên kết hoặc đặt lại đơn"}
-        </p>
+        <div className="mt-2 flex flex-col items-center gap-2">
+          <p className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-white px-3 py-1 font-mono text-xs font-semibold tabular-nums text-amber-900">
+            {remainingSec > 0
+              ? `Thời gian giữ chỗ thanh toán còn lại: ${formatted}`
+              : "Phiên giữ chỗ đã hết hạn — vui lòng tạo lại liên kết hoặc đặt lại đơn"}
+          </p>
+          {isExpired && onRetryPayment ? (
+            <button
+              type="button"
+              disabled={retryingPayment}
+              onClick={onRetryPayment}
+              className="inline-flex min-h-[40px] items-center rounded-lg bg-amber-700 px-4 text-xs font-medium text-white hover:bg-amber-600 disabled:opacity-50"
+            >
+              {retryingPayment ? "Đang tạo mã mới…" : "Tạo lại mã thanh toán VietQR"}
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {qrCode ? <VietQrCard qrCode={qrCode} orderCode={orderCode} expired={isExpired} /> : null}
     </>
