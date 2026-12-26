@@ -813,7 +813,16 @@ export function ProductDetail({ slug, initialProduct = null }: ProductDetailProp
             </div>
             <div className="flex items-start gap-2.5">
               <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-neutral-700" aria-hidden="true" />
-              <span>Đổi cỡ hoặc hoàn trả miễn phí trong 14 ngày với sản phẩm còn nguyên tem mác.</span>
+              <span>
+                <strong>Đổi cỡ &amp; hoàn trả miễn phí 14 ngày</strong> (còn nguyên tem mác) · Được{" "}
+                <strong>đồng kiểm ngoại quan</strong> trước khi thanh toán COD.{" "}
+                <Link
+                  href="/terms#returns"
+                  className="font-medium text-neutral-900 underline underline-offset-2 hover:text-neutral-700"
+                >
+                  Xem chính sách
+                </Link>
+              </span>
             </div>
             <div className="flex items-start gap-2.5">
               <Store className="mt-0.5 h-4 w-4 shrink-0 text-neutral-700" aria-hidden="true" />
@@ -947,6 +956,11 @@ export function ProductDetail({ slug, initialProduct = null }: ProductDetailProp
         open={sizeGuideOpen}
         onClose={() => setSizeGuideOpen(false)}
         categoryName={product.category_name}
+        availableSizes={sizes}
+        onSelectSize={(size) => {
+          selectSize(size);
+          setSizeGuideOpen(false);
+        }}
       />
     </div>
   );
