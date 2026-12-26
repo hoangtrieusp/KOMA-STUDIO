@@ -21,7 +21,22 @@ GOLDEN_FIXTURE_PATH = ROOT / "tests" / "fixtures" / "data" / "golden_sample.json
 HM_BASELINE_FIXTURE_PATH = ROOT / "tests" / "fixtures" / "data" / "hm_real_baseline.json"
 
 DATA_SEED = 42
-WINDOW_END_DATE = date(2026, 12, 11)
+
+
+def resolve_window_end_date() -> date:
+    """Resolve data window end date (supports KOMA_DATA_WINDOW_END=today or YYYY-MM-DD)."""
+    raw = (os.environ.get("KOMA_DATA_WINDOW_END") or "").strip().lower()
+    if raw == "today":
+        return datetime.now(UTC).date()
+    if raw:
+        try:
+            return date.fromisoformat(raw)
+        except ValueError:
+            pass
+    return date(2026, 12, 11)
+
+
+WINDOW_END_DATE = resolve_window_end_date()
 WINDOW_DAYS = 540
 WINDOW_START_DATE = WINDOW_END_DATE - timedelta(days=WINDOW_DAYS - 1)
 TARGET_PRODUCTS = 300

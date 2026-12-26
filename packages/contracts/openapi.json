@@ -4564,6 +4564,40 @@
         "title": "DeadStockSummary",
         "type": "object"
       },
+      "DeviceBreakdownItem": {
+        "additionalProperties": false,
+        "properties": {
+          "device_type": {
+            "title": "Device Type",
+            "type": "string"
+          },
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "purchases": {
+            "title": "Purchases",
+            "type": "integer"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "share_pct": {
+            "title": "Share Pct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "device_type",
+          "events",
+          "sessions",
+          "purchases",
+          "share_pct"
+        ],
+        "title": "DeviceBreakdownItem",
+        "type": "object"
+      },
       "DispatchItemIn": {
         "properties": {
           "qty_shipped": {
@@ -5161,6 +5195,13 @@
             "title": "Daily Funnel",
             "type": "array"
           },
+          "device_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceBreakdownItem"
+            },
+            "title": "Device Breakdown",
+            "type": "array"
+          },
           "end_date": {
             "anyOf": [
               {
@@ -5203,6 +5244,13 @@
               "$ref": "#/components/schemas/UtmBreakdownItem"
             },
             "title": "Utm Breakdown",
+            "type": "array"
+          },
+          "utm_campaign_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/UtmCampaignBreakdownItem"
+            },
+            "title": "Utm Campaign Breakdown",
             "type": "array"
           },
           "utm_source": {
@@ -10578,6 +10626,55 @@
           "conversion_rate_pct"
         ],
         "title": "UtmBreakdownItem",
+        "type": "object"
+      },
+      "UtmCampaignBreakdownItem": {
+        "additionalProperties": false,
+        "properties": {
+          "add_to_carts": {
+            "title": "Add To Carts",
+            "type": "integer"
+          },
+          "begin_checkouts": {
+            "title": "Begin Checkouts",
+            "type": "integer"
+          },
+          "conversion_rate_pct": {
+            "title": "Conversion Rate Pct",
+            "type": "number"
+          },
+          "page_views": {
+            "title": "Page Views",
+            "type": "integer"
+          },
+          "product_views": {
+            "title": "Product Views",
+            "type": "integer"
+          },
+          "purchases": {
+            "title": "Purchases",
+            "type": "integer"
+          },
+          "utm_campaign": {
+            "title": "Utm Campaign",
+            "type": "string"
+          },
+          "utm_source": {
+            "title": "Utm Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "utm_campaign",
+          "utm_source",
+          "page_views",
+          "product_views",
+          "add_to_carts",
+          "begin_checkouts",
+          "purchases",
+          "conversion_rate_pct"
+        ],
+        "title": "UtmCampaignBreakdownItem",
         "type": "object"
       },
       "ValidationError": {
