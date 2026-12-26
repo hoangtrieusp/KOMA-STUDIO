@@ -15,6 +15,7 @@ from koma_contracts import ErrorCode
 
 from app.core.config import get_settings
 from app.core.deps import CurrentUser, enforce_branch_scope, raise_api_error
+from app.core.tax import extract_vat_amount, get_effective_vat_rate
 from app.modules.admin_ops.schemas import (
     MarketplaceChannel,
     MarketplaceChannelSummary,
@@ -782,9 +783,8 @@ async def process_marketplace_webhook_order(
 
                 for variant_id, _sku, qty, unit_price, unit_cost in resolved_items:
                     line_subtotal = unit_price * qty
-                    vat_amount = int(
-                        round(line_subtotal * _DEFAULT_VAT_RATE / (1.0 + _DEFAULT_VAT_RATE))
-                    )
+                    vat_rate = get_effective_vat_rate()
+                    vat_amount = extract_vat_amount(line_subtotal, vat_rate)
                     await conn.execute(
                         """
                         INSERT INTO public.order_items (
@@ -798,7 +798,7 @@ async def process_marketplace_webhook_order(
                         qty,
                         unit_price,
                         unit_cost,
-                        _DEFAULT_VAT_RATE,
+                        vat_rate,
                         vat_amount,
                     )
                     await conn.execute(

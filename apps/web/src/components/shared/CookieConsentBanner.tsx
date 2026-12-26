@@ -27,6 +27,38 @@ export function CookieConsentBanner() {
 
   const persist = (analytics: boolean, marketing: boolean) => {
     applyConsent({ analytics, marketing });
+    try {
+      const key = "koma_anon_consent_id";
+      let anonId = window.localStorage.getItem(key);
+      if (!anonId) {
+        anonId =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `anon_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        window.localStorage.setItem(key, anonId);
+      }
+      const bffBase = (process.env.NEXT_PUBLIC_BFF_BASE_URL || "/api/backend").replace(/\/+$/, "");
+      void fetch(`${bffBase}/api/v1/auth/consent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        keepalive: true,
+        body: JSON.stringify({
+          anon_id: anonId,
+          policy_version: "2026-12-v1",
+          source_ui: "cookie_banner",
+          choices: [
+            { purpose: "ESSENTIAL", granted: true },
+            { purpose: "ANALYTICS_COOKIE", granted: analytics },
+            { purpose: "MARKETING_PIXEL", granted: marketing },
+          ],
+        }),
+      }).catch(() => {
+        // Non-blocking audit log write; UI consent remains applied locally
+      });
+    } catch {
+      // Ignore storage/network errors so consent UI never blocks navigation
+    }
   };
 
   return (

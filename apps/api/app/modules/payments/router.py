@@ -32,6 +32,9 @@ _ERR: dict[int | str, dict[str, Any]] = {
 _link_rate_limit = create_rate_limiter(
     key_prefix="payments_link", max_requests=10, window_seconds=60
 )
+_webhook_rate_limit = create_rate_limiter(
+    key_prefix="payos_webhook", max_requests=120, window_seconds=60
+)
 
 
 @router.get(
@@ -59,6 +62,7 @@ async def create_link(body: CreateLinkRequest, pool: Pool, user: User) -> Create
     "/payos/webhook",
     operation_id="payments_payos_webhook",
     response_model=WebhookAck,
+    dependencies=[Depends(_webhook_rate_limit)],
     responses=_ERR,
 )
 async def payos_webhook(body: PayOSWebhookIn, pool: Pool, tasks: BackgroundTasks) -> WebhookAck:

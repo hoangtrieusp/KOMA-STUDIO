@@ -1,17 +1,22 @@
-from typing import Annotated
+from typing import Annotated, Literal
+from uuid import UUID
 
 import asyncpg
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Response
 from koma_contracts import ErrorEnvelope
+from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.deps import (
     CurrentUser,
+    _extract_bearer_or_cookie,
     get_client_ip_hmac,
     get_current_user,
     get_db_pool,
 )
+from app.core.jwt_utils import decode_access_token
 from app.core.rate_limit import create_rate_limiter
+from app.modules.auth import repo as auth_repo
 from app.modules.auth import service
 from app.modules.auth.schemas import (
     AnonymizeRequest,
@@ -373,3 +378,70 @@ async def reset_password(
     return MessageResponse(
         message="Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới."
     )
+
+
+_auth_consent_rate_limit = create_rate_limiter(
+    key_prefix="auth_consent", max_requests=30, window_seconds=60
+)
+
+
+class ConsentChoiceIn(BaseModel):
+    purpose: Literal["ESSENTIAL", "ANALYTICS_COOKIE", "MARKETING_PIXEL"]
+    granted: bool
+
+
+class RecordConsentRequest(BaseModel):
+    anon_id: str | None = Field(default=None, min_length=8, max_length=128)
+    policy_version: str = Field(default="2026-12-v1", min_length=3, max_length=32)
+    source_ui: str = Field(default="cookie_banner", min_length=2, max_length=48)
+    choices: list[ConsentChoiceIn] = Field(min_length=1, max_length=5)
+
+
+@router.post(
+    "/consent",
+    operation_id="auth_record_consent",
+    dependencies=[Depends(_auth_consent_rate_limit)],
+    response_model=MessageResponse,
+    responses={
+        422: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+)
+async def record_consent(
+    payload: RecordConsentRequest,
+    request: Request,
+    response: Response,
+    pool: Pool,
+    ip_hmac: IpHmac,
+) -> MessageResponse:
+    """Persist verifiable cookie/pixel consent for authenticated or anonymous visitors."""
+    user_id: UUID | None = None
+    token = _extract_bearer_or_cookie(request)
+    if token:
+        decoded = decode_access_token(token, get_settings().effective_jwt_secret)
+        if decoded and decoded.get("sub"):
+            try:
+                user_id = UUID(str(decoded["sub"]))
+            except (ValueError, TypeError):
+                user_id = None
+
+    anon_id = payload.anon_id.strip() if payload.anon_id else None
+    if user_id is None and not anon_id:
+        anon_id = f"ip:{ip_hmac[:24]}"
+
+    async with pool.acquire() as conn, conn.transaction():
+        for choice in payload.choices:
+            await auth_repo.insert_consent(
+                conn,
+                user_id,
+                choice.purpose,
+                choice.granted,
+                ip_hmac,
+                anon_id=anon_id,
+                policy_version=payload.policy_version,
+                source_ui=payload.source_ui,
+            )
+
+    response.headers["Cache-Control"] = "no-store"
+    return MessageResponse(message="Đã ghi nhận tùy chọn quyền riêng tư.")
