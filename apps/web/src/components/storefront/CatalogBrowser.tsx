@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
 import { KomaImage } from "@/components/KomaImage";
 import { formatVnd } from "@/lib/format";
+import { trackGa4RecommendedEvent } from "@/lib/tracking";
 
 interface CategoryItem {
   id: string;
@@ -185,7 +186,31 @@ export function CatalogBrowser() {
         setError("Không thể tải danh sách sản phẩm lúc này.");
         return;
       }
-      setData((await res.json()) as ProductListPayload);
+      const payload = (await res.json()) as ProductListPayload;
+      setData(payload);
+      if (appliedQuery.trim()) {
+        trackGa4RecommendedEvent({
+          event_name: "search",
+          search_term: appliedQuery.trim(),
+        });
+      }
+      if (Array.isArray(payload.items) && payload.items.length > 0) {
+        trackGa4RecommendedEvent({
+          event_name: "view_item_list",
+          item_list_id: selectedCategories.length > 0 ? selectedCategories.join(",") : "catalog_all",
+          item_list_name:
+            selectedCategories.length > 0
+              ? `Danh mục: ${selectedCategories.join(", ")}`
+              : "Bộ sưu tập KOMA STUDIO",
+          items: payload.items.map((item) => ({
+            item_id: item.id,
+            item_name: item.name,
+            ...(item.category_name ? { item_category: item.category_name } : {}),
+            price: item.price_from_vnd,
+            quantity: 1,
+          })),
+        });
+      }
     } catch {
       setError("Không thể kết nối máy chủ danh mục.");
     } finally {

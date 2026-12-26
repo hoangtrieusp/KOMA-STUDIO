@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   description:
     "Tra cứu và xác thực công khai chữ ký số HMAC-SHA256 trên biên lai điện tử nội bộ của KOMA STUDIO mà không cần đăng nhập.",
   alternates: { canonical: "/verify" },
+  robots: { index: false, follow: false },
   openGraph: {
     title: "Xác thực chứng từ điện tử nội bộ | KOMA STUDIO",
     description:

@@ -4,8 +4,25 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Điều khoản sử dụng & Giao dịch",
   description:
-    "Điều kiện giao dịch chung, vận chuyển, đồng kiểm, đổi trả 14 ngày và giải quyết khiếu nại theo Luật TMĐT 122/2025/QH15, NĐ 248/2026/NĐ-CP, Luật BVQLNTD 19/2023/QH15, NĐ 70/2025/NĐ-CP, NĐ 330/2026/NĐ-CP, NĐ 444/2026 và NĐ 254/2026/NĐ-CP tại KOMA STUDIO.",
+    "Điều kiện giao dịch chung, vận chuyển, đồng kiểm, đổi trả 14 ngày và giải quyết khiếu nại tại KOMA STUDIO theo Luật TMĐT 122/2025/QH15.",
   alternates: { canonical: "/terms" },
+  openGraph: {
+    title: "Điều khoản sử dụng & Giao dịch | KOMA STUDIO",
+    description:
+      "Điều kiện giao dịch chung, vận chuyển, đồng kiểm, đổi trả 14 ngày và giải quyết khiếu nại tại KOMA STUDIO.",
+    url: "/terms",
+    type: "website",
+    locale: "vi_VN",
+    siteName: "KOMA STUDIO",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "KOMA STUDIO" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Điều khoản sử dụng & Giao dịch | KOMA STUDIO",
+    description:
+      "Điều kiện giao dịch chung, vận chuyển, đồng kiểm, đổi trả 14 ngày tại KOMA STUDIO.",
+    images: ["/opengraph-image"],
+  },
 };
 
 export default function TermsOfServicePage() {

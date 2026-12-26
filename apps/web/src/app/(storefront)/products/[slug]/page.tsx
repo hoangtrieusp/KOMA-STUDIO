@@ -170,12 +170,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title: `${displayName} | KOMA STUDIO`,
       description,
       url: `/products/${slug}`,
+      type: "website",
       locale: "vi_VN",
       siteName: "KOMA STUDIO",
       ...(ogImages ? { images: ogImages } : {}),
-    },
-    other: {
-      "og:type": "product",
     },
     twitter: {
       card: "summary_large_image",

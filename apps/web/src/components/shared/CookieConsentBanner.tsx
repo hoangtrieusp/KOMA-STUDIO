@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { applyConsent, CONSENT_EVENT, hasStoredConsent } from "@/lib/consent";
+import { syncAttributionCookiesAfterConsent } from "@/lib/tracking";
 
 function subscribeConsent(callback: () => void): () => void {
   window.addEventListener("storage", callback);
@@ -27,6 +28,9 @@ export function CookieConsentBanner() {
 
   const persist = (analytics: boolean, marketing: boolean) => {
     applyConsent({ analytics, marketing });
+    if (marketing) {
+      syncAttributionCookiesAfterConsent();
+    }
     try {
       const key = "koma_anon_consent_id";
       let anonId = window.localStorage.getItem(key);

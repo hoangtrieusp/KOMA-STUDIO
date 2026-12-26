@@ -8,7 +8,10 @@ import { CookieConsentBanner } from "@/components/shared/CookieConsentBanner";
 import { buildOrganizationJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "KOMA STUDIO — Thời trang & Phụ kiện đa kênh",
+  title: {
+    default: "KOMA STUDIO — Thời trang & Phụ kiện đa kênh",
+    template: "%s | KOMA STUDIO",
+  },
   description:
     "Mua sắm thời trang đa kênh KOMA STUDIO: bộ sưu tập mới, nhận hàng tại cửa hàng, thanh toán QR và COD.",
 };
