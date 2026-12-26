@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import Script from "next/script";
 import type { ReactNode } from "react";
+import { BackendWarmupBanner } from "@/components/shared/BackendWarmupBanner";
 import { SITE_URL } from "@/lib/seo";
 import "./globals.css";
 
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
+        <BackendWarmupBanner />
         {safeGaId ? (
           <>
             <Script

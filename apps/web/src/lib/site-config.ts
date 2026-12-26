@@ -1,0 +1,27 @@
+/**
+ * Client-safe public site URL & host configuration (zero server-only env vars).
+ */
+
+function normalizeOrigin(raw: string | undefined, fallback: string): string {
+  const trimmed = (raw ?? "").trim().replace(/\/+$/, "");
+  if (!trimmed) return fallback;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+const resolvedSiteUrl = normalizeOrigin(
+  process.env.NEXT_PUBLIC_SITE_URL ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL,
+  "http://localhost:3000",
+);
+
+export const SITE_URL = resolvedSiteUrl;
+
+export const SITE_HOST = (() => {
+  try {
+    return new URL(resolvedSiteUrl).host.toLowerCase();
+  } catch {
+    return "localhost:3000";
+  }
+})();

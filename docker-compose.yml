@@ -1,0 +1,69 @@
+# KOMA STUDIO — Offline / Local Venue Fallback Stack
+# Usage (when competition venue Wi-Fi blocks ports 5432/6543 or drops internet):
+#   docker compose up --build
+# Note: Provide real/local secrets via apps/api/.env (or override below for local demo only).
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: koma-local-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: koma_local_dev_password
+      POSTGRES_DB: koma_studio
+    ports:
+      - "5432:5432"
+    volumes:
+      - koma_pgdata:/var/lib/postgresql/data
+      - ./supabase/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d koma_studio"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: koma-local-api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: development
+      DATABASE_URL: ${LOCAL_DATABASE_URL:-postgresql://postgres:koma_local_dev_password@db:5432/koma_studio}
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      APP_BASE_URL: http://localhost:3000
+      PAYMENT_MODE: ${PAYMENT_MODE:-MOCK_GATEWAY}
+      ALLOW_BOOT_WITHOUT_MODELS: "true"
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  web:
+    image: node:22-bookworm-slim
+    container_name: koma-local-web
+    working_dir: /workspace
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - .:/workspace
+      - koma_node_modules:/workspace/node_modules
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      INTERNAL_API_BASE_URL: http://api:8000
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    command: sh -c "npm ci && npm --workspace apps/web run dev -- --hostname 0.0.0.0 --port 3000"
+
+volumes:
+  koma_pgdata:
+  koma_node_modules:

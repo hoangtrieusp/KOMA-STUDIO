@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { SITE_HOST } from "@/lib/site-config";
 
 export const alt = "KOMA STUDIO — Thời trang & Phụ kiện đa kênh";
 export const size = { width: 1200, height: 630 };
@@ -100,7 +101,7 @@ export default function OpenGraphImage() {
             color: "#a8a29e",
           }}
         >
-          <span>koma-studio-gold.vercel.app</span>
+          <span>{SITE_HOST}</span>
           <span style={{ color: "#5eead4" }}>VietQR · COD · Đổi trả 7 ngày</span>
         </div>
       </div>

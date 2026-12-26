@@ -1,5 +1,7 @@
 "use client";
 
+import { SITE_URL } from "@/lib/site-config";
+
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
@@ -105,7 +107,7 @@ export function AffiliateForm() {
 
   function getReferralUrl(refCode: string): string {
     const origin =
-      typeof window !== "undefined" ? window.location.origin : "https://koma-studio-gold.vercel.app";
+      typeof window !== "undefined" ? window.location.origin : SITE_URL;
     return `${origin}/?ref=${encodeURIComponent(refCode)}`;
   }
 
