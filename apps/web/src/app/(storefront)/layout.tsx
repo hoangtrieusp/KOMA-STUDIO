@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { AttributionCapture } from "@/components/storefront/AttributionCapture";
 import { StorefrontHeader } from "@/components/storefront/StorefrontHeader";
+import { CookieConsentBanner } from "@/components/shared/CookieConsentBanner";
 import { buildOrganizationJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -42,6 +43,8 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
       <div id="main-content" className="flex-1">
         {children}
       </div>
+
+      <CookieConsentBanner />
 
       <footer className="border-t border-neutral-200 bg-white">
         <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-8 text-sm sm:grid-cols-3">

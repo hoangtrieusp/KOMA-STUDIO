@@ -13,7 +13,7 @@ export default function PrivacyPolicyPage() {
     <main className="mx-auto w-full max-w-3xl px-4 py-10">
       <header className="border-b border-stone-200 pb-6">
         <p className="text-xs font-semibold tracking-wide text-stone-500 uppercase">
-          Tuân thủ Luật 91/2025/QH15 &amp; Nghị định 356/2025/NĐ-CP
+          Tuân thủ Luật 91/2025/QH15 · NĐ 356/2025 · Luật TMĐT 122/2025/QH15 &amp; Luật 19/2023/QH15
         </p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
           Chính sách Bảo vệ Dữ liệu Cá nhân
@@ -92,10 +92,12 @@ export default function PrivacyPolicyPage() {
             Để vận hành đơn hàng, thanh toán và gửi email giao dịch, KOMA STUDIO sử dụng các đối tác
             hạ tầng theo nguyên tắc tối thiểu hóa dữ liệu: Supabase (cơ sở dữ liệu mã hóa TLS),
             PayOS / NAPAS 247 (khởi tạo mã thanh toán VietQR), Brevo (gửi email xác nhận đơn &amp;
-            đặt lại mật khẩu), Vercel &amp; Render (máy chủ ứng dụng). Một số hạ tầng đám mây có máy
-            chủ đặt ngoài lãnh thổ Việt Nam; việc chuyển dữ liệu xuyên biên giới được kiểm soát bằng
-            mã hóa truyền tải và lập Hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài
-            theo Luật 91/2025/QH15. Chúng tôi không bán dữ liệu cá nhân dưới mọi hình thức.
+            đặt lại mật khẩu), Vercel &amp; Render (máy chủ ứng dụng) và HuggingFace Space (trích
+            xuất đặc trưng tìm kiếm hình ảnh phi định danh). Các hạ tầng đám mây có máy chủ đặt
+            ngoài lãnh thổ Việt Nam (Singapore / Hoa Kỳ / EU); việc chuyển dữ liệu xuyên biên giới
+            được kiểm soát bằng mã hóa truyền tải TLS 1.3, tối thiểu hóa PII và lập Hồ sơ đánh giá
+            tác động chuyển dữ liệu cá nhân ra nước ngoài theo Luật 91/2025/QH15 và NĐ 356/2025/NĐ-CP.
+            Chúng tôi không mua bán dữ liệu cá nhân dưới mọi hình thức.
           </p>
         </section>
 
@@ -133,6 +135,20 @@ export default function PrivacyPolicyPage() {
               và kế toán).
             </li>
           </ul>
+        </section>
+
+        <section id="cookies">
+          <h2 className="text-base font-semibold text-stone-900">
+            6. Quản lý Cookie &amp; Lưu trữ trình duyệt
+          </h2>
+          <p className="mt-2">
+            KOMA STUDIO phân tách rõ hai nhóm cookie: (1) <strong>Cookie thiết yếu</strong> (luôn
+            bật) để duy trì giỏ hàng, xác thực phiên đăng nhập (<code>HttpOnly; SameSite=Lax</code>)
+            và chống giả mạo CSRF; (2) <strong>Cookie phân tích hiệu năng</strong> (mặc định tắt,
+            chỉ kích hoạt khi khách hàng chủ động chọn đồng ý trên thanh tùy chọn Cookie). Bạn có
+            thể xóa hoặc thay đổi lựa chọn bất kỳ lúc nào bằng cách xóa mục lưu trữ{" "}
+            <code>koma_cookie_consent_v1</code> trên trình duyệt.
+          </p>
         </section>
 
         <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 text-xs text-stone-600">

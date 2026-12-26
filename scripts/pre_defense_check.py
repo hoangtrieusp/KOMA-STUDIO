@@ -255,12 +255,12 @@ def run_checks(
         )
     )
 
-    for route in ("/terms", "/privacy", "/verify"):
+    for route in ("/terms", "/privacy", "/verify", "/favicon.ico", "/manifest.webmanifest"):
         st, _, _, ms = _http("GET", f"{web}{route}")
         results.append(
             CheckResult(
                 "Vercel",
-                f"GET {route} (Legal)",
+                f"GET {route}",
                 "PASS" if st == 200 else "FAIL",
                 ms,
                 f"HTTP {st}",
