@@ -39,6 +39,29 @@ const ASPECT_LABELS: Record<string, string> = {
   dich_vu: "Dịch vụ",
 };
 
+const ASPECT_KEYWORDS: Record<string, readonly string[]> = {
+  chat_lieu: ["vải", "chất liệu", "chất vải", "cotton", "denim", "lụa", "len", "mềm", "mỏng", "dày", "nhăn", "mát"],
+  kieu_dang: ["kiểu dáng", "form", "phom", "dáng", "mẫu", "màu", "thiết kế", "đẹp", "xinh", "tôn dáng", "thanh lịch"],
+  kich_co: ["size", "kích cỡ", "vừa", "rộng", "chật", "dài", "ngắn", "nhỏ", "lớn", "mặc vừa"],
+  gia_ca: ["giá", "tiền", "rẻ", "đắt", "hợp lý", "xứng đáng", "ưu đãi", "sale"],
+  dich_vu: ["giao hàng", "đóng gói", "tư vấn", "shop", "cửa hàng", "nhanh", "đổi trả", "hỗ trợ", "phục vụ", "dịch vụ"],
+};
+
+function formatAspectBreakdown(pos: number, neu: number, neg: number): string {
+  const parts: string[] = [];
+  if (pos > 0) parts.push(`${pos} khen`);
+  if (neu > 0) parts.push(`${neu} trung lập`);
+  if (neg > 0) parts.push(`${neg} chê`);
+  return parts.join(" · ");
+}
+
+function matchesAspect(comment: string, aspectKey: string): boolean {
+  const kws = ASPECT_KEYWORDS[aspectKey];
+  if (!kws) return true;
+  const low = comment.toLowerCase();
+  return kws.some((kw) => low.includes(kw));
+}
+
 const SENTIMENT_LABELS: Record<string, { label: string; className: string }> = {
   POS: { label: "Tích cực", className: "text-emerald-700" },
   NEG: { label: "Cần cải thiện", className: "text-red-700" },
@@ -111,6 +134,7 @@ export function ProductReviews({
   const [absa, setAbsa] = useState<AbsaResponse | null>(null);
   const [absaLoading, setAbsaLoading] = useState(false);
   const [aspectSummary, setAspectSummary] = useState<AspectSummaryResponse | null>(null);
+  const [selectedAspect, setSelectedAspect] = useState<string | null>(null);
 
   const loadPage = useCallback(
     async (targetPage: number, append: boolean) => {
@@ -157,6 +181,7 @@ export function ProductReviews({
       setLoading(true);
       setAbsa(null);
       setAspectSummary(null);
+      setSelectedAspect(null);
       void loadPage(1, false);
       fetch(
         `/api/backend/api/v1/reviews-cms/products/${encodeURIComponent(productId)}/aspect-summary`,
@@ -291,17 +316,28 @@ export function ProductReviews({
 
       {aspectSummary && aspectSummary.aspects.some((a) => a.n_active > 0) ? (
         <div
-          aria-label="Phân tích cảm nhận khách hàng theo khía cạnh"
+          aria-label="Khách hàng nói gì về sản phẩm"
           className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50/80 p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-900">
               <Sparkles className="h-3.5 w-3.5 text-neutral-700" aria-hidden="true" />
-              Phân tích khía cạnh đánh giá (AI ABSA)
+              Khách hàng nói gì về sản phẩm
             </p>
-            <span className="text-[11px] text-neutral-500 tabular-nums">
-              Tổng hợp từ {aspectSummary.review_count} đánh giá đã xác thực
-            </span>
+            <div className="flex items-center gap-2">
+              {selectedAspect ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedAspect(null)}
+                  className="rounded-full border border-neutral-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100"
+                >
+                  Xem tất cả
+                </button>
+              ) : null}
+              <span className="text-[11px] text-neutral-500 tabular-nums">
+                Tổng hợp từ {aspectSummary.review_count} khách đã mua
+              </span>
+            </div>
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {aspectSummary.aspects
@@ -311,21 +347,34 @@ export function ProductReviews({
                 const posPct = Math.round((aspect.n_pos / aspect.n_active) * 100);
                 const neuPct = Math.round((aspect.n_neu / aspect.n_active) * 100);
                 const negPct = Math.max(0, 100 - posPct - neuPct);
+                const isSelected = selectedAspect === aspect.aspect_key;
+                const breakdown = formatAspectBreakdown(aspect.n_pos, aspect.n_neu, aspect.n_neg);
                 return (
-                  <div
+                  <button
                     key={aspect.aspect_key}
-                    className="rounded-lg border border-neutral-200/80 bg-white p-3"
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() =>
+                      setSelectedAspect((prev) =>
+                        prev === aspect.aspect_key ? null : aspect.aspect_key,
+                      )
+                    }
+                    className={`rounded-lg border p-3 text-left transition ${
+                      isSelected
+                        ? "border-neutral-900 bg-white ring-1 ring-neutral-900"
+                        : "border-neutral-200/80 bg-white hover:border-neutral-400"
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-medium text-neutral-900">{label}</span>
                       <span className="text-[11px] font-semibold text-emerald-700 tabular-nums">
-                        {posPct}% tích cực
+                        {posPct}% đánh giá tốt
                       </span>
                     </div>
                     <div
                       className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-neutral-100"
                       role="img"
-                      aria-label={`${label}: ${posPct}% tích cực, ${neuPct}% trung tính, ${negPct}% cần cải thiện`}
+                      aria-label={`${label}: ${posPct}% đánh giá tốt, ${neuPct}% trung lập, ${negPct}% cần cải thiện`}
                     >
                       {posPct > 0 ? (
                         <span className="bg-emerald-500" style={{ width: `${posPct}%` }} />
@@ -337,16 +386,17 @@ export function ProductReviews({
                         <span className="bg-red-400" style={{ width: `${negPct}%` }} />
                       ) : null}
                     </div>
-                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-neutral-500 tabular-nums">
-                      <span>{aspect.n_active} lượt nhắc</span>
-                      <span>
-                        +{aspect.n_pos} / {aspect.n_neu} / -{aspect.n_neg}
-                      </span>
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-neutral-500 tabular-nums">
+                      <span>{aspect.n_active} đánh giá đề cập</span>
+                      <span>{breakdown}</span>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
           </div>
+          <p className="mt-2.5 text-[11px] text-neutral-500">
+            Bấm vào một khía cạnh để lọc nhanh các nhận xét liên quan bên dưới.
+          </p>
         </div>
       ) : null}
 
@@ -403,29 +453,51 @@ export function ProductReviews({
         </p>
       ) : (
         <>
-          <ul className="mt-4 divide-y divide-neutral-100">
-            {items.map((review) => (
-              <li key={review.id} className="py-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <Stars rating={review.rating} />
-                  <span className="font-medium text-neutral-900">{review.author_masked}</span>
-                  {review.verified_purchase ? (
-                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
-                      Đã mua hàng
-                    </span>
-                  ) : null}
-                  <span className="ml-auto text-neutral-400">
-                    {new Date(review.created_at).toLocaleDateString("vi-VN")}
-                  </span>
+          {(() => {
+            const visibleItems = selectedAspect
+              ? items.filter((r) => matchesAspect(r.comment ?? "", selectedAspect))
+              : items;
+            if (visibleItems.length === 0) {
+              return (
+                <div className="mt-4 rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 text-xs text-neutral-600">
+                  Chưa có nhận xét nào trong {items.length} đánh giá đang hiển thị đề cập đến{" "}
+                  <strong>{ASPECT_LABELS[selectedAspect ?? ""] ?? selectedAspect}</strong>.{" "}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAspect(null)}
+                    className="font-semibold text-neutral-900 underline"
+                  >
+                    Hiện tất cả đánh giá
+                  </button>
                 </div>
-                {review.comment ? (
-                  <p className="mt-1.5 text-sm leading-relaxed text-neutral-700">
-                    {review.comment}
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+              );
+            }
+            return (
+              <ul className="mt-4 divide-y divide-neutral-100">
+                {visibleItems.map((review) => (
+                  <li key={review.id} className="py-3">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <Stars rating={review.rating} />
+                      <span className="font-medium text-neutral-900">{review.author_masked}</span>
+                      {review.verified_purchase ? (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                          Đã mua hàng
+                        </span>
+                      ) : null}
+                      <span className="ml-auto text-neutral-400">
+                        {new Date(review.created_at).toLocaleDateString("vi-VN")}
+                      </span>
+                    </div>
+                    {review.comment ? (
+                      <p className="mt-1.5 text-sm leading-relaxed text-neutral-700">
+                        {review.comment}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            );
+          })()}
 
           {page < totalPages ? (
             <div className="mt-3 flex justify-center">
