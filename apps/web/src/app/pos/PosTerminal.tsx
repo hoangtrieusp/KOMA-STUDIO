@@ -87,6 +87,12 @@ const PAYMENT_LABELS: Record<PaymentMethod, string> = {
 };
 
 const EAN13_PREFIX = "893";
+const CAMERA_DEBOUNCE_MS = 2_000;
+const USB_DOUBLE_SCAN_DEBOUNCE_MS = 1_200;
+
+function sanitizeBarcodeDigits(raw: string): string {
+  return raw.replace(/\D/g, "").slice(0, 13);
+}
 
 function isEan13(value: string): boolean {
   return /^\d{13}$/.test(value) && value.startsWith(EAN13_PREFIX);
@@ -128,6 +134,8 @@ export function PosTerminal() {
   const [exchangeError, setExchangeError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const cameraStopRef = useRef<(() => void) | null>(null);
+  const isComposingRef = useRef(false);
+  const lastSubmittedRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   // Mirror of the scan handler for the camera loop (avoids stale closures/restarts).
   const scanHandlerRef = useRef<((code: string) => Promise<void>) | null>(null);
 
@@ -150,12 +158,22 @@ export function PosTerminal() {
 
   async function handleScan(rawValue: string, event?: FormEvent) {
     event?.preventDefault();
-    const code = rawValue.trim();
+    if (isComposingRef.current) return;
+    const code = sanitizeBarcodeDigits(rawValue);
     if (!code || scanning) return;
+    const now = Date.now();
+    if (
+      event &&
+      code === lastSubmittedRef.current.code &&
+      now - lastSubmittedRef.current.at < USB_DOUBLE_SCAN_DEBOUNCE_MS
+    ) {
+      return;
+    }
     if (!isEan13(code)) {
       setScanError("Mã vạch phải là EAN-13 hợp lệ, bắt đầu bằng 893 (KOMA STUDIO).");
       return;
     }
+    lastSubmittedRef.current = { code, at: now };
 
     setScanning(true);
     setScanError(null);
@@ -231,23 +249,32 @@ export function PosTerminal() {
       await video.play();
       setCameraActive(true);
 
-      // Decode loop: one frame roughly every 350ms, paused while a scan is in flight.
+      // Decode loop: one frame roughly every 350ms, paused while a scan is in flight
+      // with CAMERA_DEBOUNCE_MS cooldown per identical barcode to prevent duplicate rings.
       let stopped = false;
+      let scanInFlight = false;
       let lastCode: string | null = null;
       let lastCodeAt = 0;
       let timer: number | undefined;
       const tick = async () => {
         if (stopped) return;
-        try {
-          const code = await decodeEan13FromVideo(video);
-          const now = Date.now();
-          if (code && (code !== lastCode || now - lastCodeAt > 2500)) {
-            lastCode = code;
-            lastCodeAt = now;
-            await scanHandlerRef.current?.(code);
+        if (!scanInFlight) {
+          try {
+            const code = await decodeEan13FromVideo(video);
+            const now = Date.now();
+            if (code && (code !== lastCode || now - lastCodeAt >= CAMERA_DEBOUNCE_MS)) {
+              lastCode = code;
+              lastCodeAt = now;
+              scanInFlight = true;
+              try {
+                await scanHandlerRef.current?.(code);
+              } finally {
+                scanInFlight = false;
+              }
+            }
+          } catch {
+            // Ignore per-frame decode errors (blur, no symbol) and keep scanning.
           }
-        } catch {
-          // Ignore per-frame decode errors (blur, no symbol) and keep scanning.
         }
         if (!stopped) timer = window.setTimeout(tick, 350);
       };
@@ -439,8 +466,12 @@ export function PosTerminal() {
   if (order) {
     return (
       <div className="mx-auto max-w-2xl space-y-4">
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-6">
-          <h1 className="text-lg font-semibold text-emerald-900">Đơn hàng đã tạo</h1>
+        <div className="pos-thermal-receipt rounded-xl border border-emerald-200 bg-emerald-50 p-6">
+          <div className="pos-thermal-only mb-2 hidden border-b border-dashed border-black pb-2 text-center">
+            <p className="text-sm font-bold tracking-wider">KOMA STUDIO</p>
+            <p className="text-[10px]">HÓA ĐƠN BÁN LẺ TẠI QUẦY (80MM)</p>
+          </div>
+          <h1 className="no-print text-lg font-semibold text-emerald-900">Đơn hàng đã tạo</h1>
           <p className="mt-1 text-sm text-emerald-800">
             Mã đơn: <span className="font-mono font-semibold">{order.order_code}</span>
           </p>
@@ -478,16 +509,19 @@ export function PosTerminal() {
               Chữ ký hoá đơn: {order.receipt_signature}
             </p>
           ) : null}
+          <p className="pos-thermal-only mt-3 hidden border-t border-dashed border-black pt-2 text-center text-[10px]">
+            Cảm ơn quý khách · Đổi trả trong 14 ngày
+          </p>
         </div>
 
-        <div className="flex flex-wrap gap-3">
+        <div className="no-print flex flex-wrap gap-3">
           <button
             type="button"
             onClick={() => window.print()}
             className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-stone-900 px-5 text-sm font-medium text-white hover:bg-stone-700"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
-            In hoá đơn
+            In hoá đơn (80mm)
           </button>
           <button
             type="button"
@@ -498,7 +532,7 @@ export function PosTerminal() {
           </button>
         </div>
 
-        <section className="rounded-xl border border-stone-200 bg-white p-4">
+        <section className="no-print rounded-xl border border-stone-200 bg-white p-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-1.5 text-sm font-semibold">
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
@@ -573,8 +607,34 @@ export function PosTerminal() {
                 id="pos-barcode"
                 autoFocus
                 inputMode="numeric"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                lang="en"
+                maxLength={13}
                 value={barcode}
-                onChange={(e) => setBarcode(e.target.value)}
+                onCompositionStart={() => {
+                  isComposingRef.current = true;
+                }}
+                onCompositionEnd={(e) => {
+                  isComposingRef.current = false;
+                  setBarcode(sanitizeBarcodeDigits(e.currentTarget.value));
+                }}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229 || isComposingRef.current) {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                    }
+                  }
+                }}
+                onChange={(e) => {
+                  if (isComposingRef.current || (e.nativeEvent as InputEvent).isComposing) {
+                    setBarcode(e.target.value);
+                  } else {
+                    setBarcode(sanitizeBarcodeDigits(e.target.value));
+                  }
+                }}
                 placeholder="8938505974200"
                 className="min-h-[44px] w-full rounded-lg border border-stone-300 pr-3 pl-9 font-mono text-sm focus:border-stone-900 focus:outline-none"
               />
@@ -786,7 +846,7 @@ export function PosTerminal() {
 
 function ShiftSummaryCard({ shift }: { shift: ShiftSummary }) {
   return (
-    <section className="rounded-xl border border-stone-200 bg-white p-4">
+    <section className="no-print rounded-xl border border-stone-200 bg-white p-4">
       <h2 className="text-sm font-semibold">
         Ca bán hàng {shift.shift_date} · {shift.warehouse_code}
       </h2>

@@ -42,6 +42,19 @@ _STORE_CITIES: dict[str, str] = {
     "HN-CG": "Hà Nội",
     "HUB-HCM": "TP. Hồ Chí Minh",
 }
+_STORE_DISPLAY_NAMES: dict[str, str] = {
+    "HCM-Q1": "Chi nhánh Quận 1",
+    "HCM-TD": "Chi nhánh Thủ Đức",
+    "HN-CG": "Chi nhánh Cầu Giấy",
+    "HUB-HCM": "Kho tổng Thủ Đức (Hub)",
+    "HCM-Q1-QUARANTINE": "Kho cách ly lỗi Quận 1",
+    "HCM-TD-QUARANTINE": "Kho cách ly lỗi Thủ Đức",
+}
+
+
+def format_store_display_name(code: str, raw_name: str) -> str:
+    """Return canonical Vietnamese display name with diacritics for known warehouse codes."""
+    return _STORE_DISPLAY_NAMES.get(code.strip().upper(), raw_name)
 _DEFAULT_RETURN_POLICY = (
     "Đổi cỡ hoặc hoàn trả miễn phí trong 14 ngày với sản phẩm còn nguyên tem mác; "
     "miễn phí giao hàng cho đơn từ 500.000 ₫."
@@ -262,7 +275,7 @@ async def get_product_store_availability(
             entry = BranchAvailabilityItem(
                 warehouse_id=r["warehouse_id"],
                 code=code,
-                name=str(r["warehouse_name"]),
+                name=format_store_display_name(code, str(r["warehouse_name"])),
                 city=_STORE_CITIES.get(code),
                 address=str(r["address"]) if r["address"] is not None else None,
                 phone=_STORE_PHONES.get(code),
@@ -378,7 +391,7 @@ async def list_stores(
             StoreLocationItem(
                 id=r.get("id") if isinstance(r, dict) else r["id"],
                 code=code,
-                name=r["name"],
+                name=format_store_display_name(code, str(r["name"])),
                 city=city_name,
                 phone=_STORE_PHONES.get(code),
                 is_hub=is_hub,
