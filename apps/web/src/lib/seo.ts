@@ -35,9 +35,9 @@ export interface ProductSeoInput {
   reviews?: ProductReviewSeoInput[];
 }
 
-export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://koma-studio-gold.vercel.app"
-).replace(/\/$/, "");
+import { SITE_URL } from "@/lib/site-config";
+
+export { SITE_URL };
 
 function buildMerchantReturnPolicy(): Record<string, unknown> {
   return {

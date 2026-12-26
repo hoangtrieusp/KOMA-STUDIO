@@ -384,11 +384,7 @@ async def request_password_reset(
         secret=settings.effective_jwt_secret,
         ttl_minutes=15,
     )
-    web_origin = (
-        settings.cors_origin_list[0].rstrip("/")
-        if settings.cors_origin_list
-        else "https://koma-studio-gold.vercel.app"
-    )
+    web_origin = settings.effective_web_origin
     reset_url = f"{web_origin}/reset-password?token={token}"
     logger.info(
         "PASSWORD_RESET_REQUESTED email=%s ip_hmac=%s",

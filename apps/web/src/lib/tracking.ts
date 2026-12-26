@@ -122,13 +122,15 @@ const SOURCE_ALIAS_MAP: Record<string, string> = {
   "shopee.vn": "shopee",
 };
 
+import { SITE_HOST } from "@/lib/site-config";
+
 const IGNORED_REFERRER_HOSTS = [
   "payos.vn",
   "pay.payos.vn",
   "next.payos.vn",
   "vnpay.vn",
   "momo.vn",
-  "koma-studio-gold.vercel.app",
+  SITE_HOST,
   "localhost",
   "127.0.0.1",
 ];

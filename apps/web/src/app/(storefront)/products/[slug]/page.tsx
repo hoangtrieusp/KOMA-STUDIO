@@ -53,17 +53,15 @@ interface ProductReviewsSeo {
   reviews: ProductReviewSeoInput[];
 }
 
-const API_BASE = (
-  process.env.INTERNAL_API_BASE_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://koma-api-9wbi.onrender.com"
-).replace(/\/$/, "");
+import { SERVER_API_BASE } from "@/lib/site-config";
+
+const API_BASE = SERVER_API_BASE;
 
 async function fetchProductSeoInfo(slug: string): Promise<ProductSeoInfo | null> {
   try {
     const res = await fetch(`${API_BASE}/api/v1/catalog/products/${encodeURIComponent(slug)}`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as Partial<ProductSeoInfo>;

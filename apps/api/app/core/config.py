@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr | None = None
     jwt_access_ttl_minutes: int = 15
     jwt_refresh_ttl_days: int = 7
+    app_base_url: str | None = None
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     allow_boot_without_models: bool = True
     model_artifacts_dir: Path = Path("../../local_artifacts")
@@ -88,6 +89,15 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def effective_web_origin(self) -> str:
+        """Primary storefront origin (APP_BASE_URL > CORS_ORIGINS[0] > localhost)."""
+        if self.app_base_url and self.app_base_url.strip():
+            return self.app_base_url.strip().rstrip("/")
+        if self.cors_origin_list:
+            return self.cors_origin_list[0]
+        return "http://localhost:3000"
 
 
 @lru_cache(maxsize=1)

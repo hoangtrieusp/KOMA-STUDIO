@@ -11,11 +11,9 @@ interface CatalogSitemapPage {
   total?: number;
 }
 
-const API_BASE = (
-  process.env.INTERNAL_API_BASE_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://koma-api-9wbi.onrender.com"
-).replace(/\/$/, "");
+import { SERVER_API_BASE } from "@/lib/site-config";
+
+const API_BASE = SERVER_API_BASE;
 
 const CATALOG_PAGE_SIZE = 60; // Backend /api/v1/catalog/products enforces page_size <= 60
 const MAX_SITEMAP_PAGES = 10;
@@ -27,7 +25,7 @@ async function fetchCatalogPage(page: number): Promise<CatalogSitemapPage | null
       `${API_BASE}/api/v1/catalog/products?page=${page}&page_size=${CATALOG_PAGE_SIZE}`,
       {
         cache: "no-store",
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(8000),
       },
     );
     if (!res.ok) return null;

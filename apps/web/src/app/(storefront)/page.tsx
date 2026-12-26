@@ -12,18 +12,16 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-const API_BASE = (
-  process.env.INTERNAL_API_BASE_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://koma-api-9wbi.onrender.com"
-).replace(/\/$/, "");
+import { SERVER_API_BASE } from "@/lib/site-config";
+
+const API_BASE = SERVER_API_BASE;
 
 async function fetchHeroProducts(): Promise<FeaturedProduct[]> {
   "use cache";
   try {
     const res = await fetch(`${API_BASE}/api/v1/catalog/products?sort=newest&page=1&page_size=2`, {
       next: { revalidate: 300 },
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return [];
     const data = (await res.json()) as { items?: FeaturedProduct[] };
