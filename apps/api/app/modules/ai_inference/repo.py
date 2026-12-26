@@ -628,12 +628,14 @@ class AIInferenceRepo:
                 f"""
                 WITH agg AS (
                     SELECT
-                        COUNT(*) FILTER (WHERE {col} IN (1, 2, 3))::int AS n_active,
-                        COUNT(*) FILTER (WHERE {col} = 1)::int AS n_neg,
-                        COUNT(*) FILTER (WHERE {col} = 2)::int AS n_neu,
-                        COUNT(*) FILTER (WHERE {col} = 3)::int AS n_pos
-                    FROM public.review_absa_predictions
-                    WHERE product_id = $1
+                        COUNT(*) FILTER (WHERE rap.{col} IN (1, 2, 3))::int AS n_active,
+                        COUNT(*) FILTER (WHERE rap.{col} = 1)::int AS n_neg,
+                        COUNT(*) FILTER (WHERE rap.{col} = 2)::int AS n_neu,
+                        COUNT(*) FILTER (WHERE rap.{col} = 3)::int AS n_pos
+                    FROM public.review_absa_predictions rap
+                    JOIN public.product_reviews pr ON pr.id = rap.review_id
+                    WHERE rap.product_id = $1
+                      AND pr.is_approved = TRUE
                 ),
                 calc AS (
                     SELECT

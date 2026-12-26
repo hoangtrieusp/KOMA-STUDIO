@@ -244,14 +244,19 @@ def run_checks(
 
     st, _, raw, ms = _http("GET", f"{web}/sitemap.xml")
     sm_text = raw.decode("utf-8", "replace")
-    ok = st == 200 and "<lastmod>" in sm_text and "/verify" in sm_text
+    ok = (
+        st == 200 and "<lastmod>" in sm_text and "/verify" not in sm_text and "/cam-nang" in sm_text
+    )
     results.append(
         CheckResult(
             "Vercel",
             "GET /sitemap.xml",
             "PASS" if ok else "FAIL",
             ms,
-            f"HTTP {st} has_lastmod={'<lastmod>' in sm_text} has_verify={'/verify' in sm_text}",
+            (
+                f"HTTP {st} has_lastmod={'<lastmod>' in sm_text} "
+                f"no_verify={'/verify' not in sm_text} has_cam_nang={'/cam-nang' in sm_text}"
+            ),
         )
     )
 
