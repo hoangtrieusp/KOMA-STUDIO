@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 from datetime import datetime
 from uuid import UUID
 
@@ -68,9 +70,24 @@ class AIInferenceRepo:
         limit: int,
         category_slug: str | None = None,
     ) -> list[asyncpg.Record]:
-        like_pattern = f"%{query.strip()}%"
-        return await self._conn.fetch(
+        q_norm = unicodedata.normalize("NFC", query.strip())
+        if not q_norm:
+            return []
+        like_pattern = f"%{q_norm}%"
+        word_regex = rf"\m{re.escape(q_norm)}\M"
+        if len(q_norm) <= 3:
+            match_sql = """
+                  extensions.unaccent(p.name) ~* extensions.unaccent($5)
+                  OR extensions.unaccent(COALESCE(c.name, '')) ~* extensions.unaccent($5)
             """
+        else:
+            match_sql = """
+                  extensions.unaccent(p.name) ILIKE extensions.unaccent($2)
+                  OR extensions.unaccent(COALESCE(c.name, '')) ILIKE extensions.unaccent($2)
+                  OR extensions.unaccent(COALESCE(p.description, '')) ~* extensions.unaccent($5)
+            """
+        return await self._conn.fetch(
+            f"""
             SELECT
                 p.id AS product_id,
                 p.name,
@@ -85,8 +102,11 @@ class AIInferenceRepo:
                     0
                 )::int AS price_vnd,
                 CASE
-                    WHEN LOWER(p.name) = LOWER($1) THEN 1.0
-                    WHEN LOWER(p.name) LIKE LOWER($2) THEN 0.8
+                    WHEN LOWER(extensions.unaccent(p.name))
+                         = LOWER(extensions.unaccent($1)) THEN 1.0
+                    WHEN extensions.unaccent(p.name) ILIKE extensions.unaccent($2) THEN 0.85
+                    WHEN extensions.unaccent(COALESCE(c.name, ''))
+                         ILIKE extensions.unaccent($2) THEN 0.72
                     ELSE 0.55
                 END::float8 AS similarity,
                 (
@@ -100,18 +120,15 @@ class AIInferenceRepo:
             LEFT JOIN public.categories c ON c.id = p.category_id
             WHERE p.is_active = TRUE
               AND ($3::text IS NULL OR c.slug = $3)
-              AND (
-                  p.name ILIKE $2
-                  OR COALESCE(p.description, '') ILIKE $2
-                  OR COALESCE(c.name, '') ILIKE $2
-              )
+              AND ({match_sql})
             ORDER BY similarity DESC, p.created_at DESC
             LIMIT $4
             """,
-            query.strip(),
+            q_norm,
             like_pattern,
             category_slug,
             limit,
+            word_regex,
         )
 
     async def fetch_trending_products(self, *, limit: int) -> list[asyncpg.Record]:
@@ -159,6 +176,7 @@ class AIInferenceRepo:
             SELECT
                 p.id,
                 p.name,
+                p.category_id,
                 COALESCE(
                     (
                         SELECT MIN(COALESCE(pv.sale_price, pv.list_price))
@@ -172,6 +190,43 @@ class AIInferenceRepo:
             """,
             product_id,
         )
+
+    async def fetch_category_median_velocity_7d(self, *, category_id: UUID) -> int:
+        val = await self._conn.fetchval(
+            """
+            WITH per_prod AS (
+                SELECT p.id, COALESCE(SUM(v.units_sold_7d), 0)::float8 AS units_7d
+                FROM public.products p
+                LEFT JOIN public.product_variants pv ON pv.product_id = p.id
+                LEFT JOIN public.mv_sku_velocity_7d v ON v.variant_id = pv.id
+                WHERE p.category_id = $1 AND p.is_active = TRUE
+                GROUP BY p.id
+            )
+            SELECT COALESCE(
+                ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY units_7d)),
+                0
+            )::int
+            FROM per_prod
+            WHERE units_7d > 0
+            """,
+            category_id,
+        )
+        return int(val or 0)
+
+    async def fetch_product_category_slugs(self, *, product_ids: list[UUID]) -> set[str]:
+        if not product_ids:
+            return set()
+        rows = await self._conn.fetch(
+            """
+            SELECT DISTINCT c.slug AS category_slug
+            FROM public.products p
+            JOIN public.categories c ON c.id = p.category_id
+            WHERE p.id = ANY($1::uuid[])
+              AND c.slug IS NOT NULL
+            """,
+            product_ids,
+        )
+        return {str(r["category_slug"]) for r in rows if r["category_slug"]}
 
     async def fetch_m2_batch_insight(self, *, product_id: UUID) -> asyncpg.Record | None:
         return await self._conn.fetchrow(

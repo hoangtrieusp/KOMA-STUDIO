@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 import time
+import unicodedata
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -47,6 +49,79 @@ _ALLOWED_TRIAGE_TRANSITIONS: dict[str, set[str]] = {
     "REVIEWING": {"CONFIRMED", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"},
 }
 
+_M1_MIN_SEMANTIC_SIMILARITY = 0.062
+_M1_RRF_K = 60.0
+_M2_STALE_HOURS = 48.0
+_S1_S4_MAX_PER_CATEGORY = 2
+
+_VI_SEARCH_TEENCODE: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bko\b", re.IGNORECASE), "không"),
+    (re.compile(r"\bsz\b", re.IGNORECASE), "size"),
+    (re.compile(r"\bđc\b|\bdc\b", re.IGNORECASE), "được"),
+    (re.compile(r"\bsp\b", re.IGNORECASE), "sản phẩm"),
+    (re.compile(r"\bsm\b", re.IGNORECASE), "sơ mi"),
+)
+
+
+def normalize_vi_search_query(raw: str) -> str:
+    """Apply Unicode NFC and lightweight Vietnamese fashion teencode normalization."""
+    text = unicodedata.normalize("NFC", raw.strip())
+    for pat, repl in _VI_SEARCH_TEENCODE:
+        text = pat.sub(repl, text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _fuse_rrf_hits(
+    vec_rows: list[asyncpg.Record],
+    lex_rows: list[asyncpg.Record],
+    *,
+    limit: int,
+    min_similarity: float = _M1_MIN_SEMANTIC_SIMILARITY,
+) -> list[SearchProductHit]:
+    """Reciprocal Rank Fusion (RRF) of thresholded pgvector hits and lexical hits."""
+    filtered_vec = [r for r in vec_rows if float(r["similarity"]) >= min_similarity]
+    rrf_scores: dict[UUID, float] = {}
+    best_row: dict[UUID, asyncpg.Record] = {}
+    best_sim: dict[UUID, float] = {}
+
+    for rank, r in enumerate(filtered_vec, start=1):
+        pid = r["product_id"]
+        rrf_scores[pid] = rrf_scores.get(pid, 0.0) + 1.0 / (_M1_RRF_K + rank)
+        best_row[pid] = r
+        best_sim[pid] = float(r["similarity"])
+
+    for rank, r in enumerate(lex_rows, start=1):
+        pid = r["product_id"]
+        rrf_scores[pid] = rrf_scores.get(pid, 0.0) + 1.0 / (_M1_RRF_K + rank)
+        if pid not in best_row:
+            best_row[pid] = r
+            best_sim[pid] = float(r["similarity"])
+        else:
+            # Blend lexical exactness boost while keeping similarity in [0, 1].
+            best_sim[pid] = min(1.0, max(best_sim[pid], best_sim[pid] + 0.08))
+
+    ordered_ids = sorted(rrf_scores, key=lambda pid: (-rrf_scores[pid], -best_sim[pid]))[:limit]
+    return [
+        SearchProductHit(
+            product_id=best_row[pid]["product_id"],
+            name=str(best_row[pid]["name"]),
+            slug=str(best_row[pid]["slug"]),
+            category_slug=(
+                str(best_row[pid]["category_slug"])
+                if best_row[pid]["category_slug"] is not None
+                else None
+            ),
+            price_vnd=int(best_row[pid]["price_vnd"]),
+            similarity=round(best_sim[pid], 4),
+            thumbnail_url=(
+                str(best_row[pid]["thumbnail_url"])
+                if best_row[pid]["thumbnail_url"] is not None
+                else None
+            ),
+        )
+        for pid in ordered_ids
+    ]
+
 
 def get_ping_payload(module_name: str) -> ModulePingResponse:
     return ModulePingResponse(module=module_name)
@@ -73,26 +148,33 @@ async def run_semantic_search(
     payload: SemanticSearchRequest,
 ) -> SearchResponse:
     started = time.perf_counter()
+    normalized_query = normalize_vi_search_query(payload.query)
     try:
-        vec = await hf_client.encode_text(payload.query)
+        vec = await hf_client.encode_text(normalized_query)
         async with pool.acquire() as conn:
             repo = AIInferenceRepo(conn)
-            rows = await repo.match_products_pgvector(
+            vec_rows = await repo.match_products_pgvector(
                 embedding=vec,
+                limit=max(payload.limit * 2, 24),
+                category_slug=payload.category_slug,
+            )
+            lex_rows = await repo.search_products_lexical(
+                query=normalized_query,
                 limit=payload.limit,
                 category_slug=payload.category_slug,
             )
+        hits = _fuse_rrf_hits(vec_rows, lex_rows, limit=payload.limit)
         return SearchResponse(
             search_mode="vector_pgvector",
             degraded=False,
-            items=_rows_to_hits(rows),
+            items=hits,
             latency_ms=round((time.perf_counter() - started) * 1000.0, 2),
         )
     except UpstreamUnavailableError as exc:
         async with pool.acquire() as conn:
             repo = AIInferenceRepo(conn)
             rows = await repo.search_products_lexical(
-                query=payload.query,
+                query=normalized_query,
                 limit=payload.limit,
                 category_slug=payload.category_slug,
             )
@@ -182,6 +264,9 @@ async def get_product_forecast(
     product_name = str(product["name"])
     base_price_vnd = int(product["base_price_vnd"])
     units_7d = int(vel["units_sold_7d"]) if vel else 0
+    category_id = product.get("category_id") if isinstance(product, dict) else (
+        product["category_id"] if "category_id" in product else None
+    )
 
     if insight is not None:
         payload = _parse_json_obj(insight["payload"])
@@ -189,22 +274,41 @@ async def get_product_forecast(
             q10 = max(0, int(round(float(str(payload["q10"])))))
             q50 = max(q10, int(round(float(str(payload["q50"])))))
             q90 = max(q50, int(round(float(str(payload["q90"])))))
+            scored_at = insight["scored_at"]
+            explanation = _parse_json_obj(insight["explanation_json"])
+            if isinstance(scored_at, datetime):
+                age_hours = (datetime.now(UTC) - scored_at.astimezone(UTC)).total_seconds() / 3600.0
+                explanation["is_stale"] = age_hours > _M2_STALE_HOURS
+                explanation["age_hours"] = round(max(0.0, age_hours), 1)
             return ProductForecastResponse(
                 product_id=product_id,
                 product_name=product_name,
                 source="m2_batch_insight",
                 model_version=str(insight["model_version"] or "m2_forecast:v1.0.0"),
                 is_fallback=False,
-                scored_at=insight["scored_at"],
+                scored_at=scored_at,
                 units_sold_7d=units_7d,
                 forecast_28d_q10=q10,
                 forecast_28d_q50=q50,
                 forecast_28d_q90=q90,
                 projected_revenue_q50_vnd=int(q50 * base_price_vnd),
-                explanation=_parse_json_obj(insight["explanation_json"]),
+                explanation=explanation,
             )
 
-    q10, q50, q90 = compute_28d_velocity_quantiles(units_7d)
+    effective_units_7d = units_7d
+    fallback_explanation: dict[str, object] = {"method": "poisson_7d_velocity_28d_projection"}
+    if units_7d == 0 and category_id is not None:
+        async with pool.acquire() as conn:
+            repo = AIInferenceRepo(conn)
+            cat_median_7d = await repo.fetch_category_median_velocity_7d(category_id=category_id)
+        if cat_median_7d > 0:
+            effective_units_7d = cat_median_7d
+            fallback_explanation = {
+                "method": "category_median_hierarchy_fallback",
+                "category_median_units_7d": cat_median_7d,
+            }
+
+    q10, q50, q90 = compute_28d_velocity_quantiles(effective_units_7d)
     return ProductForecastResponse(
         product_id=product_id,
         product_name=product_name,
@@ -217,7 +321,7 @@ async def get_product_forecast(
         forecast_28d_q50=q50,
         forecast_28d_q90=q90,
         projected_revenue_q50_vnd=int(q50 * base_price_vnd),
-        explanation={"method": "poisson_7d_velocity_28d_projection"},
+        explanation=fallback_explanation,
     )
 
 
@@ -238,7 +342,7 @@ async def get_recommendations(
         raise_api_error(
             400, ErrorCode.VALIDATION_ERROR, "anchor_product_id is required for surface S2"
         )
-    if surface == "S3" and not anchor_product_ids:
+    if surface == "S3" and not anchor_product_ids and anchor_product_id is None:
         raise_api_error(
             400, ErrorCode.VALIDATION_ERROR, "anchor_product_ids is required for surface S3"
         )
@@ -264,7 +368,7 @@ async def get_recommendations(
             anchor_product_ids=anchors,
             exclude_product_ids=excludes,
             channel=norm_channel,
-            limit=max(limit * 3, 24),
+            limit=max(limit * 4, 32),
         )
         if ranked:
             async with pool.acquire() as conn:
@@ -273,13 +377,48 @@ async def get_recommendations(
                     warehouse_code=normalized_wh,
                     product_ids=[pid for pid, _, _ in ranked],
                 )
+                anchor_cats = (
+                    await repo.fetch_product_category_slugs(product_ids=anchors)
+                    if surface == "S3" and anchors
+                    else set()
+                )
             by_id = {r["product_id"]: r for r in hydrated}
             ordered_rows: list[tuple[asyncpg.Record, float, str]] = [
                 (by_id[pid], sc, rsn) for pid, sc, rsn in ranked if pid in by_id
             ]
             if ordered_rows:
-                ordered_rows.sort(key=lambda tup: 0 if int(tup[0]["available_qty"]) > 0 else 1)
-                top_rows = ordered_rows[:limit]
+                in_stock_rows = [tup for tup in ordered_rows if int(tup[0]["available_qty"]) > 0]
+                pool_rows = in_stock_rows if in_stock_rows else ordered_rows
+
+                if surface == "S3" and anchor_cats:
+                    # Prefer complementary categories not already in the cart.
+                    comp_rows = [
+                        tup
+                        for tup in pool_rows
+                        if (
+                            str(tup[0]["category_slug"])
+                            if tup[0]["category_slug"] is not None
+                            else ""
+                        )
+                        not in anchor_cats
+                    ]
+                    same_cat_rows = [tup for tup in pool_rows if tup not in comp_rows]
+                    top_rows = (comp_rows + same_cat_rows)[:limit]
+                elif m3_surface in ("S1", "S4"):
+                    # Enforce category diversity cap (max 2 per category) on home/trending.
+                    cat_counts: dict[str, int] = {}
+                    diverse: list[tuple[asyncpg.Record, float, str]] = []
+                    overflow: list[tuple[asyncpg.Record, float, str]] = []
+                    for tup in pool_rows:
+                        cat = str(tup[0]["category_slug"] or "")
+                        if cat_counts.get(cat, 0) < _S1_S4_MAX_PER_CATEGORY:
+                            diverse.append(tup)
+                            cat_counts[cat] = cat_counts.get(cat, 0) + 1
+                        else:
+                            overflow.append(tup)
+                    top_rows = (diverse + overflow)[:limit]
+                else:
+                    top_rows = pool_rows[:limit]
                 items = [
                     RecItem(
                         product_id=r["product_id"],
@@ -451,6 +590,7 @@ async def score_fraud_event(
         model_version=model_version,
         degraded_reason=degraded_reason,
         conformal_threshold=MONDRIAN_THRESHOLDS[payload.channel],
+        ood_detected=any(r.is_ood for r in head_results),
         overall_is_anomaly=any_anomaly,
         recommended_action=action,
         results=head_results,

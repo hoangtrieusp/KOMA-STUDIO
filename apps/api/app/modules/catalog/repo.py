@@ -3,6 +3,8 @@
 Read-only; no business rules here.
 """
 
+import re
+import unicodedata
 from uuid import UUID
 
 import asyncpg
@@ -31,8 +33,19 @@ _PRIMARY_IMAGE_SQL = """
 
 def like_pattern(q: str) -> str:
     """Escape LIKE wildcards in user input and wrap for a contains-search."""
-    escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    escaped = (
+        unicodedata.normalize("NFC", q.strip())
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+    )
     return f"%{escaped}%"
+
+
+def word_regex_pattern(q: str) -> str:
+    """Build a PostgreSQL POSIX word-boundary regex for accurate short/description search."""
+    cleaned = unicodedata.normalize("NFC", q.strip())
+    return rf"\m{re.escape(cleaned)}\M"
 
 
 async def list_products(
@@ -55,11 +68,45 @@ async def list_products(
         return f"${len(args)}"
 
     where = ["p.is_active"]
+    relevance_order_prefix = ""
     if q and q.strip():
-        ph = arg(like_pattern(q))
-        cols = ("p.name", "p.description", "p.spu_code")
-        parts = [f"extensions.unaccent({c}) ILIKE extensions.unaccent({ph}){_ESCAPE}" for c in cols]
-        where.append("(" + " OR ".join(parts) + ")")
+        q_norm = unicodedata.normalize("NFC", q.strip())
+        word_ph = arg(word_regex_pattern(q_norm))
+        if len(q_norm) <= 3:
+            # Short queries like "ao"/"áo" must match whole words in title/category/SPU
+            # so they do not match substrings like "bảo quản" or "chủ đạo" in descriptions.
+            short_cols = ("p.name", "c.name", "p.spu_code")
+            parts = [
+                f"extensions.unaccent(COALESCE({c}, '')) ~* extensions.unaccent({word_ph})"
+                for c in short_cols
+            ]
+            where.append("(" + " OR ".join(parts) + ")")
+            relevance_order_prefix = (
+                f"CASE "
+                f"WHEN extensions.unaccent(p.name) ~* extensions.unaccent({word_ph}) THEN 3 "
+                f"WHEN extensions.unaccent(c.name) ~* extensions.unaccent({word_ph}) THEN 2 "
+                f"ELSE 1 END DESC, "
+            )
+        else:
+            like_ph = arg(like_pattern(q_norm))
+            parts = [
+                f"extensions.unaccent(p.name) ILIKE extensions.unaccent({like_ph}){_ESCAPE}",
+                f"extensions.unaccent(c.name) ILIKE extensions.unaccent({like_ph}){_ESCAPE}",
+                f"extensions.unaccent(p.spu_code) ILIKE extensions.unaccent({like_ph}){_ESCAPE}",
+                (
+                    f"extensions.unaccent(COALESCE(p.description, '')) "
+                    f"~* extensions.unaccent({word_ph})"
+                ),
+            ]
+            where.append("(" + " OR ".join(parts) + ")")
+            relevance_order_prefix = (
+                "CASE "
+                f"WHEN extensions.unaccent(p.name) ILIKE "
+                f"extensions.unaccent({like_ph}){_ESCAPE} THEN 3 "
+                f"WHEN extensions.unaccent(c.name) ILIKE "
+                f"extensions.unaccent({like_ph}){_ESCAPE} THEN 2 "
+                "ELSE 1 END DESC, "
+            )
     if categories:
         ph = arg(categories)
         where.append(
@@ -83,7 +130,8 @@ async def list_products(
         )
 
     where_sql = " AND ".join(where)
-    order_sql = _PRODUCT_SORT_SQL.get(sort, _PRODUCT_SORT_SQL["newest"])
+    base_order_sql = _PRODUCT_SORT_SQL.get(sort, _PRODUCT_SORT_SQL["newest"])
+    order_sql = f"{relevance_order_prefix}{base_order_sql}"
     limit_ph = arg(limit)
     offset_ph = arg(offset)
     image_sql = _PRIMARY_IMAGE_SQL.format(pid="p.id")
@@ -92,11 +140,9 @@ async def list_products(
     if sort == "best_selling":
         extra_joins = """
     LEFT JOIN (
-        SELECT pv.product_id, COALESCE(SUM(oi.qty), 0)::bigint AS sold_qty
-        FROM public.order_items oi
-        JOIN public.orders o ON o.id = oi.order_id
-        JOIN public.product_variants pv ON pv.id = oi.variant_id
-        WHERE o.status NOT IN ('CANCELLED', 'DRAFT')
+        SELECT pv.product_id, COALESCE(SUM(mv.units_sold_7d), 0)::bigint AS sold_qty
+        FROM public.mv_sku_velocity_7d mv
+        JOIN public.product_variants pv ON pv.id = mv.variant_id
         GROUP BY pv.product_id
     ) sales ON sales.product_id = p.id
         """
