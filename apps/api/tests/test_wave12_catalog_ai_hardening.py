@@ -6,6 +6,7 @@ import importlib.util
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -47,9 +48,9 @@ class _FakePool:
 async def test_catalog_categories_sets_cache_control() -> None:
     conn = AsyncMock()
     conn.fetch.return_value = []
-    pool = _FakePool(conn)
+    pool = cast(Any, _FakePool(conn))
     resp = Response()
-    result = await catalog_router.list_categories(resp, pool)  # type: ignore[arg-type]
+    result = await catalog_router.list_categories(resp, pool)
     assert result == []
     assert "max-age=300" in resp.headers["Cache-Control"]
     assert "stale-while-revalidate=600" in resp.headers["Cache-Control"]
@@ -83,9 +84,9 @@ async def test_catalog_list_products_ttl_cache_dedupes_identical_queries() -> No
     catalog_service.clear_catalog_cache()
     conn = AsyncMock()
     conn.fetch.return_value = []
-    pool = _FakePool(conn)
+    pool = cast(Any, _FakePool(conn))
     await catalog_service.list_products(
-        pool,  # type: ignore[arg-type]
+        pool,
         q=None,
         category=None,
         color=None,
@@ -97,7 +98,7 @@ async def test_catalog_list_products_ttl_cache_dedupes_identical_queries() -> No
         page_size=12,
     )
     await catalog_service.list_products(
-        pool,  # type: ignore[arg-type]
+        pool,
         q=None,
         category=None,
         color=None,
@@ -128,7 +129,7 @@ def test_m1_query_normalization_and_rrf_filters_gibberish() -> None:
             "thumbnail_url": None,
         }
     ]
-    hits = ai_service._fuse_rrf_hits(gibberish_vec, [], limit=12)
+    hits = ai_service._fuse_rrf_hits(cast(Any, gibberish_vec), [], limit=12)
     assert hits == []
 
     p1 = uuid4()
@@ -164,7 +165,7 @@ def test_m1_query_normalization_and_rrf_filters_gibberish() -> None:
             "thumbnail_url": None,
         }
     ]
-    fused = ai_service._fuse_rrf_hits(vec_rows, lex_rows, limit=12)
+    fused = ai_service._fuse_rrf_hits(cast(Any, vec_rows), cast(Any, lex_rows), limit=12)
     assert fused[0].product_id == p2
 
 
@@ -199,8 +200,8 @@ async def test_m2_cold_start_uses_category_median_and_marks_stale() -> None:
         {"units_sold_7d": 0},
     ]
     conn.fetchval.return_value = 14
-    pool = _FakePool(conn)
-    res = await ai_service.get_product_forecast(pool, product_id=pid)  # type: ignore[arg-type]
+    pool = cast(Any, _FakePool(conn))
+    res = await ai_service.get_product_forecast(pool, product_id=pid)
     assert res.is_fallback is True
     assert res.forecast_28d_q50 > 0
     assert res.explanation["method"] == "category_median_hierarchy_fallback"
@@ -218,7 +219,7 @@ async def test_m2_cold_start_uses_category_median_and_marks_stale() -> None:
         },
         {"units_sold_7d": 5},
     ]
-    res2 = await ai_service.get_product_forecast(_FakePool(conn2), product_id=pid)  # type: ignore[arg-type]
+    res2 = await ai_service.get_product_forecast(cast(Any, _FakePool(conn2)), product_id=pid)
     assert res2.explanation["is_stale"] is True
 
 
@@ -244,7 +245,7 @@ async def test_m1_semantic_search_request_uses_normalized_query() -> None:
     conn = AsyncMock()
     conn.fetch.side_effect = [[], []]
     resp = await ai_service.run_semantic_search(
-        _FakePool(conn),  # type: ignore[arg-type]
+        cast(Any, _FakePool(conn)),
         hf,
         SemanticSearchRequest(query="a\u0301o sm trang", limit=8),
     )
