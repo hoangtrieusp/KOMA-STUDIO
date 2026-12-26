@@ -14,8 +14,8 @@ from app.core.deps import (
     get_current_user,
     get_db_pool,
 )
-from app.core.jwt_utils import decode_access_token
 from app.core.rate_limit import create_rate_limiter
+from app.core.security import decode_access_token
 from app.modules.auth import repo as auth_repo
 from app.modules.auth import service
 from app.modules.auth.schemas import (
