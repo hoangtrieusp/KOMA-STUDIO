@@ -15,7 +15,8 @@ import io
 import zipfile
 from xml.sax.saxutils import escape
 
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "|", "\t", "\r", "\n")
+_INVISIBLE_LEAD_CHARS = " \t\ufeff\u200b\u200c\u200d"
 
 
 def _col_letter(idx_1based: int) -> str:
@@ -31,10 +32,10 @@ def _safe_str(value: object) -> str:
     if value is None:
         return ""
     text = str(value).replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
-    stripped = text.lstrip(" \t")
+    stripped = text.lstrip(_INVISIBLE_LEAD_CHARS)
     if not text:
         return ""
-    if text[0] in _FORMULA_PREFIXES or (stripped and stripped[0] in ("=", "+", "-", "@")):
+    if text[0] in _FORMULA_PREFIXES or (stripped and stripped[0] in ("=", "+", "-", "@", "|")):
         return "'" + text
     return text
 
