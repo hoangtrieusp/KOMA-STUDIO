@@ -3644,6 +3644,19 @@ export interface components {
             /** Total Dead Units */
             total_dead_units: number;
         };
+        /** DeviceBreakdownItem */
+        DeviceBreakdownItem: {
+            /** Device Type */
+            device_type: string;
+            /** Events */
+            events: number;
+            /** Purchases */
+            purchases: number;
+            /** Sessions */
+            sessions: number;
+            /** Share Pct */
+            share_pct: number;
+        };
         /** DispatchItemIn */
         DispatchItemIn: {
             /** Qty Shipped */
@@ -3866,6 +3879,8 @@ export interface components {
             conversion_rates: components["schemas"]["FunnelConversionRates"];
             /** Daily Funnel */
             daily_funnel: components["schemas"]["DailyFunnelPoint"][];
+            /** Device Breakdown */
+            device_breakdown?: components["schemas"]["DeviceBreakdownItem"][];
             /** End Date */
             end_date?: string | null;
             ropo_summary?: components["schemas"]["RopoSummary"] | null;
@@ -3874,6 +3889,8 @@ export interface components {
             totals: components["schemas"]["FunnelTotals"];
             /** Utm Breakdown */
             utm_breakdown: components["schemas"]["UtmBreakdownItem"][];
+            /** Utm Campaign Breakdown */
+            utm_campaign_breakdown?: components["schemas"]["UtmCampaignBreakdownItem"][];
             /** Utm Source */
             utm_source?: string | null;
         };
@@ -6118,6 +6135,25 @@ export interface components {
             product_views: number;
             /** Purchases */
             purchases: number;
+            /** Utm Source */
+            utm_source: string;
+        };
+        /** UtmCampaignBreakdownItem */
+        UtmCampaignBreakdownItem: {
+            /** Add To Carts */
+            add_to_carts: number;
+            /** Begin Checkouts */
+            begin_checkouts: number;
+            /** Conversion Rate Pct */
+            conversion_rate_pct: number;
+            /** Page Views */
+            page_views: number;
+            /** Product Views */
+            product_views: number;
+            /** Purchases */
+            purchases: number;
+            /** Utm Campaign */
+            utm_campaign: string;
             /** Utm Source */
             utm_source: string;
         };

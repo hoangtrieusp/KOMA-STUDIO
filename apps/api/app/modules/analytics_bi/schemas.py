@@ -293,6 +293,29 @@ class UtmBreakdownItem(BaseModel):
     conversion_rate_pct: float
 
 
+class DeviceBreakdownItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    device_type: str
+    events: int
+    sessions: int
+    purchases: int
+    share_pct: float
+
+
+class UtmCampaignBreakdownItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    utm_campaign: str
+    utm_source: str
+    page_views: int
+    product_views: int
+    add_to_carts: int
+    begin_checkouts: int
+    purchases: int
+    conversion_rate_pct: float
+
+
 class DailyFunnelPoint(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -348,6 +371,8 @@ class FunnelResponse(BaseModel):
     totals: FunnelTotals
     conversion_rates: FunnelConversionRates
     utm_breakdown: list[UtmBreakdownItem]
+    device_breakdown: list[DeviceBreakdownItem] = Field(default_factory=list)
+    utm_campaign_breakdown: list[UtmCampaignBreakdownItem] = Field(default_factory=list)
     daily_funnel: list[DailyFunnelPoint]
     affiliate_partners: list[AffiliatePartnerItem]
     ropo_summary: RopoSummary | None = None

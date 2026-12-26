@@ -37,6 +37,8 @@ export type VocQcSummaryResponseV2 = components["schemas"]["VocQcSummaryResponse
 export type AnomalyAlertItemV2 = components["schemas"]["AnomalyAlertItem"];
 export type AffiliatePartnerItemV2 = components["schemas"]["AffiliatePartnerItem"];
 export type UtmBreakdownItemV2 = components["schemas"]["UtmBreakdownItem"];
+export type DeviceBreakdownItemV2 = components["schemas"]["DeviceBreakdownItem"];
+export type UtmCampaignBreakdownItemV2 = components["schemas"]["UtmCampaignBreakdownItem"];
 
 export function isAnalyticsChannel(value: string | null | undefined): value is AnalyticsChannel {
   return typeof value === "string" && (ANALYTICS_CHANNELS as readonly string[]).includes(value);

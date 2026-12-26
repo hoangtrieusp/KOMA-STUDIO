@@ -210,6 +210,10 @@ erDiagram
     orders ||--o{ affiliate_attributions : "order_id"
     affiliate_partners ||--o{ affiliate_attributions : "partner_id"
 
+    warehouses ||--o{ inventory_adjustments : "warehouse_id"
+    product_variants ||--o{ inventory_adjustments : "variant_id"
+    users |o--o{ inventory_adjustments : "created_by"
+
     products ||--o{ review_absa_predictions : "product_id"
     product_reviews ||--o{ review_absa_predictions : "review_id"
     products ||--o{ product_aspect_qc_summary : "product_id"
@@ -217,16 +221,16 @@ erDiagram
     warehouses ||--o{ anomaly_alerts : "warehouse_id"
 ```
 
-## 2. Danh mục 35 Bảng theo 6 Phân hệ & 7 Materialized Views
+## 2. Danh mục 37 Bảng theo 6 Phân hệ & 7 Materialized Views (Cập nhật Migration 017 — 26/12/2026)
 
 | Phân hệ (Domain) | Bảng (`số dòng`) | Mục đích nghiệp vụ | Bảo mật & RLS |
 | :--- | :--- | :--- | :--- |
 | **1. Core & Catalog** *(6)* | `categories` (8), `products` (300), `product_variants` (1.684), `product_images` (733), `warehouses` (9), `cms_banners` (3) | Danh mục đa cấp, sản phẩm, SKU màu/size, ảnh 3-tier WebP, mạng lưới 9 kho/chi nhánh và banner CMS | RLS 100%; đọc qua Backend FastAPI, ghi giới hạn quản trị |
-| **2. Users & Security** *(4)* | `users` (11.753), `consent_logs` (11.753), `refresh_tokens`, `audit_events` (1.143) | Hồ sơ người dùng/nhân viên gắn `branch_id`, đồng thuận PDPL 91/2025, xoay vòng token và nhật ký hash-chain | RLS 100%; chặn `anon`/`authenticated` trực tiếp; `audit_events` append-only |
-| **3. Inventory & Transfers** *(6)* | `inventory_balances` (7.469), `inventory_ledger` (94.676), `stock_reservations` (1), `stock_transfers` (154), `stock_transfer_items`, `transfer_discrepancies` (155) | Tồn kho theo `(variant_id, warehouse_id)`, sổ cái tồn kho bất biến, giữ chỗ checkout và điều chuyển liên kho | RLS 100%; cấm `UPDATE` thô — bắt buộc gọi atomic DB RPCs |
-| **4. Orders, Payments & Returns** *(9)* | `carts` (25), `orders` (51.497), `order_items` (75.872), `payment_attempts` (51.497), `payment_ledger` (54.105), `returns_exchanges` (2.443), `return_exchange_items`, `vouchers` (3), `voucher_redemptions` | Vòng đời đơn đa kênh, thanh toán PayOS/COD, sổ cái thanh toán, chữ ký số `receipt_signature`, hoàn/đổi trả và voucher | RLS 100%; tiền `BIGINT` VND nguyên; `payment_ledger` idempotent |
-| **5. Marketing, Reviews & Affiliate** *(4)* | `product_reviews` (6.706), `user_events` (6.177), `affiliate_partners`, `affiliate_attributions` | Đánh giá gắn đơn thực, log sự kiện phễu UTM/clickstream và đối tác/quy kết doanh thu Affiliate | RLS 100%; dữ liệu hoa hồng chỉ mở cho đối tác sở hữu và Admin |
-| **6. AI & BI Analytics** *(6)* | `review_absa_predictions`, `product_aspect_qc_summary`, `ai_insights`, `anomaly_alerts`, `daily_funnel_agg` (540), `bi_refresh_state` (6) | Dự đoán ABSA 6 khía cạnh, tổng hợp QC sản phẩm, cảnh báo gian lận M4/an toàn vận hành và phễu ngày | RLS 100%; chỉ đọc bởi Dashboard Admin/BI và ghi từ AI pipeline |
+| **2. Users & Security** *(4)* | `users` (11.757), `consent_logs` (11.753+), `refresh_tokens`, `audit_events` (1.150, có `hash_version`) | Hồ sơ người dùng/nhân viên gắn `branch_id`, đồng thuận PDPL 91/2025, xoay vòng token và nhật ký hash-chain | RLS 100%; chặn `anon`/`authenticated` trực tiếp; `audit_events` append-only |
+| **3. Inventory & Transfers** *(7)* | `inventory_balances` (7.469), `inventory_ledger` (94.676+), `stock_reservations`, `stock_transfers` (154, có `transfer_code`, `dispatched_by`, `received_by`, `idempotency_key`), `stock_transfer_items` (`qty_damaged`), `transfer_discrepancies` (155), `inventory_adjustments` (12) | Tồn kho theo `(variant_id, warehouse_id)`, sổ cái tồn kho bất biến, giữ chỗ checkout, điều chuyển liên kho và phiếu kiểm/điều chỉnh kho | RLS 100%; cấm `UPDATE` thô — bắt buộc gọi atomic DB RPCs |
+| **4. Orders, Payments & Returns** *(9)* | `carts`, `orders` (51.500), `order_items` (75.875), `payment_attempts` (51.500, có `checkout_url`, `qr_code` VietQR), `payment_ledger`, `returns_exchanges`, `return_exchange_items`, `vouchers` (4), `voucher_redemptions` | Vòng đời đơn đa kênh, thanh toán PayOS VietQR/COD, sổ cái thanh toán, chữ ký số `receipt_signature`, hoàn/đổi trả và voucher | RLS 100%; tiền `BIGINT` VND nguyên; `payment_ledger` idempotent |
+| **5. Marketing, Reviews & Affiliate** *(5)* | `product_reviews` (6.706), `user_events` (6.106+, có `device_type`, `utm_source`, `utm_campaign`), `affiliate_partners` (3), `affiliate_attributions`, `newsletter_subscribers` (16) | Đánh giá gắn đơn thực, log sự kiện phễu UTM/thiết bị/clickstream, đối tác Affiliate và đăng ký bản tin (opt-in/unsubscribe) | RLS 100%; dữ liệu hoa hồng chỉ mở cho đối tác sở hữu và Admin |
+| **6. AI & BI Analytics** *(6)* | `review_absa_predictions`, `product_aspect_qc_summary`, `ai_insights`, `anomaly_alerts` (16), `daily_funnel_agg` (540), `bi_refresh_state` (6) | Dự đoán ABSA 6 khía cạnh, tổng hợp QC sản phẩm, cảnh báo gian lận M4/an toàn vận hành và phễu ngày | RLS 100%; chỉ đọc bởi Dashboard Admin/BI và ghi từ AI pipeline |
 
 ### 7 Materialized Views (Tầng OLAP / Interactive BI Dashboard)
 

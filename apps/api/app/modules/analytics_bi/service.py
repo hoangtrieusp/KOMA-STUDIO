@@ -43,6 +43,7 @@ from app.modules.analytics_bi.schemas import (
     DailyRevenuePoint,
     DeadStockItem,
     DeadStockSummary,
+    DeviceBreakdownItem,
     ForecastResponse,
     FunnelConversionRates,
     FunnelResponse,
@@ -63,6 +64,7 @@ from app.modules.analytics_bi.schemas import (
     TopProductItem,
     TransferOpportunityItem,
     UtmBreakdownItem,
+    UtmCampaignBreakdownItem,
     VocQcSummaryResponse,
     WarehouseHealthItem,
 )
@@ -1159,6 +1161,12 @@ async def get_funnel_analytics(
         affiliate_rows = await repo.fetch_affiliate_partners(
             start_date=start_date, end_date=end_date
         )
+        device_rows = await repo.fetch_device_breakdown(
+            start_date=start_date, end_date=end_date, utm_source=norm_utm
+        )
+        campaign_rows = await repo.fetch_utm_campaign_breakdown(
+            start_date=start_date, end_date=end_date, utm_source=norm_utm
+        )
         ropo_row = await repo.fetch_ropo_summary(start_date=start_date, end_date=end_date)
         ropo_branch_rows = await repo.fetch_ropo_branch_breakdown(
             start_date=start_date, end_date=end_date
@@ -1265,6 +1273,37 @@ async def get_funnel_analytics(
             ],
         )
 
+    total_device_events = sum(int(r["events"]) for r in device_rows)
+    device_breakdown = [
+        DeviceBreakdownItem(
+            device_type=str(r["device_type"]),
+            events=int(r["events"]),
+            sessions=int(r["sessions"]),
+            purchases=int(r["purchases"]),
+            share_pct=_safe_pct(int(r["events"]), total_device_events),
+        )
+        for r in device_rows
+        if "device_type" in r
+    ]
+
+    utm_campaign_breakdown = [
+        UtmCampaignBreakdownItem(
+            utm_campaign=str(r["utm_campaign"]),
+            utm_source=str(r["utm_source"]),
+            page_views=int(r["page_views"]),
+            product_views=int(r["product_views"]),
+            add_to_carts=int(r["add_to_carts"]),
+            begin_checkouts=int(r["begin_checkouts"]),
+            purchases=int(r["purchases"]),
+            conversion_rate_pct=_safe_pct(
+                int(r["purchases"]),
+                max(int(r["page_views"]), int(r["product_views"])),
+            ),
+        )
+        for r in campaign_rows
+        if "utm_campaign" in r
+    ]
+
     return FunnelResponse(
         start_date=start_date,
         end_date=end_date,
@@ -1272,6 +1311,8 @@ async def get_funnel_analytics(
         totals=totals,
         conversion_rates=conversion_rates,
         utm_breakdown=utm_breakdown,
+        device_breakdown=device_breakdown,
+        utm_campaign_breakdown=utm_campaign_breakdown,
         daily_funnel=daily_funnel,
         affiliate_partners=affiliate_partners,
         ropo_summary=ropo_summary,

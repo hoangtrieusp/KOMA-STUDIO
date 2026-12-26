@@ -131,7 +131,27 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
 
   if (!data) return null;
 
-  const { totals, conversion_rates, utm_breakdown, affiliate_partners } = data;
+  const {
+    totals,
+    conversion_rates,
+    utm_breakdown,
+    device_breakdown = [],
+    utm_campaign_breakdown = [],
+    affiliate_partners,
+  } = data;
+
+  const formatDeviceLabel = (device: string): string => {
+    switch (device.toLowerCase()) {
+      case "mobile":
+        return "Di động (Mobile)";
+      case "desktop":
+        return "Máy tính (Desktop)";
+      case "tablet":
+        return "Máy tính bảng (Tablet)";
+      default:
+        return "Thiết bị khác";
+    }
+  };
   const funnelSteps = [
     { key: "product_views", label: "Xem sản phẩm", count: totals.product_views, ratePct: totals.product_views > 0 ? 100 : 0 },
     { key: "add_to_carts", label: "Thêm vào giỏ", count: totals.add_to_carts, ratePct: conversion_rates.product_to_cart_pct },
@@ -337,6 +357,108 @@ export function GrowthTab({ filters, enabled, validationError }: GrowthTabProps)
           </table>
         </div>
       </section>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm lg:col-span-5">
+          <div>
+            <h2 className="text-base font-semibold text-stone-900">Phân bố theo Thiết bị</h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Tỷ trọng lượt tương tác, số phiên và đơn mua hàng theo loại thiết bị (device_type)
+            </p>
+          </div>
+          <div className="mt-4 space-y-3.5">
+            {device_breakdown.map((row) => {
+              const barPct = Math.min(100, Math.max(4, row.share_pct));
+              return (
+                <div key={row.device_type} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="font-medium text-stone-900">
+                      {formatDeviceLabel(row.device_type)}
+                    </span>
+                    <span className="font-mono text-xs font-semibold tabular-nums text-stone-700">
+                      {formatPct(row.share_pct, 1)} · {formatInt(row.events)} lượt
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-stone-100">
+                    <div
+                      className="h-full rounded-full bg-stone-900"
+                      style={{ width: `${barPct}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-stone-500">
+                    <span>{formatInt(row.sessions)} phiên duy nhất</span>
+                    <span>{formatInt(row.purchases)} lượt mua hàng</span>
+                  </div>
+                </div>
+              );
+            })}
+            {device_breakdown.length === 0 ? (
+              <p className="py-6 text-center text-sm text-stone-500">
+                Chưa có dữ liệu thiết bị trong kỳ lọc.
+              </p>
+            ) : null}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm lg:col-span-7">
+          <div>
+            <h2 className="text-base font-semibold text-stone-900">
+              Hiệu quả theo Chiến dịch (UTM Campaign)
+            </h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Theo dõi lưu lượng và chuyển đổi từ từng chiến dịch tiếp thị số gắn tham số utm_campaign
+            </p>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-stone-200 text-xs text-stone-500">
+                  <th className="py-2.5 pr-3 font-medium">Chiến dịch</th>
+                  <th className="px-2 py-2.5 font-medium">Nguồn</th>
+                  <th className="px-2 py-2.5 text-right font-medium">Xem trang</th>
+                  <th className="px-2 py-2.5 text-right font-medium">Thêm giỏ</th>
+                  <th className="px-2 py-2.5 text-right font-medium">Mua hàng</th>
+                  <th className="py-2.5 pl-2 text-right font-medium">Chuyển đổi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {utm_campaign_breakdown.map((row) => (
+                  <tr
+                    key={`${row.utm_campaign}::${row.utm_source}`}
+                    className="hover:bg-stone-50"
+                  >
+                    <td className="py-2.5 pr-3 font-medium text-stone-900">
+                      {row.utm_campaign === "direct" ? "Truy cập trực tiếp" : row.utm_campaign}
+                    </td>
+                    <td className="px-2 py-2.5 text-stone-600">
+                      {formatSourceLabel(row.utm_source)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono tabular-nums text-stone-700">
+                      {formatInt(row.page_views)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono tabular-nums text-stone-700">
+                      {formatInt(row.add_to_carts)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono font-medium tabular-nums text-stone-900">
+                      {formatInt(row.purchases)}
+                    </td>
+                    <td className="py-2.5 pl-2 text-right font-mono font-semibold tabular-nums text-emerald-700">
+                      {formatPct(row.conversion_rate_pct, 2)}
+                    </td>
+                  </tr>
+                ))}
+                {utm_campaign_breakdown.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-6 text-center text-sm text-stone-500">
+                      Chưa có dữ liệu chiến dịch trong kỳ lọc.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
 
       {data.ropo_summary ? (
         <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">

@@ -518,6 +518,86 @@ class AnalyticsBIRepo:
             utm_source,
         )
 
+    async def fetch_device_breakdown(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        utm_source: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                COALESCE(NULLIF(LOWER(TRIM(device_type)), ''), 'unknown') AS device_type,
+                COUNT(*)::bigint AS events,
+                COUNT(DISTINCT session_id)::bigint AS sessions,
+                COUNT(*) FILTER (WHERE UPPER(event_type::text) = 'PURCHASE')::bigint AS purchases
+            FROM public.user_events
+            WHERE (
+                $1::date IS NULL
+                OR (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+            )
+              AND (
+                $2::date IS NULL
+                OR (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+            )
+              AND (
+                  $3::text IS NULL
+                  OR COALESCE(NULLIF(LOWER(TRIM(utm_source)), ''), 'direct') = LOWER($3::text)
+              )
+            GROUP BY 1
+            ORDER BY events DESC, device_type ASC
+            """,
+            start_date,
+            end_date,
+            utm_source,
+        )
+
+    async def fetch_utm_campaign_breakdown(
+        self,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        utm_source: str | None,
+    ) -> list[asyncpg.Record]:
+        return await self._conn.fetch(
+            """
+            SELECT
+                COALESCE(NULLIF(TRIM(utm_campaign), ''), 'direct') AS utm_campaign,
+                COALESCE(NULLIF(LOWER(TRIM(utm_source)), ''), 'direct') AS utm_source,
+                COUNT(*) FILTER (WHERE UPPER(event_type::text) = 'PAGE_VIEW')::bigint
+                    AS page_views,
+                COUNT(*) FILTER (
+                    WHERE UPPER(event_type::text) IN ('VIEW_PRODUCT', 'PRODUCT_VIEW')
+                )::bigint AS product_views,
+                COUNT(*) FILTER (WHERE UPPER(event_type::text) = 'ADD_TO_CART')::bigint
+                    AS add_to_carts,
+                COUNT(*) FILTER (
+                    WHERE UPPER(event_type::text) IN ('CHECKOUT', 'BEGIN_CHECKOUT')
+                )::bigint AS begin_checkouts,
+                COUNT(*) FILTER (WHERE UPPER(event_type::text) = 'PURCHASE')::bigint AS purchases
+            FROM public.user_events
+            WHERE (
+                $1::date IS NULL
+                OR (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date
+            )
+              AND (
+                $2::date IS NULL
+                OR (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date
+            )
+              AND (
+                  $3::text IS NULL
+                  OR COALESCE(NULLIF(LOWER(TRIM(utm_source)), ''), 'direct') = LOWER($3::text)
+              )
+            GROUP BY 1, 2
+            ORDER BY purchases DESC, page_views DESC, product_views DESC, utm_campaign ASC
+            LIMIT 20
+            """,
+            start_date,
+            end_date,
+            utm_source,
+        )
+
     async def fetch_daily_funnel_agg_totals(
         self,
         *,
