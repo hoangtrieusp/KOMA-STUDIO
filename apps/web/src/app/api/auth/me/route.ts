@@ -12,6 +12,8 @@ function getInternalApiBase(): string {
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
+  const requestId = request.headers.get("x-request-id")?.trim() || crypto.randomUUID();
+  const baseHeaders = { ...NO_STORE_HEADERS, "X-Request-ID": requestId };
   const isOptional = request.nextUrl.searchParams.get("optional") === "1";
   const incomingAuth = request.headers.get("authorization");
   const cookieToken = request.cookies.get("koma_access_token")?.value?.trim();
@@ -21,12 +23,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (isOptional) {
       return NextResponse.json(
         { authenticated: false, user: null },
-        { status: 200, headers: NO_STORE_HEADERS },
+        { status: 200, headers: baseHeaders },
       );
     }
     return NextResponse.json(
-      { code: "UNAUTHORIZED", message: "Chưa đăng nhập." },
-      { status: 401, headers: NO_STORE_HEADERS },
+      { code: "UNAUTHORIZED", message: "Chưa đăng nhập.", request_id: requestId },
+      { status: 401, headers: baseHeaders },
     );
   }
 
@@ -36,7 +38,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       headers: {
         Accept: "application/json",
         Authorization: bearer,
-        "X-Request-ID": crypto.randomUUID(),
+        "X-Request-ID": requestId,
       },
       cache: "no-store",
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
@@ -45,18 +47,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (isOptional && upstream.status === 401) {
       return NextResponse.json(
         { authenticated: false, user: null },
-        { status: 200, headers: NO_STORE_HEADERS },
+        { status: 200, headers: baseHeaders },
       );
     }
 
     const data: unknown = await upstream.json().catch(() => ({
       code: upstream.status === 401 ? "UNAUTHORIZED" : "UPSTREAM_ERROR",
       message: "Không thể xác minh phiên đăng nhập.",
+      request_id: requestId,
     }));
 
     return NextResponse.json(data, {
       status: upstream.status,
-      headers: NO_STORE_HEADERS,
+      headers: baseHeaders,
     });
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === "TimeoutError";
@@ -66,8 +69,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         message: isTimeout
           ? "Máy chủ xác thực phản hồi chậm, vui lòng thử lại."
           : "Không thể kết nối máy chủ xác thực.",
+        request_id: requestId,
       },
-      { status: 503, headers: { ...NO_STORE_HEADERS, "Retry-After": "15" } },
+      { status: 503, headers: { ...baseHeaders, "Retry-After": "15" } },
     );
   }
 }

@@ -17,7 +17,8 @@ from app.modules.analytics_bi.schemas import (
 )
 from app.modules.analytics_bi.xlsx_builder import build_xlsx_bytes
 
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "|", "\t", "\r", "\n")
+_INVISIBLE_LEAD_CHARS = " \t\ufeff\u200b\u200c\u200d"
 
 WAREHOUSE_VI_LABELS: dict[str, str] = {
     "HUB-HCM": "Kho Tổng Thủ Đức",
@@ -56,10 +57,10 @@ def sanitize_csv_cell(value: object) -> str:
     if value is None:
         return ""
     text = str(value).replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
-    stripped = text.lstrip(" \t")
+    stripped = text.lstrip(_INVISIBLE_LEAD_CHARS)
     if not text:
         return ""
-    if text[0] in _FORMULA_PREFIXES or (stripped and stripped[0] in ("=", "+", "-", "@")):
+    if text[0] in _FORMULA_PREFIXES or (stripped and stripped[0] in ("=", "+", "-", "@", "|")):
         return "'" + text
     return text
 

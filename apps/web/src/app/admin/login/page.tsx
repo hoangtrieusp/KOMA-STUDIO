@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getSafeNextPath } from "@/lib/safe-redirect";
 import { AdminLoginForm } from "./AdminLoginForm";
 
 export const metadata: Metadata = {
@@ -6,26 +7,16 @@ export const metadata: Metadata = {
   description: "Cổng đăng nhập dành cho quản trị viên và quản lý cửa hàng KOMA STUDIO.",
 };
 
-function sanitizeNextPath(raw: string | string[] | undefined): string {
-  const candidate = Array.isArray(raw) ? raw[0] : raw;
-  if (
-    typeof candidate === "string" &&
-    candidate.startsWith("/admin") &&
-    !candidate.startsWith("//") &&
-    !candidate.startsWith("/admin/login")
-  ) {
-    return candidate;
-  }
-  return "/admin/analytics";
-}
-
 export default async function AdminLoginPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const nextPath = sanitizeNextPath(params.next);
+  const nextPath = getSafeNextPath(params.next, "/admin/analytics", {
+    requiredPrefix: "/admin",
+    disallowedPrefixes: ["/admin/login"],
+  });
 
   return (
     <main className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-neutral-50 px-4 py-12">

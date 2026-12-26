@@ -6,18 +6,16 @@ import { type FormEvent, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { notifyAuthChanged } from "@/lib/auth-session";
 import { readCart } from "@/lib/cart";
+import { getSafeNextPath } from "@/lib/safe-redirect";
 
 const SPECIAL_CHAR_RE = /[!@#$%^&*()_+\-=[\]{};':",./<>?\\|`~]/;
-
-function getSafeNextPath(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/account";
-  return raw;
-}
 
 export function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = getSafeNextPath(searchParams.get("next"));
+  const nextPath = getSafeNextPath(searchParams.get("next"), "/account", {
+    disallowedPrefixes: ["/login", "/register"],
+  });
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");

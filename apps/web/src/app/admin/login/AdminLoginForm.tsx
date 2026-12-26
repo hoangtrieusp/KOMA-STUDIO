@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { getSafeNextPath } from "@/lib/safe-redirect";
 
 interface AdminLoginFormProps {
   nextPath: string;
@@ -53,7 +54,11 @@ export function AdminLoginForm({ nextPath }: AdminLoginFormProps) {
         return;
       }
 
-      window.location.href = nextPath;
+      const safeTarget = getSafeNextPath(nextPath, "/admin/analytics", {
+        requiredPrefix: "/admin",
+        disallowedPrefixes: ["/admin/login"],
+      });
+      window.location.href = safeTarget;
     } catch {
       setErrorTone("network");
       setErrorMessage("Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.");
