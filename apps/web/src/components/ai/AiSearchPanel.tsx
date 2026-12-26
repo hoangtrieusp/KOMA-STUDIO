@@ -325,6 +325,10 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
               ))}
             </div>
           )}
+          <p className="text-[11px] leading-relaxed text-neutral-500">
+            Tiêu chí xếp hạng: Kết quả được sắp xếp theo mức độ tương đồng mô tả/hình ảnh kết hợp
+            lọc giới tính phù hợp, không có vị trí quảng cáo trả phí.
+          </p>
         </div>
       )}
     </div>

@@ -551,7 +551,7 @@ export function ProductDetail({ slug, initialProduct = null }: ProductDetailProp
   }
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-10 pb-24 md:pb-0">
       <nav aria-label="Điều hướng trang" className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
         <Link href="/" className="hover:text-neutral-900">
           Trang chủ
@@ -672,6 +672,7 @@ export function ProductDetail({ slug, initialProduct = null }: ProductDetailProp
                       key={color}
                       type="button"
                       onClick={() => selectColor(color)}
+                      aria-label={`Chọn màu ${color}${!hasStock ? " (tạm hết hàng)" : ""}`}
                       aria-pressed={isActive}
                       className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
                         isActive
@@ -722,6 +723,7 @@ export function ProductDetail({ slug, initialProduct = null }: ProductDetailProp
                       type="button"
                       disabled={!matchingVariant}
                       onClick={() => selectSize(size)}
+                      aria-label={`Chọn kích cỡ ${size}${!isAvailable ? " (tạm hết hàng)" : ""}`}
                       aria-pressed={isActive}
                       className={`min-h-[44px] min-w-[52px] rounded-lg border px-3.5 text-xs font-medium transition-colors ${
                         isActive
@@ -962,6 +964,29 @@ export function ProductDetail({ slug, initialProduct = null }: ProductDetailProp
           setSizeGuideOpen(false);
         }}
       />
+
+      {/* Mobile Sticky Add-to-Cart bar */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur md:hidden">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-[11px] text-neutral-500">
+              {variantLabel || product.name}
+            </p>
+            <p className="text-base font-semibold text-neutral-950 tabular-nums">
+              {formatVnd(priceVnd)}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!selectedVariant || available <= 0}
+            onClick={() => handleAddToCart(false)}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-40"
+          >
+            <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+            {available > 0 ? "Thêm vào giỏ" : "Hết hàng"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
