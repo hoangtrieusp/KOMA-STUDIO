@@ -1,0 +1,21 @@
+# KOMA STUDIO
+
+> Thương hiệu thời trang tối giản và phụ kiện đa kênh tại Việt Nam (TP. Hồ Chí Minh & Hà Nội). Hỗ trợ mua trực tuyến, nhận hàng tại cửa hàng, thanh toán VietQR (PayOS) và COD.
+
+## Danh mục & Trang chính
+- [Trang chủ](https://koma-studio-gold.vercel.app/): Giới thiệu bộ sưu tập mới, cam kết dịch vụ và gợi ý nổi bật.
+- [Bộ sưu tập sản phẩm](https://koma-studio-gold.vercel.app/products): Toàn bộ sản phẩm thời trang và phụ kiện, lọc theo danh mục, kích cỡ, màu sắc và khoảng giá.
+- [Tìm kiếm theo mô tả & hình ảnh](https://koma-studio-gold.vercel.app/search): Tìm sản phẩm bằng ngôn ngữ tự nhiên tiếng Việt hoặc ảnh chụp.
+- [Hệ thống cửa hàng](https://koma-studio-gold.vercel.app/stores): Địa chỉ chi nhánh và dịch vụ nhận hàng tại cửa hàng (TP. Thủ Đức, TP. Hồ Chí Minh & Hà Nội).
+
+## Chính sách bán hàng & Pháp lý
+- **Vận chuyển**: Miễn phí giao hàng toàn quốc cho đơn từ **500.000đ**; đơn dưới 500.000đ áp dụng phí **30.000đ**. Thời gian giao dự kiến **1–4 ngày làm việc** (xử lý 0–1 ngày).
+- **Đổi trả**: Đổi trả miễn phí trong vòng **14 ngày** tại cửa hàng hoặc qua đường bưu điện (FreeReturn).
+- **Thanh toán**: VietQR qua PayOS hoặc thanh toán khi nhận hàng (COD).
+- [Chính sách Bảo vệ Dữ liệu Cá nhân](https://koma-studio-gold.vercel.app/privacy): Thông tin thu thập dữ liệu, quyền riêng tư và tùy chọn Cookie theo Luật 91/2025/QH15.
+- [Điều khoản sử dụng](https://koma-studio-gold.vercel.app/terms): Quy định đặt hàng, giao nhận và giải quyết khiếu nại.
+
+## Liên hệ chăm sóc khách hàng
+- Hotline: +84-1900-636-899
+- Email: cskh@komastudio.vn
+- Khu vực phục vụ: Việt Nam (VN)

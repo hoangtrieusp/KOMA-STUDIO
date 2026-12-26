@@ -117,6 +117,79 @@ export function buildWebSiteJsonLd(): Record<string, unknown> {
   };
 }
 
+function buildShippingService(): Record<string, unknown> {
+  return {
+    "@type": "ShippingService",
+    name: "Giao hàng toàn quốc KOMA STUDIO",
+    description:
+      "Miễn phí vận chuyển cho đơn từ 500.000đ; đơn dưới 500.000đ phí đồng giá 30.000đ. Giao dự kiến 1–4 ngày làm việc.",
+    shippingConditions: {
+      "@type": "ShippingConditions",
+      shippingDestination: {
+        "@type": "DefinedRegion",
+        addressCountry: "VN",
+      },
+      shippingRate: {
+        "@type": "MonetaryAmount",
+        value: 30_000,
+        currency: "VND",
+      },
+      freeShippingThreshold: {
+        "@type": "MonetaryAmount",
+        value: 500_000,
+        currency: "VND",
+      },
+    },
+  };
+}
+
+export function buildOnlineStoreJsonLd(): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "OnlineStore",
+    name: "KOMA STUDIO",
+    alternateName: ["Koma Studio", "KOMA"],
+    url: SITE_URL,
+    logo: `${SITE_URL}/opengraph-image`,
+    description:
+      "Thương hiệu thời trang tối giản và phụ kiện đa kênh KOMA STUDIO — miễn phí vận chuyển từ 500.000đ, đổi trả miễn phí 14 ngày, nhận tại cửa hàng và thanh toán VietQR/COD.",
+    telephone: "+84-1900-636-899",
+    email: "cskh@komastudio.vn",
+    address: {
+      "@type": "PostalAddress",
+      addressLocality: "Thủ Đức",
+      addressRegion: "TP. Hồ Chí Minh",
+      addressCountry: "VN",
+    },
+    hasMerchantReturnPolicy: buildMerchantReturnPolicy(),
+    hasShippingService: buildShippingService(),
+  };
+}
+
+export interface ItemListSeoEntry {
+  name: string;
+  slug: string;
+  imageUrl?: string;
+}
+
+export function buildItemListJsonLd(
+  items: ReadonlyArray<ItemListSeoEntry>,
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "Bộ sưu tập sản phẩm KOMA STUDIO",
+    numberOfItems: items.length,
+    itemListElement: items.map((item, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: item.name,
+      url: `${SITE_URL}/products/${item.slug}`,
+      ...(item.imageUrl ? { image: item.imageUrl } : {}),
+    })),
+  };
+}
+
 export function buildOrganizationJsonLd(): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
