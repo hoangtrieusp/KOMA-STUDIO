@@ -7,6 +7,7 @@ import {
   type ProductReviewSeoInput,
 } from "@/lib/seo";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ProductDetail } from "./ProductDetail";
@@ -57,27 +58,36 @@ import { SERVER_API_BASE } from "@/lib/server-api-config";
 
 const API_BASE = SERVER_API_BASE;
 
-async function fetchProductSeoInfo(slug: string): Promise<ProductSeoInfo | null> {
+type ProductSeoFetchResult =
+  | { status: "found"; info: ProductSeoInfo }
+  | { status: "not_found" }
+  | { status: "error" };
+
+async function fetchProductSeoInfo(slug: string): Promise<ProductSeoFetchResult> {
   try {
     const res = await fetch(`${API_BASE}/api/v1/catalog/products/${encodeURIComponent(slug)}`, {
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return null;
+    if (res.status === 404) return { status: "not_found" };
+    if (!res.ok) return { status: "error" };
     const data = (await res.json()) as Partial<ProductSeoInfo>;
-    if (!data?.id || !data?.name) return null;
+    if (!data?.id || !data?.name) return { status: "not_found" };
     return {
-      id: data.id,
-      slug: data.slug || slug,
-      spu_code: data.spu_code ?? null,
-      name: data.name,
-      description: data.description ?? null,
-      category_name: data.category_name ?? null,
-      images: Array.isArray(data.images) ? data.images : [],
-      variants: Array.isArray(data.variants) ? data.variants : [],
+      status: "found",
+      info: {
+        id: data.id,
+        slug: data.slug || slug,
+        spu_code: data.spu_code ?? null,
+        name: data.name,
+        description: data.description ?? null,
+        category_name: data.category_name ?? null,
+        images: Array.isArray(data.images) ? data.images : [],
+        variants: Array.isArray(data.variants) ? data.variants : [],
+      },
     };
   } catch {
-    return null;
+    return { status: "error" };
   }
 }
 
@@ -136,7 +146,15 @@ function resolveProductImageUrls(images: ProductImageSeo[]): string[] {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const info = await fetchProductSeoInfo(slug);
+  const result = await fetchProductSeoInfo(slug);
+  if (result.status === "not_found") {
+    return {
+      title: "Không tìm thấy sản phẩm",
+      description: "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh tại KOMA STUDIO.",
+      robots: { index: false, follow: false },
+    };
+  }
+  const info = result.status === "found" ? result.info : null;
   const displayName = info?.name || slug.replace(/-/g, " ");
   const description =
     info?.description?.trim() ||
@@ -173,7 +191,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 async function ProductRoute({ params }: PageProps) {
   await connection();
   const { slug } = await params;
-  const info = await fetchProductSeoInfo(slug);
+  const result = await fetchProductSeoInfo(slug);
+  if (result.status === "not_found") {
+    notFound();
+  }
+  const info = result.status === "found" ? result.info : null;
   const reviewsSeo = info ? await fetchProductReviewsSeo(info.id) : null;
 
   const breadcrumb = buildBreadcrumbJsonLd([

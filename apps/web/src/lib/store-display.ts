@@ -3,6 +3,8 @@ const STORE_NAME_BY_CODE: Record<string, string> = {
   "HCM-TD": "Chi nhánh Thủ Đức",
   "HN-CG": "Chi nhánh Cầu Giấy",
   "HUB-HCM": "Kho tổng Thủ Đức",
+  "HCM-Q1-QUARANTINE": "Kho cách ly lỗi Quận 1",
+  "HCM-TD-QUARANTINE": "Kho cách ly lỗi Thủ Đức",
 };
 
 export function formatStoreName(code: string, rawName: string): string {
