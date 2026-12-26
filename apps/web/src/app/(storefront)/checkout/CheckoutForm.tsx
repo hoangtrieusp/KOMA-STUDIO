@@ -20,7 +20,11 @@ import {
   readSavedShippingProfile,
   writeSavedShippingProfile,
 } from "@/lib/shipping-profile";
-import { getStoredAttribution, trackMarketingEvent } from "@/lib/tracking";
+import {
+  getStoredAttribution,
+  trackGa4RecommendedEvent,
+  trackMarketingEvent,
+} from "@/lib/tracking";
 import { PROVINCE_WARD_SUGGESTIONS, VN_PROVINCES } from "@/lib/vietnam-address";
 import { readStoredVoucher, writeStoredVoucher } from "@/lib/voucher-storage";
 
@@ -260,6 +264,28 @@ export function CheckoutForm() {
         setError("Không thể đồng bộ giỏ hàng với máy chủ. Vui lòng thử lại.");
         return;
       }
+
+      const gaCheckoutItems = lines.map((line) => ({
+        item_id: line.variant_id,
+        item_name: line.name,
+        item_variant: line.variant_label,
+        price: line.price_vnd,
+        quantity: line.qty,
+      }));
+      trackGa4RecommendedEvent({
+        event_name: "add_shipping_info",
+        shipping_tier: fulfillment,
+        coupon: voucher?.code ?? undefined,
+        value_vnd: total,
+        items: gaCheckoutItems,
+      });
+      trackGa4RecommendedEvent({
+        event_name: "add_payment_info",
+        payment_type: paymentMethod,
+        coupon: voucher?.code ?? undefined,
+        value_vnd: total,
+        items: gaCheckoutItems,
+      });
 
       const attribution = getStoredAttribution();
       const res = await fetch("/api/backend/api/v1/orders/checkout", {

@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Không tìm thấy trang",
+  description: "Đường dẫn bạn truy cập không tồn tại hoặc sản phẩm đã được cập nhật tại KOMA STUDIO.",
+  robots: { index: false, follow: false },
+};
 
 export default function NotFound() {
   return (

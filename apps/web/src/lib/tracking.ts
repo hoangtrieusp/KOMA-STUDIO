@@ -326,23 +326,51 @@ export function getOrCreateSessionId(): string {
   return created;
 }
 
+function hasAnalyticsConsent(): boolean {
+  return readStoredConsent()?.analytics === true;
+}
+
+function hasMarketingConsent(): boolean {
+  return readStoredConsent()?.marketing === true;
+}
+
 function persistAttribution(next: MarketingAttribution): MarketingAttribution {
   const stamped: MarketingAttribution = {
     ...next,
     captured_at: new Date().toISOString(),
   };
+  const marketingGranted = hasMarketingConsent();
   try {
-    const existingFirst = readJsonStorage(window.localStorage, FIRST_TOUCH_KEY);
-    if (!existingFirst) {
-      window.localStorage.setItem(FIRST_TOUCH_KEY, JSON.stringify(stamped));
-    }
-    window.localStorage.setItem(LAST_TOUCH_KEY, JSON.stringify(stamped));
     window.sessionStorage.setItem(LEGACY_ATTRIBUTION_KEY, JSON.stringify(stamped));
+    if (marketingGranted) {
+      const existingFirst = readJsonStorage(window.localStorage, FIRST_TOUCH_KEY);
+      if (!existingFirst) {
+        window.localStorage.setItem(FIRST_TOUCH_KEY, JSON.stringify(stamped));
+      }
+      window.localStorage.setItem(LAST_TOUCH_KEY, JSON.stringify(stamped));
+    }
   } catch {
-    // Fallback to cookie only when storage is blocked
+    // Fallback gracefully when storage is blocked
   }
-  writeCookieAttribution(stamped);
+  if (marketingGranted) {
+    if (stamped.fbclid && !stamped.fbc) {
+      stamped.fbc = writeFbcCookie(stamped.fbclid);
+    }
+    writeCookieAttribution(stamped);
+  }
   return stamped;
+}
+
+/**
+ * Called after the user explicitly grants marketing cookie consent (PDPL 91/2025/QH15)
+ * to promote any in-session UTM / click-ID attribution into persistent 30d/90d cookies.
+ */
+export function syncAttributionCookiesAfterConsent(): void {
+  if (typeof window === "undefined" || !hasMarketingConsent()) return;
+  const sessionAttr = readJsonStorage(window.sessionStorage, LEGACY_ATTRIBUTION_KEY);
+  if (sessionAttr && hasAttributionFields(sessionAttr)) {
+    persistAttribution(sessionAttr);
+  }
 }
 
 export function captureAttributionFromUrl(search: string): MarketingAttribution {
@@ -378,7 +406,9 @@ export function captureAttributionFromUrl(search: string): MarketingAttribution 
   const fbclid = params.get("fbclid")?.trim();
   if (fbclid) {
     next.fbclid = fbclid.slice(0, 256);
-    next.fbc = writeFbcCookie(next.fbclid);
+    if (hasMarketingConsent()) {
+      next.fbc = writeFbcCookie(next.fbclid);
+    }
     if (!next.utm_source) next.utm_source = "facebook";
     if (!next.utm_medium) next.utm_medium = "paid_social";
   }
@@ -535,7 +565,11 @@ function pushGa4Event(
   const eventMap: Record<MarketingEventType, string> = {
     page_view: "page_view",
     product_view: "view_item",
-    click: hasItems ? "select_item" : "select_promotion",
+    click: hasItems
+      ? "select_item"
+      : input.source_surface === "affiliate"
+        ? "affiliate_click"
+        : "select_promotion",
     add_to_cart: "add_to_cart",
     begin_checkout: "begin_checkout",
     purchase: "purchase",
@@ -635,6 +669,11 @@ export async function trackMarketingEvent(input: TrackEventInput): Promise<void>
     marketingGranted,
   );
 
+  // PDPL 91/2025/QH15: only persist first-party analytics events after explicit analytics opt-in
+  if (!hasAnalyticsConsent()) {
+    return;
+  }
+
   if (input.use_beacon || (typeof document !== "undefined" && document.visibilityState === "hidden")) {
     if (sendViaBeacon(payload)) return;
   }
@@ -649,5 +688,76 @@ export async function trackMarketingEvent(input: TrackEventInput): Promise<void>
   } catch {
     pendingBeaconPayloads.push(payload);
     if (pendingBeaconPayloads.length > 20) pendingBeaconPayloads.shift();
+  }
+}
+
+export type Ga4RecommendedEventName =
+  | "view_item_list"
+  | "search"
+  | "view_cart"
+  | "remove_from_cart"
+  | "add_shipping_info"
+  | "add_payment_info";
+
+export interface Ga4RecommendedEventInput {
+  event_name: Ga4RecommendedEventName;
+  items?: Ga4EcommerceItem[];
+  value_vnd?: number;
+  search_term?: string;
+  item_list_id?: string;
+  item_list_name?: string;
+  shipping_tier?: string;
+  payment_type?: string;
+  coupon?: string;
+}
+
+/**
+ * Emits GA4 Recommended Ecommerce & Discovery events (respecting Google Consent Mode v2)
+ * without violating the strict backend TrackingEventRequest enum.
+ */
+export function trackGa4RecommendedEvent(input: Ga4RecommendedEventInput): void {
+  if (typeof window === "undefined") return;
+  const hasItems = Array.isArray(input.items) && input.items.length > 0;
+  const normalizedItems = hasItems
+    ? input.items!.slice(0, 200).map((item) => ({
+        item_id: item.item_id,
+        item_name: item.item_name,
+        ...(item.item_variant ? { item_variant: item.item_variant } : {}),
+        ...(item.item_category ? { item_category: item.item_category } : {}),
+        price: Math.max(0, Math.round(item.price)),
+        quantity: Math.max(1, Math.round(item.quantity)),
+      }))
+    : undefined;
+
+  const computedValue =
+    typeof input.value_vnd === "number" && input.value_vnd >= 0
+      ? Math.round(input.value_vnd)
+      : normalizedItems
+        ? normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
+        : undefined;
+
+  const params: Record<string, unknown> = {
+    ...(input.event_name !== "search" ? { currency: "VND" } : {}),
+    ...(computedValue !== undefined ? { value: computedValue } : {}),
+    ...(normalizedItems ? { items: normalizedItems } : {}),
+    ...(input.search_term ? { search_term: input.search_term } : {}),
+    ...(input.item_list_id ? { item_list_id: input.item_list_id } : {}),
+    ...(input.item_list_name ? { item_list_name: input.item_list_name } : {}),
+    ...(input.shipping_tier ? { shipping_tier: input.shipping_tier } : {}),
+    ...(input.payment_type ? { payment_type: input.payment_type } : {}),
+    ...(input.coupon ? { coupon: input.coupon } : {}),
+  };
+
+  if (typeof window.gtag === "function") {
+    window.gtag("event", input.event_name, params);
+    return;
+  }
+
+  window.dataLayer = window.dataLayer || [];
+  if (normalizedItems) {
+    window.dataLayer.push({ ecommerce: null });
+    window.dataLayer.push({ event: input.event_name, ecommerce: params });
+  } else {
+    window.dataLayer.push({ event: input.event_name, ...params });
   }
 }

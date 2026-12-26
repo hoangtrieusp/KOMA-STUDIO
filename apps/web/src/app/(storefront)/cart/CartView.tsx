@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore, useState } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { KomaImage } from "@/components/KomaImage";
 import { type AppliedVoucher, VoucherBox } from "@/components/storefront/VoucherBox";
@@ -13,6 +13,7 @@ import {
   updateCartQty,
 } from "@/lib/cart";
 import { formatVnd } from "@/lib/format";
+import { trackGa4RecommendedEvent } from "@/lib/tracking";
 import { readStoredVoucher, writeStoredVoucher } from "@/lib/voucher-storage";
 
 const FREE_SHIPPING_THRESHOLD_VND = 500_000;
@@ -21,6 +22,42 @@ const ESTIMATED_STANDARD_SHIPPING_VND = 30_000;
 export function CartView() {
   const lines = useSyncExternalStore(subscribeToCart, readCart, getServerCartSnapshot);
   const [voucher, setVoucher] = useState<AppliedVoucher | null>(() => readStoredVoucher());
+  const viewCartSentRef = useRef(false);
+
+  useEffect(() => {
+    if (viewCartSentRef.current || lines.length === 0) return;
+    viewCartSentRef.current = true;
+    trackGa4RecommendedEvent({
+      event_name: "view_cart",
+      value_vnd: cartSubtotal(lines),
+      items: lines.map((line) => ({
+        item_id: line.variant_id,
+        item_name: line.name,
+        item_variant: line.variant_label,
+        price: line.price_vnd,
+        quantity: line.qty,
+      })),
+    });
+  }, [lines]);
+
+  function handleQtyChange(line: (typeof lines)[number], nextQty: number) {
+    if (nextQty <= 0) {
+      trackGa4RecommendedEvent({
+        event_name: "remove_from_cart",
+        value_vnd: line.price_vnd * line.qty,
+        items: [
+          {
+            item_id: line.variant_id,
+            item_name: line.name,
+            item_variant: line.variant_label,
+            price: line.price_vnd,
+            quantity: line.qty,
+          },
+        ],
+      });
+    }
+    updateCartQty(line.variant_id, nextQty);
+  }
 
   function handleApplyVoucher(next: AppliedVoucher) {
     setVoucher(next);
@@ -77,7 +114,7 @@ export function CartView() {
               <button
                 type="button"
                 aria-label="Giảm số lượng"
-                onClick={() => updateCartQty(line.variant_id, line.qty - 1)}
+                onClick={() => handleQtyChange(line, line.qty - 1)}
                 className="flex h-11 w-11 items-center justify-center rounded-md border border-neutral-200 hover:bg-neutral-100"
               >
                 <Minus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -86,7 +123,7 @@ export function CartView() {
               <button
                 type="button"
                 aria-label="Tăng số lượng"
-                onClick={() => updateCartQty(line.variant_id, line.qty + 1)}
+                onClick={() => handleQtyChange(line, line.qty + 1)}
                 className="flex h-11 w-11 items-center justify-center rounded-md border border-neutral-200 hover:bg-neutral-100"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -94,7 +131,7 @@ export function CartView() {
               <button
                 type="button"
                 aria-label="Xoá sản phẩm"
-                onClick={() => updateCartQty(line.variant_id, 0)}
+                onClick={() => handleQtyChange(line, 0)}
                 className="ml-1 flex h-11 w-11 items-center justify-center rounded-md text-neutral-400 hover:bg-red-50 hover:text-red-600"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />

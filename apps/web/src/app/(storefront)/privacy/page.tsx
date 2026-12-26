@@ -4,8 +4,25 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Chính sách Bảo vệ Dữ liệu Cá nhân",
   description:
-    "Công khai minh bạch hoạt động thu thập, xử lý, lưu trữ, chuyển dữ liệu xuyên biên giới và bảo vệ dữ liệu cá nhân tại KOMA STUDIO theo Luật 91/2025/QH15 và NĐ 356/2025/NĐ-CP.",
+    "Chính sách thu thập, lưu trữ, bảo vệ dữ liệu cá nhân và quyền chủ thể dữ liệu tại KOMA STUDIO theo Luật 91/2025/QH15 và NĐ 356/2025.",
   alternates: { canonical: "/privacy" },
+  openGraph: {
+    title: "Chính sách Bảo vệ Dữ liệu Cá nhân | KOMA STUDIO",
+    description:
+      "Chính sách thu thập, lưu trữ và bảo vệ dữ liệu cá nhân tại KOMA STUDIO theo Luật 91/2025/QH15.",
+    url: "/privacy",
+    type: "website",
+    locale: "vi_VN",
+    siteName: "KOMA STUDIO",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "KOMA STUDIO" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Chính sách Bảo vệ Dữ liệu Cá nhân | KOMA STUDIO",
+    description:
+      "Chính sách thu thập, lưu trữ và bảo vệ dữ liệu cá nhân tại KOMA STUDIO.",
+    images: ["/opengraph-image"],
+  },
 };
 
 export default function PrivacyPolicyPage() {
