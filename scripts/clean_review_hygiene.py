@@ -33,9 +33,74 @@ POLICY_CONTRADICTION_MARKERS: tuple[str, ...] = (
     "không cho trả",
 )
 
+FOREIGN_CURRENCY_RE = re.compile(
+    r"(?:(?<!\w)\d+(?:[.,]\d+)?\s*đô(?!\w)|đô\s*la|[$]\s*\d+|\busd\b|\bdollars?\b)",
+    re.IGNORECASE,
+)
 
-def classify_review_defect(comment: str | None) -> str | None:
-    """Return defect code ('spam_repeat', 'spam_entropy', 'policy_contradiction') or None."""
+CROSS_CATEGORY_RULES: tuple[tuple[str, re.Pattern[str], tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        "kinh_mat",
+        re.compile(r"\b(kính mát|gọng kính|tròng kính|mắt kính|tia cực tím)\b", re.IGNORECASE),
+        ("kính", "kinh", "glass", "sunglass", "eyewear"),
+        (),
+    ),
+    (
+        "mu_non",
+        re.compile(
+            r"\b(chiếc mũ|cái mũ|lấy mũ|phần mũ|vành mũ|mũ lưỡi trai|nón kết|vòng đầu)\b",
+            re.IGNORECASE,
+        ),
+        ("mũ", "nón", "cap", "hat", "beanie", "bucket"),
+        (),
+    ),
+    (
+        "tat_vo",
+        re.compile(r"\b(đôi tất|đi tất|đôi vớ|đi vớ|vớ cổ)\b", re.IGNORECASE),
+        ("tất", "vớ", "sock"),
+        (),
+    ),
+    (
+        "giay_dep",
+        re.compile(r"\b(đôi giày này|đế giày|mũi giày|xỏ giày)\b", re.IGNORECASE),
+        ("giày", "dép", "sandal", "boot", "sneaker", "shoe"),
+        (),
+    ),
+    (
+        "tui_balo",
+        re.compile(
+            r"\b(chiếc túi xách|túi xách này|chiếc túi đeo chéo|"
+            r"túi đeo chéo này|chiếc ba lô|chiếc balo|ngăn laptop)\b",
+            re.IGNORECASE,
+        ),
+        ("túi", "balo", "ba lô", "bag", "tote", "ví", "clutch", "crossbody", "backpack"),
+        (),
+    ),
+    (
+        "dong_ho",
+        re.compile(r"\b(chiếc đồng hồ|mặt đồng hồ|dây đồng hồ)\b", re.IGNORECASE),
+        ("đồng hồ", "watch"),
+        (),
+    ),
+    (
+        "that_lung",
+        re.compile(
+            r"\b(chiếc thắt lưng|thắt lưng da này|chiếc dây nịt|mặt khóa thắt lưng)\b",
+            re.IGNORECASE,
+        ),
+        ("thắt lưng", "dây nịt", "belt"),
+        (),
+    ),
+)
+
+
+def classify_review_defect(
+    comment: str | None,
+    *,
+    product_name: str | None = None,
+    category_slug: str | None = None,
+) -> str | None:
+    """Return defect code or None."""
     body = (comment or "").strip()
     if not body:
         return None
@@ -44,6 +109,18 @@ def classify_review_defect(comment: str | None) -> str | None:
     for marker in POLICY_CONTRADICTION_MARKERS:
         if marker in low:
             return f"policy_contradiction:{marker}"
+
+    if FOREIGN_CURRENCY_RE.search(body):
+        return "foreign_currency_usd"
+
+    if product_name is not None or category_slug is not None:
+        pname_l = (product_name or "").lower()
+        cslug = (category_slug or "").lower()
+        for label, rx, name_kws, allowed_slugs in CROSS_CATEGORY_RULES:
+            if rx.search(body):
+                if cslug in allowed_slugs or any(k in pname_l for k in name_kws):
+                    continue
+                return f"cross_category:{label}"
 
     words = re.findall(r"\w+", low)
     if len(words) >= 8:
@@ -84,23 +161,49 @@ async def _run(mode: str) -> int:
     conn = await asyncpg.connect(_load_database_url(), statement_cache_size=0)
     try:
         rows = await conn.fetch(
-            "SELECT id, rating, comment FROM public.product_reviews WHERE is_approved = TRUE"
+            """
+            SELECT r.id, r.product_id, r.rating, r.comment,
+                   p.name AS product_name, c.slug AS category_slug
+            FROM public.product_reviews r
+            JOIN public.products p ON p.id = r.product_id
+            JOIN public.categories c ON c.id = p.category_id
+            WHERE r.is_approved = TRUE
+            """
         )
-        flagged: list[tuple[object, int, str, str]] = []
+        flagged: list[tuple[object, object, int, str, str]] = []
+        counts_by_defect: dict[str, int] = {}
+        total_by_product: dict[object, int] = {}
+        flagged_by_product: dict[object, int] = {}
         for r in rows:
-            defect = classify_review_defect(r["comment"])
+            pid = r["product_id"]
+            total_by_product[pid] = total_by_product.get(pid, 0) + 1
+            defect = classify_review_defect(
+                r["comment"],
+                product_name=r["product_name"],
+                category_slug=r["category_slug"],
+            )
             if defect:
-                flagged.append((r["id"], int(r["rating"]), defect, str(r["comment"])[:140]))
+                flagged.append((r["id"], pid, int(r["rating"]), defect, str(r["comment"])[:120]))
+                counts_by_defect[defect] = counts_by_defect.get(defect, 0) + 1
+                flagged_by_product[pid] = flagged_by_product.get(pid, 0) + 1
 
-        print(f"[REVIEW HYGIENE] Approved={len(rows)} | Flagged={len(flagged)}")
-        for _, rating, defect, preview in flagged:
+        zero_after = sum(
+            1 for pid, cnt in total_by_product.items() if cnt - flagged_by_product.get(pid, 0) == 0
+        )
+        print(
+            f"[REVIEW HYGIENE] Approved={len(rows)} | Flagged={len(flagged)} "
+            f"| ProductsDroppingToZero={zero_after}/{len(total_by_product)}"
+        )
+        for defect_key, cnt in sorted(counts_by_defect.items(), key=lambda kv: -kv[1]):
+            print(f"  * {defect_key}: {cnt}")
+        for _, _, rating, defect, preview in flagged[:15]:
             print(f"  - [{defect}] {rating}* | {preview}")
 
         if mode == "check":
             return 1 if flagged else 0
 
         if mode == "apply" and flagged:
-            ids = [row_id for row_id, _, _, _ in flagged]
+            ids = [row_id for row_id, _, _, _, _ in flagged]
             async with conn.transaction():
                 await conn.execute(
                     "UPDATE public.product_reviews SET is_approved = FALSE "

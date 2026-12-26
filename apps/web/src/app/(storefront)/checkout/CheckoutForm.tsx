@@ -131,8 +131,8 @@ export function CheckoutForm() {
 
         const prefillName = (
           saved?.receiverName ||
-          user.last_shipping_recipient ||
           user.full_name ||
+          user.last_shipping_recipient ||
           ""
         ).trim();
         const prefillPhone = (saved?.phone || fromOrder.phone || "").trim();
@@ -158,8 +158,6 @@ export function CheckoutForm() {
         );
         if (hasFullDeliveryProfile) {
           setRecipientLocked(true);
-          setNameLocked(true);
-        } else if (prefillName) {
           setNameLocked(true);
         }
       })
@@ -558,20 +556,20 @@ export function CheckoutForm() {
     <form onSubmit={handleSubmit} className="grid gap-6 md:grid-cols-[1fr_340px]">
       <div className="min-w-0 space-y-6">
         {authUser ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs">
-            <div className="flex min-w-0 items-start gap-2 text-emerald-950">
-              <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-              <span className="min-w-0 break-words">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs sm:flex-nowrap">
+            <div className="flex min-w-0 items-center gap-2 text-emerald-950">
+              <UserCheck className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+              <span className="min-w-0 truncate">
                 Tài khoản đặt hàng:{" "}
                 <strong className="font-semibold">
                   {authUser.full_name || authUser.email}
                 </strong>
                 {authUser.full_name ? (
-                  <span className="break-all text-emerald-800"> · {authUser.email}</span>
+                  <span className="text-emerald-800"> · {authUser.email}</span>
                 ) : null}
               </span>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-emerald-800">
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-emerald-800">
               <Lock className="h-3 w-3" aria-hidden="true" />
               Đã xác thực
             </span>
@@ -598,8 +596,8 @@ export function CheckoutForm() {
           </div>
         ) : null}
 
-        <fieldset className="rounded-xl border border-neutral-200 bg-white p-5">
-          <legend className="px-1 text-sm font-semibold">Hình thức nhận hàng</legend>
+        <section className="rounded-xl border border-neutral-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-neutral-900">Hình thức nhận hàng</h2>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <ChoiceButton
               icon={<Truck className="h-4 w-4" aria-hidden="true" />}
@@ -632,10 +630,10 @@ export function CheckoutForm() {
               </select>
             </label>
           ) : null}
-        </fieldset>
+        </section>
 
-        <fieldset className="rounded-xl border border-neutral-200 bg-white p-5">
-          <legend className="px-1 text-sm font-semibold">Thông tin người nhận</legend>
+        <section className="rounded-xl border border-neutral-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-neutral-900">Thông tin người nhận</h2>
 
           {recipientLocked && canLockRecipient ? (
             <div className="mt-3 rounded-lg border border-neutral-200 bg-neutral-50 p-4">
@@ -743,9 +741,9 @@ export function CheckoutForm() {
               </div>
               {fulfillment === "DELIVERY" ? (
                 <div className="mt-3 space-y-3">
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid items-end gap-3 sm:grid-cols-2">
                     <label className="text-xs font-medium text-neutral-600">
-                      Tỉnh / Thành phố (địa giới 2 cấp)
+                      Tỉnh / Thành phố
                       <select
                         value={province}
                         onChange={(e) => {
@@ -763,14 +761,14 @@ export function CheckoutForm() {
                       </select>
                     </label>
                     <label className="text-xs font-medium text-neutral-600">
-                      Phường / Xã (chọn gợi ý hoặc nhập trực tiếp)
+                      Phường / Xã
                       <input
                         list="vn-ward-suggestions"
                         value={ward}
                         onChange={(e) => setWard(e.target.value)}
                         required
                         maxLength={80}
-                        placeholder="VD: Phường Tăng Nhơn Phú"
+                        placeholder="Chọn gợi ý hoặc nhập Phường/Xã"
                         className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
                       />
                       <datalist id="vn-ward-suggestions">
@@ -810,10 +808,10 @@ export function CheckoutForm() {
               ) : null}
             </>
           )}
-        </fieldset>
+        </section>
 
-        <fieldset className="rounded-xl border border-neutral-200 bg-white p-5">
-          <legend className="px-1 text-sm font-semibold">Phương thức thanh toán</legend>
+        <section className="rounded-xl border border-neutral-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-neutral-900">Phương thức thanh toán</h2>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <ChoiceButton
               icon={<Truck className="h-4 w-4" aria-hidden="true" />}
@@ -828,13 +826,13 @@ export function CheckoutForm() {
               onClick={() => setPaymentMethod("PAYOS")}
             />
           </div>
-        </fieldset>
+        </section>
 
-        <fieldset className="rounded-xl border border-neutral-200 bg-white p-5">
-          <legend className="px-1 text-sm font-semibold">
+        <section className="rounded-xl border border-neutral-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-neutral-900">
             Hóa đơn điện tử GTGT (Nghị định 254/2026/NĐ-CP)
-          </legend>
-          <label className="mt-2 flex cursor-pointer items-start gap-2.5 text-xs text-neutral-700">
+          </h2>
+          <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-xs text-neutral-700">
             <input
               type="checkbox"
               checked={requestVatInvoice}
@@ -890,7 +888,7 @@ export function CheckoutForm() {
               </label>
             </div>
           ) : null}
-        </fieldset>
+        </section>
 
         <VoucherBox
           subtotalVnd={subtotal}
@@ -904,35 +902,10 @@ export function CheckoutForm() {
             writeStoredVoucher(null);
           }}
         />
-
-        <fieldset className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5">
-          <legend className="px-1 text-sm font-semibold">Quyền dữ liệu cá nhân</legend>
-          <label className="flex items-start gap-2.5 text-xs text-neutral-700">
-            <input
-              type="checkbox"
-              checked={privacyConsent}
-              onChange={(e) => setPrivacyConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0"
-            />
-            <span>
-              Tôi đồng ý để KOMA STUDIO xử lý dữ liệu cá nhân của tôi cho mục đích xử lý đơn hàng,
-              theo Luật Bảo vệ dữ liệu cá nhân 91/2025. <span className="text-red-600">*</span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2.5 text-xs text-neutral-700">
-            <input
-              type="checkbox"
-              checked={marketingOptIn}
-              onChange={(e) => setMarketingOptIn(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0"
-            />
-            <span>Tôi muốn nhận email khuyến mãi và bản tin thời trang (tuỳ chọn).</span>
-          </label>
-        </fieldset>
       </div>
 
-      <aside className="h-fit min-w-0 rounded-xl border border-neutral-200 bg-white p-5">
-        <h2 className="text-sm font-semibold">Đơn hàng ({lines.length} sản phẩm)</h2>
+      <aside className="h-fit min-w-0 rounded-xl border border-neutral-200 bg-white p-5 md:sticky md:top-24">
+        <h2 className="text-sm font-semibold text-neutral-900">Đơn hàng ({lines.length} sản phẩm)</h2>
         <ul className="mt-3 space-y-1.5 text-xs">
           {lines.map((l) => (
             <li key={l.variant_id} className="flex justify-between gap-2">
@@ -965,6 +938,45 @@ export function CheckoutForm() {
             <dd className="tabular-nums">{formatVnd(total)}</dd>
           </div>
         </dl>
+
+        <div className="mt-4 space-y-2.5 border-t border-neutral-200 pt-3.5">
+          <label className="flex cursor-pointer items-start gap-2 text-xs leading-relaxed text-neutral-700">
+            <input
+              type="checkbox"
+              checked={privacyConsent}
+              onChange={(e) => setPrivacyConsent(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 accent-neutral-900"
+            />
+            <span>
+              Tôi đồng ý xử lý dữ liệu cá nhân để giao đơn hàng theo{" "}
+              <Link
+                href="/privacy"
+                target="_blank"
+                className="font-medium text-neutral-900 underline underline-offset-2"
+              >
+                Chính sách bảo mật
+              </Link>{" "}
+              &amp;{" "}
+              <Link
+                href="/terms"
+                target="_blank"
+                className="font-medium text-neutral-900 underline underline-offset-2"
+              >
+                Điều khoản
+              </Link>{" "}
+              (Luật 91/2025). <span className="text-red-600">*</span>
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2 text-xs leading-relaxed text-neutral-600">
+            <input
+              type="checkbox"
+              checked={marketingOptIn}
+              onChange={(e) => setMarketingOptIn(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 accent-neutral-900"
+            />
+            <span>Nhận ưu đãi &amp; bản tin thời trang qua email (tuỳ chọn).</span>
+          </label>
+        </div>
         {error ? (
           <div role="alert" className="mt-3 space-y-2 rounded-lg bg-red-50 px-3 py-2.5 text-xs text-red-800">
             <p>{error}</p>
