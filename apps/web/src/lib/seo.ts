@@ -106,6 +106,17 @@ function buildOfferSchema(params: {
   };
 }
 
+export function buildWebSiteJsonLd(): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "KOMA STUDIO",
+    alternateName: ["Koma Studio", "KOMA"],
+    url: SITE_URL,
+    inLanguage: "vi-VN",
+  };
+}
+
 export function buildOrganizationJsonLd(): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
