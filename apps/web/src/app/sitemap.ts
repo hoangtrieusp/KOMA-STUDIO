@@ -82,7 +82,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/products`, lastModified: STATIC_RELEASE_DATE },
     { url: `${SITE_URL}/stores`, lastModified: STATIC_RELEASE_DATE },
     { url: `${SITE_URL}/marketing`, lastModified: STATIC_RELEASE_DATE },
-    { url: `${SITE_URL}/verify`, lastModified: STATIC_RELEASE_DATE },
     { url: `${SITE_URL}/privacy`, lastModified: STATIC_RELEASE_DATE },
     { url: `${SITE_URL}/terms`, lastModified: STATIC_RELEASE_DATE },
   ];

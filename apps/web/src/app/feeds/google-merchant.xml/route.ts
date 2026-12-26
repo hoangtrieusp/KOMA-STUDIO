@@ -36,22 +36,62 @@ function resolveAbsoluteImage(imageKey?: string | null): string {
     : `${SITE_URL}${resolved.startsWith("/") ? resolved : `/${resolved}`}`;
 }
 
-export async function GET(): Promise<Response> {
-  let items: CatalogListItem[] = [];
+const CATALOG_PAGE_SIZE = 60; // Backend /api/v1/catalog/products enforces page_size <= 60
+const MAX_FEED_PAGES = 10;
+
+interface CatalogFeedPage {
+  items?: CatalogListItem[];
+  total?: number;
+}
+
+async function fetchCatalogFeedPage(page: number): Promise<CatalogFeedPage | null> {
   try {
     const res = await fetch(
-      `${SERVER_API_BASE}/api/v1/catalog/products?sort=newest&page=1&page_size=100`,
+      `${SERVER_API_BASE}/api/v1/catalog/products?sort=newest&page=${page}&page_size=${CATALOG_PAGE_SIZE}`,
       {
         next: { revalidate: 3600 },
         signal: AbortSignal.timeout(8000),
       },
     );
-    if (res.ok) {
-      const data = (await res.json()) as { items?: CatalogListItem[] };
-      if (Array.isArray(data.items)) items = data.items;
-    }
+    if (!res.ok) return null;
+    return (await res.json()) as CatalogFeedPage;
   } catch {
-    items = [];
+    return null;
+  }
+}
+
+export async function GET(): Promise<Response> {
+  const firstPage = await fetchCatalogFeedPage(1);
+  if (!firstPage?.items) {
+    return new Response("Merchant feed temporarily unavailable", {
+      status: 503,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Retry-After": "60",
+      },
+    });
+  }
+
+  const total = typeof firstPage.total === "number" ? firstPage.total : firstPage.items.length;
+  const totalPages = Math.min(
+    MAX_FEED_PAGES,
+    Math.max(1, Math.ceil(total / CATALOG_PAGE_SIZE)),
+  );
+  const extraPages =
+    totalPages > 1
+      ? await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, i) => fetchCatalogFeedPage(i + 2)),
+        )
+      : [];
+
+  const seen = new Set<string>();
+  const items: CatalogListItem[] = [];
+  for (const p of [...firstPage.items, ...extraPages.flatMap((pg) => pg?.items ?? [])]) {
+    const slug = p.slug?.trim();
+    if (!slug || seen.has(slug) || /demo/i.test(slug)) continue;
+    seen.add(slug);
+    items.push(p);
   }
 
   const xmlItems = items
