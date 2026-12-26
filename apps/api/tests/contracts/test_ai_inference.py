@@ -373,6 +373,23 @@ def test_m2_velocity_quantiles_horizon_scaling() -> None:
     assert 80 <= q10_25 <= q50_25 <= q90_25 <= 120
 
 
+def test_m3_category_diversity_cap_limits_repeat_categories() -> None:
+    from app.modules.ai_inference.service import _apply_category_diversity_cap
+
+    candidates: list[Any] = [
+        ({"product_id": uuid4(), "category_slug": "quan-dai"}, 0.95, "co_purchase"),
+        ({"product_id": uuid4(), "category_slug": "quan-dai"}, 0.92, "co_purchase"),
+        ({"product_id": uuid4(), "category_slug": "quan-dai"}, 0.89, "co_purchase"),
+        ({"product_id": uuid4(), "category_slug": "ao-khoac"}, 0.85, "co_purchase"),
+        ({"product_id": uuid4(), "category_slug": "phu-kien"}, 0.80, "co_purchase"),
+    ]
+    top4 = _apply_category_diversity_cap(candidates, max_per_category=2)[:4]
+    cats = [str(r["category_slug"]) for r, _, _ in top4]
+    assert cats.count("quan-dai") == 2
+    assert "ao-khoac" in cats
+    assert "phu-kien" in cats
+
+
 def test_m2_forecast_batch_and_fallback_and_404(monkeypatch: pytest.MonkeyPatch) -> None:
     admin_user = CurrentUser(
         user_id=UUID("99999999-9999-4999-8999-999999999999"),
