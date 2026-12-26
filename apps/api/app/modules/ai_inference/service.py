@@ -49,7 +49,10 @@ _ALLOWED_TRIAGE_TRANSITIONS: dict[str, set[str]] = {
     "REVIEWING": {"CONFIRMED", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "DISMISSED"},
 }
 
-_M1_MIN_SEMANTIC_SIMILARITY = 0.062
+_M1_MIN_SEMANTIC_SIMILARITY = 0.072
+_M1_SEMANTIC_RELATIVE_FLOOR = 0.72
+_M1_MIN_VISUAL_SIMILARITY = 0.74
+_M1_VISUAL_MAX_DROP = 0.18
 _M1_RRF_K = 60.0
 _M2_STALE_HOURS = 48.0
 _S1_S4_MAX_PER_CATEGORY = 2
@@ -121,7 +124,13 @@ def _fuse_rrf_hits(
     target_gender: str | None = None,
 ) -> list[SearchProductHit]:
     """Reciprocal Rank Fusion (RRF) with hard gender filtering & soft exact-gender boost."""
-    filtered_vec = [r for r in vec_rows if float(r["similarity"]) >= min_similarity]
+    above_min_vec = [r for r in vec_rows if float(r["similarity"]) >= min_similarity]
+    if above_min_vec:
+        top_vec_sim = max(float(r["similarity"]) for r in above_min_vec)
+        effective_min = max(min_similarity, top_vec_sim * _M1_SEMANTIC_RELATIVE_FLOOR)
+        filtered_vec = [r for r in above_min_vec if float(r["similarity"]) >= effective_min]
+    else:
+        filtered_vec = []
     rrf_scores: dict[UUID, float] = {}
     best_row: dict[UUID, asyncpg.Record] = {}
     best_sim: dict[UUID, float] = {}
@@ -262,6 +271,21 @@ async def run_semantic_search(
         )
 
 
+def _filter_visual_rows(
+    rows: list[asyncpg.Record],
+    *,
+    min_similarity: float = _M1_MIN_VISUAL_SIMILARITY,
+    max_drop: float = _M1_VISUAL_MAX_DROP,
+) -> list[asyncpg.Record]:
+    """Reject out-of-domain images and dissimilar tail candidates in visual search."""
+    above_min = [r for r in rows if float(r["similarity"]) >= min_similarity]
+    if not above_min:
+        return []
+    top_sim = max(float(r["similarity"]) for r in above_min)
+    floor = max(min_similarity, top_sim - max_drop)
+    return [r for r in above_min if float(r["similarity"]) >= floor]
+
+
 async def run_visual_search(
     pool: asyncpg.Pool,
     hf_client: M1HuggingFaceClient,
@@ -282,10 +306,11 @@ async def run_visual_search(
                 limit=limit,
                 category_slug=category_slug,
             )
+        filtered = _filter_visual_rows(rows)
         return SearchResponse(
             search_mode="vector_pgvector",
             degraded=False,
-            items=_rows_to_hits(rows),
+            items=_rows_to_hits(filtered),
             latency_ms=round((time.perf_counter() - started) * 1000.0, 2),
         )
     except UpstreamUnavailableError as exc:

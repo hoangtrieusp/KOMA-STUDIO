@@ -295,6 +295,68 @@ def test_m1_visual_search_guards_and_fallback(monkeypatch: pytest.MonkeyPatch) -
     assert resp_fb.json()["degraded"] is True
 
 
+def test_m1_visual_and_semantic_threshold_guards() -> None:
+    from app.modules.ai_inference.service import (
+        _M1_MIN_SEMANTIC_SIMILARITY,
+        _M1_MIN_VISUAL_SIMILARITY,
+        _filter_visual_rows,
+        _fuse_rrf_hits,
+    )
+
+    # Visual threshold rejects out-of-domain similarities (< 0.74) and excessive tail drop-off
+    ood_rows: list[Any] = [
+        {
+            "product_id": PRODUCT_A,
+            "name": "Áo Thun",
+            "slug": "ao-thun",
+            "category_slug": "ao",
+            "price_vnd": 250000,
+            "similarity": 0.6949,
+            "thumbnail_url": None,
+        },
+    ]
+    assert _filter_visual_rows(ood_rows) == []
+
+    in_domain_rows: list[Any] = [
+        {
+            "product_id": PRODUCT_A,
+            "name": "Áo Blazer",
+            "slug": "ao-blazer",
+            "category_slug": "ao",
+            "price_vnd": 890000,
+            "similarity": 0.96,
+            "thumbnail_url": None,
+        },
+        {
+            "product_id": PRODUCT_B,
+            "name": "Quần Lạc Tông",
+            "slug": "quan",
+            "category_slug": "quan",
+            "price_vnd": 450000,
+            "similarity": 0.75,
+            "thumbnail_url": None,
+        },
+    ]
+    kept = _filter_visual_rows(in_domain_rows)
+    assert len(kept) == 1
+    assert kept[0]["product_id"] == PRODUCT_A
+    assert _M1_MIN_VISUAL_SIMILARITY == 0.74
+
+    # Semantic threshold rejects low-similarity noise (< 0.072)
+    low_sem: list[Any] = [
+        {
+            "product_id": PRODUCT_A,
+            "name": "Áo Thun",
+            "slug": "ao-thun",
+            "category_slug": "ao",
+            "price_vnd": 250000,
+            "similarity": _M1_MIN_SEMANTIC_SIMILARITY - 0.005,
+            "thumbnail_url": None,
+        },
+    ]
+    assert _fuse_rrf_hits(low_sem, [], limit=5) == []
+
+
 def test_m2_forecast_batch_and_fallback_and_404(monkeypatch: pytest.MonkeyPatch) -> None:
     admin_user = CurrentUser(
         user_id=UUID("99999999-9999-4999-8999-999999999999"),

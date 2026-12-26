@@ -340,12 +340,29 @@ export function ProductReviews({
               const neuPct = Math.round((aspect.n_neu / aspect.n_active) * 100);
               const negPct = Math.max(0, 100 - posPct - neuPct);
               const isSelected = selectedAspect === aspect.aspect_key;
+              const isLowScore = posPct < 50;
+              const isMidScore = posPct >= 50 && posPct < 70;
+              const pctTextClass = isLowScore
+                ? "text-amber-700"
+                : isMidScore
+                  ? "text-teal-700"
+                  : "text-emerald-700";
+              const barClass = isLowScore
+                ? "bg-amber-500"
+                : isMidScore
+                  ? "bg-teal-600"
+                  : "bg-emerald-600";
+              const toneLabel = isLowScore
+                ? "Cần lưu ý"
+                : isMidScore
+                  ? "Khá hài lòng"
+                  : "Hài lòng";
               return (
                 <button
                   key={aspect.aspect_key}
                   type="button"
                   aria-pressed={isSelected}
-                  title={`${label}: ${posPct}% hài lòng (${aspect.n_pos} tích cực, ${aspect.n_neu} trung lập, ${aspect.n_neg} góp ý)`}
+                  title={`${label}: ${posPct}% tích cực (${aspect.n_pos} tích cực, ${aspect.n_neu} trung lập, ${aspect.n_neg} góp ý)`}
                   onClick={() =>
                     setSelectedAspect((prev) =>
                       prev === aspect.aspect_key ? null : aspect.aspect_key,
@@ -359,24 +376,24 @@ export function ProductReviews({
                 >
                   <div className="flex items-baseline justify-between gap-1.5">
                     <span className="truncate text-xs font-medium text-neutral-900">{label}</span>
-                    <span className="shrink-0 text-xs font-semibold text-emerald-700 tabular-nums">
+                    <span className={`shrink-0 text-xs font-semibold tabular-nums ${pctTextClass}`}>
                       {posPct}%
                     </span>
                   </div>
                   <div
                     className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-200/80"
                     role="img"
-                    aria-label={`${label}: ${posPct}% hài lòng, ${neuPct}% trung lập, ${negPct}% góp ý`}
+                    aria-label={`${label}: ${posPct}% tích cực, ${neuPct}% trung lập, ${negPct}% góp ý`}
                   >
                     {posPct > 0 ? (
                       <div
-                        className="h-full rounded-full bg-emerald-600 transition-all"
+                        className={`h-full rounded-full transition-all ${barClass}`}
                         style={{ width: `${posPct}%` }}
                       />
                     ) : null}
                   </div>
                   <p className="mt-1.5 text-[11px] text-neutral-500 tabular-nums">
-                    Hài lòng · {aspect.n_active} lượt nhắc
+                    {toneLabel} · {aspect.n_active} lượt nhắc
                   </p>
                 </button>
               );

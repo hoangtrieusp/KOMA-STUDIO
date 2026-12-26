@@ -420,7 +420,9 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
               <span>
                 {result.items.length > 0
                   ? `Tìm thấy ${result.items.length} sản phẩm phù hợp`
-                  : `Không tìm thấy sản phẩm khớp với "${lastQuery}"`}
+                  : lastKind === "visual"
+                    ? "Không tìm thấy sản phẩm thời trang phù hợp với ảnh vừa tải lên"
+                    : `Không tìm thấy sản phẩm khớp với "${lastQuery}"`}
               </span>
               {isResultStale && (
                 <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
@@ -456,10 +458,14 @@ export function AiSearchPanel({ categorySlug, limit = 8 }: AiSearchPanelProps) {
           {result.items.length === 0 ? (
             <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5 text-center">
               <p className="text-sm font-medium text-neutral-900">
-                Chưa có sản phẩm phù hợp cho &ldquo;{lastQuery}&rdquo;
+                {lastKind === "visual"
+                  ? "Ảnh này chưa khớp với sản phẩm nào trong bộ sưu tập KOMA"
+                  : `Chưa có sản phẩm phù hợp cho "${lastQuery}"`}
               </p>
               <p className="mt-1 text-xs text-neutral-600">
-                Thử nới rộng từ khóa hoặc chọn nhanh một nhóm sản phẩm nổi bật bên dưới:
+                {lastKind === "visual"
+                  ? "Hãy tải ảnh chụp rõ trang phục hoặc phụ kiện thời trang, hoặc chọn nhanh một nhóm sản phẩm nổi bật bên dưới:"
+                  : "Thử nới rộng từ khóa hoặc chọn nhanh một nhóm sản phẩm nổi bật bên dưới:"}
               </p>
               <div className="mt-3 flex flex-wrap justify-center gap-2">
                 {RECOVERY_SUGGESTIONS.map((term) => (
