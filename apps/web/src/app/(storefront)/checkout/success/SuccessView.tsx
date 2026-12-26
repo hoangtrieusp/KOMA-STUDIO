@@ -188,7 +188,47 @@ export function CheckoutSuccessView() {
 
   const isPaid = statusData?.payment_status === "PAID";
   const isCancelled = statusData?.status === "CANCELLED" || statusData?.status === "FAILED";
+  const isPaidNeedsRefund = isPaid && isCancelled;
   const displayOrderCode = statusData?.order_code || orderCodeParam;
+
+  if (isPaidNeedsRefund) {
+    return (
+      <div className="mx-auto max-w-lg rounded-2xl border border-amber-200 bg-amber-50/70 p-8 text-center">
+        <ShieldAlert className="mx-auto h-10 w-10 text-amber-600" aria-hidden="true" />
+        <h1 className="mt-4 text-xl font-semibold text-amber-950">
+          Đã ghi nhận thanh toán — đang đối soát hoàn tiền
+        </h1>
+        <p className="mt-2 text-sm text-amber-900">
+          Khoản chuyển khoản của bạn đến sau khi thời gian giữ tồn kho kết thúc hoặc đơn hàng đã bị
+          hủy. Hệ thống đã đánh dấu trạng thái{" "}
+          <span className="font-mono font-semibold">PAID_NEEDS_REFUND</span> và ghi sổ đối soát để
+          bộ phận CSKH hoàn tiền tự động.
+        </p>
+        {displayOrderCode ? (
+          <p className="mt-3 text-xs text-amber-800">
+            Mã đơn hàng:{" "}
+            <span className="rounded bg-white px-2 py-0.5 font-mono font-semibold">
+              {displayOrderCode}
+            </span>
+          </p>
+        ) : null}
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/account"
+            className="inline-flex min-h-[44px] items-center rounded-lg bg-amber-700 px-5 text-sm font-medium text-white hover:bg-amber-600"
+          >
+            Kiểm tra đơn hàng
+          </Link>
+          <Link
+            href="/products"
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-amber-300 bg-white px-5 text-sm font-medium text-amber-900 hover:bg-amber-100"
+          >
+            Đặt lại đơn mới
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (isPaid) {
     return (

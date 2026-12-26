@@ -107,3 +107,29 @@ async def cancel_payment_link(
             return res.status_code < 400
     except httpx.HTTPError:
         return False
+
+
+async def get_payment_link_info(
+    *,
+    client_id: str,
+    api_key: str,
+    order_code: int,
+) -> dict[str, Any] | None:
+    """Query live payOS payment link status for PENDING_PAYMENT reconciliation.
+
+    Returns the upstream `data` dict (status, amount, amountPaid, ...) or None on error.
+    """
+    try:
+        async with httpx.AsyncClient(base_url=PAYOS_BASE_URL, timeout=8.0) as client:
+            res = await client.get(
+                f"/v2/payment-requests/{order_code}",
+                headers={"x-client-id": client_id, "x-api-key": api_key},
+            )
+            if res.status_code >= 400:
+                return None
+            payload = res.json()
+        if payload.get("code") != "00" or not isinstance(payload.get("data"), dict):
+            return None
+        return payload["data"]
+    except (httpx.HTTPError, ValueError, TypeError):
+        return None

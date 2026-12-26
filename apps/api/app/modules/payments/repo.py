@@ -60,6 +60,20 @@ async def get_live_attempt(conn: asyncpg.Connection, order_id: UUID) -> asyncpg.
     )
 
 
+async def get_latest_payos_attempt(
+    conn: asyncpg.Connection, order_id: UUID
+) -> asyncpg.Record | None:
+    """Latest PAYOS attempt for an order (used for PENDING_PAYMENT gateway reconciliation)."""
+    return await conn.fetchrow(
+        f"""
+        SELECT {_ATTEMPT_COLS} FROM public.payment_attempts
+        WHERE order_id = $1 AND provider = 'PAYOS' AND payos_order_code IS NOT NULL
+        ORDER BY created_at DESC LIMIT 1
+        """,
+        order_id,
+    )
+
+
 async def latest_attempt_status(conn: asyncpg.Connection, order_id: UUID) -> str | None:
     return await conn.fetchval(
         "SELECT status FROM public.payment_attempts WHERE order_id = $1 "
