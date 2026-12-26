@@ -303,7 +303,11 @@ def test_late_payment_race_flags_paid_needs_refund(
     monkeypatch.setattr(pay_service, "_audit", _audit)
 
     result, job = asyncio.run(
-        pay_service._settle(cast(asyncpg.Connection, _FakeConn()), order, attempt)
+        pay_service._settle(
+            cast(asyncpg.Connection, _FakeConn()),
+            cast(asyncpg.Record, order),
+            cast(asyncpg.Record, attempt),
+        )
     )
     assert result == "PAID_NEEDS_REFUND"
     assert job is None
