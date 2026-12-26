@@ -70,19 +70,10 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function StoresPage() {
-  const breadcrumb = buildBreadcrumbJsonLd([
-    { name: "Trang chủ", path: "/" },
-    { name: "Hệ thống cửa hàng", path: "/stores" },
-  ]);
+async function StoreSchemasJsonLd() {
   const storeSchemas = await fetchStoreSchemas();
-
   return (
-    <main>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumb) }}
-      />
+    <>
       {storeSchemas.map((schema, idx) => (
         <script
           key={String(schema.branchCode ?? idx)}
@@ -90,6 +81,25 @@ export default async function StoresPage() {
           dangerouslySetInnerHTML={{ __html: safeJsonLd(schema) }}
         />
       ))}
+    </>
+  );
+}
+
+export default function StoresPage() {
+  const breadcrumb = buildBreadcrumbJsonLd([
+    { name: "Trang chủ", path: "/" },
+    { name: "Hệ thống cửa hàng", path: "/stores" },
+  ]);
+
+  return (
+    <main>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumb) }}
+      />
+      <Suspense fallback={null}>
+        <StoreSchemasJsonLd />
+      </Suspense>
       <Suspense
         fallback={
           <div className="mx-auto max-w-4xl px-4 py-8 text-sm text-neutral-500">
