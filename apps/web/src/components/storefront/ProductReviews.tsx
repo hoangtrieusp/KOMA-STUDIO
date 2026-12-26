@@ -47,14 +47,6 @@ const ASPECT_KEYWORDS: Record<string, readonly string[]> = {
   dich_vu: ["giao hàng", "đóng gói", "tư vấn", "shop", "cửa hàng", "nhanh", "đổi trả", "hỗ trợ", "phục vụ", "dịch vụ"],
 };
 
-function formatAspectBreakdown(pos: number, neu: number, neg: number): string {
-  const parts: string[] = [];
-  if (pos > 0) parts.push(`${pos} khen`);
-  if (neu > 0) parts.push(`${neu} trung lập`);
-  if (neg > 0) parts.push(`${neg} chê`);
-  return parts.join(" · ");
-}
-
 function matchesAspect(comment: string, aspectKey: string): boolean {
   const kws = ASPECT_KEYWORDS[aspectKey];
   if (!kws) return true;
@@ -276,6 +268,8 @@ export function ProductReviews({
       : null;
 
   const loginHref = `/login?next=${encodeURIComponent(`/products/${productSlug}#reviews`)}`;
+  const activeAspects = aspectSummary?.aspects.filter((a) => a.n_active > 0) ?? [];
+  const hasAspectSummary = activeAspects.length > 0;
 
   return (
     <section id="reviews" className="scroll-mt-20 rounded-xl border border-neutral-200 bg-white p-5">
@@ -297,7 +291,7 @@ export function ProductReviews({
           ) : null}
         </div>
 
-        {total > 0 ? (
+        {total > 0 && !hasAspectSummary ? (
           <button
             type="button"
             onClick={() => void handleSummarizeReviews()}
@@ -314,10 +308,10 @@ export function ProductReviews({
         ) : null}
       </div>
 
-      {aspectSummary && aspectSummary.aspects.some((a) => a.n_active > 0) ? (
+      {hasAspectSummary && aspectSummary ? (
         <div
-          aria-label="Khách hàng nói gì về sản phẩm"
-          className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50/80 p-4"
+          aria-label="Điểm nổi bật từ khách đã mua"
+          className="mt-4 rounded-xl border border-neutral-200/80 bg-neutral-50/60 p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-900">
@@ -331,7 +325,7 @@ export function ProductReviews({
                   onClick={() => setSelectedAspect(null)}
                   className="rounded-full border border-neutral-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100"
                 >
-                  Xem tất cả
+                  Bỏ lọc
                 </button>
               ) : null}
               <span className="text-[11px] text-neutral-500 tabular-nums">
@@ -339,63 +333,57 @@ export function ProductReviews({
               </span>
             </div>
           </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {aspectSummary.aspects
-              .filter((a) => a.n_active > 0)
-              .map((aspect) => {
-                const label = ASPECT_LABELS[aspect.aspect_key] ?? aspect.aspect_key;
-                const posPct = Math.round((aspect.n_pos / aspect.n_active) * 100);
-                const neuPct = Math.round((aspect.n_neu / aspect.n_active) * 100);
-                const negPct = Math.max(0, 100 - posPct - neuPct);
-                const isSelected = selectedAspect === aspect.aspect_key;
-                const breakdown = formatAspectBreakdown(aspect.n_pos, aspect.n_neu, aspect.n_neg);
-                return (
-                  <button
-                    key={aspect.aspect_key}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() =>
-                      setSelectedAspect((prev) =>
-                        prev === aspect.aspect_key ? null : aspect.aspect_key,
-                      )
-                    }
-                    className={`rounded-lg border p-3 text-left transition ${
-                      isSelected
-                        ? "border-neutral-900 bg-white ring-1 ring-neutral-900"
-                        : "border-neutral-200/80 bg-white hover:border-neutral-400"
-                    }`}
+          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+            {activeAspects.map((aspect) => {
+              const label = ASPECT_LABELS[aspect.aspect_key] ?? aspect.aspect_key;
+              const posPct = Math.round((aspect.n_pos / aspect.n_active) * 100);
+              const neuPct = Math.round((aspect.n_neu / aspect.n_active) * 100);
+              const negPct = Math.max(0, 100 - posPct - neuPct);
+              const isSelected = selectedAspect === aspect.aspect_key;
+              return (
+                <button
+                  key={aspect.aspect_key}
+                  type="button"
+                  aria-pressed={isSelected}
+                  title={`${label}: ${posPct}% hài lòng (${aspect.n_pos} tích cực, ${aspect.n_neu} trung lập, ${aspect.n_neg} góp ý)`}
+                  onClick={() =>
+                    setSelectedAspect((prev) =>
+                      prev === aspect.aspect_key ? null : aspect.aspect_key,
+                    )
+                  }
+                  className={`rounded-lg border px-3 py-2.5 text-left transition ${
+                    isSelected
+                      ? "border-neutral-900 bg-white ring-1 ring-neutral-900"
+                      : "border-neutral-200/80 bg-white hover:border-neutral-400"
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-1.5">
+                    <span className="truncate text-xs font-medium text-neutral-900">{label}</span>
+                    <span className="shrink-0 text-xs font-semibold text-emerald-700 tabular-nums">
+                      {posPct}%
+                    </span>
+                  </div>
+                  <div
+                    className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-200/80"
+                    role="img"
+                    aria-label={`${label}: ${posPct}% hài lòng, ${neuPct}% trung lập, ${negPct}% góp ý`}
                   >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-medium text-neutral-900">{label}</span>
-                      <span className="text-[11px] font-semibold text-emerald-700 tabular-nums">
-                        {posPct}% đánh giá tốt
-                      </span>
-                    </div>
-                    <div
-                      className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-neutral-100"
-                      role="img"
-                      aria-label={`${label}: ${posPct}% đánh giá tốt, ${neuPct}% trung lập, ${negPct}% cần cải thiện`}
-                    >
-                      {posPct > 0 ? (
-                        <span className="bg-emerald-500" style={{ width: `${posPct}%` }} />
-                      ) : null}
-                      {neuPct > 0 ? (
-                        <span className="bg-neutral-300" style={{ width: `${neuPct}%` }} />
-                      ) : null}
-                      {negPct > 0 ? (
-                        <span className="bg-red-400" style={{ width: `${negPct}%` }} />
-                      ) : null}
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-neutral-500 tabular-nums">
-                      <span>{aspect.n_active} đánh giá đề cập</span>
-                      <span>{breakdown}</span>
-                    </div>
-                  </button>
-                );
-              })}
+                    {posPct > 0 ? (
+                      <div
+                        className="h-full rounded-full bg-emerald-600 transition-all"
+                        style={{ width: `${posPct}%` }}
+                      />
+                    ) : null}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-neutral-500 tabular-nums">
+                    Hài lòng · {aspect.n_active} lượt nhắc
+                  </p>
+                </button>
+              );
+            })}
           </div>
           <p className="mt-2.5 text-[11px] text-neutral-500">
-            Bấm vào một khía cạnh để lọc nhanh các nhận xét liên quan bên dưới.
+            Chọn một khía cạnh để lọc nhanh các nhận xét liên quan bên dưới.
           </p>
         </div>
       ) : null}
