@@ -19,6 +19,9 @@ export type MarketingEventType =
   | "begin_checkout"
   | "purchase";
 
+import { fireAdPixelEvent } from "@/lib/ad-pixels";
+import { readStoredConsent } from "@/lib/consent";
+
 export interface MarketingAttribution {
   utm_source?: string;
   utm_medium?: string;
@@ -26,6 +29,13 @@ export interface MarketingAttribution {
   utm_content?: string;
   utm_term?: string;
   gclid?: string;
+  gbraid?: string;
+  wbraid?: string;
+  fbclid?: string;
+  fbc?: string;
+  fbp?: string;
+  ttclid?: string;
+  ttp?: string;
   ref_code?: string;
   captured_at?: string;
 }
@@ -74,6 +84,63 @@ interface BackendTrackingPayload {
   utm_campaign: string | null;
   utm_content: string | null;
   ref_code: string | null;
+}
+
+export interface ExtendedTrackingPayload extends BackendTrackingPayload {
+  event_id: string;
+  consent_marketing: boolean;
+  gclid: string | null;
+  gbraid: string | null;
+  wbraid: string | null;
+  fbclid: string | null;
+  fbc: string | null;
+  fbp: string | null;
+  ttclid: string | null;
+  ttp: string | null;
+}
+
+const FBC_COOKIE_NAME = "_fbc";
+const FBP_COOKIE_NAME = "_fbp";
+const TTP_COOKIE_NAME = "_ttp";
+const FBC_COOKIE_MAX_AGE = 90 * 24 * 60 * 60; // Meta recommends 90-day server/first-party _fbc
+
+function readRawCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  try {
+    const prefix = `${name}=`;
+    const match = document.cookie
+      .split(";")
+      .map((c) => c.trim())
+      .find((c) => c.startsWith(prefix));
+    return match ? decodeURIComponent(match.slice(prefix.length)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeFbcCookie(fbclid: string): string {
+  // Exact Meta format: fb.{subdomainIndex}.{creationTimeMs (13-digit)}.{case-sensitive fbclid}
+  const value = `fb.1.${Date.now()}.${fbclid}`;
+  if (typeof document !== "undefined") {
+    try {
+      const secure =
+        typeof window !== "undefined" && window.location.protocol === "https:" ? "; Secure" : "";
+      document.cookie = `${FBC_COOKIE_NAME}=${value}; Path=/; Max-Age=${FBC_COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
+    } catch {
+      // Ignore cookie storage restrictions
+    }
+  }
+  return value;
+}
+
+export function generateEventId(eventType: MarketingEventType, orderId?: string): string {
+  if (eventType === "purchase" && orderId?.trim()) {
+    return `order_${orderId.trim()}`;
+  }
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${eventType}_${crypto.randomUUID()}`;
+  }
+  return `${eventType}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 declare global {
@@ -189,6 +256,10 @@ function hasAttributionFields(attr: MarketingAttribution | null | undefined): bo
       attr.utm_content ||
       attr.utm_term ||
       attr.gclid ||
+      attr.gbraid ||
+      attr.wbraid ||
+      attr.fbclid ||
+      attr.ttclid ||
       attr.ref_code,
   );
 }
@@ -291,6 +362,32 @@ export function captureAttributionFromUrl(search: string): MarketingAttribution 
     if (!next.utm_source) next.utm_source = "google";
     if (!next.utm_medium) next.utm_medium = "cpc";
   }
+  const gbraid = params.get("gbraid")?.trim();
+  if (gbraid) {
+    next.gbraid = gbraid.slice(0, 128);
+    if (!next.utm_source) next.utm_source = "google";
+    if (!next.utm_medium) next.utm_medium = "cpc";
+  }
+  const wbraid = params.get("wbraid")?.trim();
+  if (wbraid) {
+    next.wbraid = wbraid.slice(0, 128);
+    if (!next.utm_source) next.utm_source = "google";
+    if (!next.utm_medium) next.utm_medium = "cpc";
+  }
+  // fbclid is CASE-SENSITIVE — never lowercase or alter
+  const fbclid = params.get("fbclid")?.trim();
+  if (fbclid) {
+    next.fbclid = fbclid.slice(0, 256);
+    next.fbc = writeFbcCookie(next.fbclid);
+    if (!next.utm_source) next.utm_source = "facebook";
+    if (!next.utm_medium) next.utm_medium = "paid_social";
+  }
+  const ttclid = params.get("ttclid")?.trim();
+  if (ttclid) {
+    next.ttclid = ttclid.slice(0, 256);
+    if (!next.utm_source) next.utm_source = "tiktok";
+    if (!next.utm_medium) next.utm_medium = "paid_social";
+  }
   const ref = (params.get("ref") || params.get("ref_code"))?.trim();
   if (ref) {
     next.ref_code = ref.slice(0, 64);
@@ -324,6 +421,42 @@ export function getAttributionSnapshot(): AttributionSnapshot {
   return {
     firstTouch: firstTouch ?? lastTouch,
     lastTouch,
+  };
+}
+
+/**
+ * Builds the full first-party S2S attribution object (including Click-IDs,
+ * _fbc/_fbp/_ttp cookies, shared event_id, and marketing consent flag) for
+ * forwarding to backend CAPI / Events API 2.0 / Google Data Manager API.
+ */
+export function buildExtendedTrackingPayload(
+  input: TrackEventInput,
+  eventId?: string,
+): ExtendedTrackingPayload {
+  const attribution = getStoredAttribution();
+  const consent = readStoredConsent();
+  return {
+    session_id: getOrCreateSessionId(),
+    event_type: input.event_type,
+    source_surface: input.source_surface || "storefront",
+    device_type: input.device_type ?? detectDeviceType(),
+    variant_id: input.variant_id || null,
+    rec_request_id: input.rec_request_id || null,
+    utm_source: attribution.utm_source ?? null,
+    utm_medium: attribution.utm_medium ?? null,
+    utm_campaign: attribution.utm_campaign ?? null,
+    utm_content: attribution.utm_content ?? null,
+    ref_code: attribution.ref_code ?? null,
+    event_id: eventId ?? generateEventId(input.event_type, input.order_id),
+    consent_marketing: consent?.marketing === true,
+    gclid: attribution.gclid ?? null,
+    gbraid: attribution.gbraid ?? null,
+    wbraid: attribution.wbraid ?? null,
+    fbclid: attribution.fbclid ?? null,
+    fbc: readRawCookie(FBC_COOKIE_NAME) ?? attribution.fbc ?? null,
+    fbp: readRawCookie(FBP_COOKIE_NAME) ?? attribution.fbp ?? null,
+    ttclid: attribution.ttclid ?? null,
+    ttp: readRawCookie(TTP_COOKIE_NAME) ?? attribution.ttp ?? null,
   };
 }
 
@@ -389,7 +522,11 @@ function ensureVisibilityBeaconFlush(): void {
   });
 }
 
-function pushGa4Event(input: TrackEventInput, attribution: MarketingAttribution): void {
+function pushGa4Event(
+  input: TrackEventInput,
+  attribution: MarketingAttribution,
+  eventId: string,
+): void {
   if (typeof window === "undefined") return;
   const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   if (!gaId) return;
@@ -437,6 +574,11 @@ function pushGa4Event(input: TrackEventInput, attribution: MarketingAttribution)
     ...(attribution.utm_content ? { utm_content: attribution.utm_content } : {}),
     ...(attribution.utm_term ? { utm_term: attribution.utm_term } : {}),
     ...(attribution.gclid ? { gclid: attribution.gclid } : {}),
+    ...(attribution.gbraid ? { gbraid: attribution.gbraid } : {}),
+    ...(attribution.wbraid ? { wbraid: attribution.wbraid } : {}),
+    ...(attribution.fbclid ? { fbclid: attribution.fbclid } : {}),
+    ...(attribution.ttclid ? { ttclid: attribution.ttclid } : {}),
+    event_id: eventId,
     ...(attribution.ref_code ? { ref_code: attribution.ref_code } : {}),
   };
 
@@ -463,6 +605,11 @@ export async function trackMarketingEvent(input: TrackEventInput): Promise<void>
   ensureVisibilityBeaconFlush();
 
   const attribution = getStoredAttribution();
+  const eventId = generateEventId(input.event_type, input.order_id);
+  const consent = readStoredConsent();
+  const marketingGranted = consent?.marketing === true;
+
+  // Wire payload strictly matches FastAPI TrackingEventRequest (extra="forbid")
   const payload: BackendTrackingPayload = {
     session_id: getOrCreateSessionId(),
     event_type: input.event_type,
@@ -477,7 +624,16 @@ export async function trackMarketingEvent(input: TrackEventInput): Promise<void>
     ref_code: attribution.ref_code ?? null,
   };
 
-  pushGa4Event(input, attribution);
+  pushGa4Event(input, attribution, eventId);
+  fireAdPixelEvent(
+    {
+      event_type: input.event_type,
+      event_id: eventId,
+      value_vnd: input.value_vnd,
+      items: input.items,
+    },
+    marketingGranted,
+  );
 
   if (input.use_beacon || (typeof document !== "undefined" && document.visibilityState === "hidden")) {
     if (sendViaBeacon(payload)) return;

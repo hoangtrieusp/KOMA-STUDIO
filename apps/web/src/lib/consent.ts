@@ -1,3 +1,5 @@
+import { syncAdPixelConsent } from "@/lib/ad-pixels";
+
 export const CONSENT_STORAGE_KEY = "koma_cookie_consent_v1";
 export const CONSENT_EVENT = "koma-cookie-consent-change";
 
@@ -71,6 +73,7 @@ export function applyConsent(prefs: { analytics: boolean; marketing: boolean }):
       });
     }
 
+    syncAdPixelConsent(payload.marketing);
     window.dispatchEvent(new Event(CONSENT_EVENT));
   }
 
