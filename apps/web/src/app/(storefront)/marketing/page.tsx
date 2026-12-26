@@ -43,11 +43,11 @@ export default function MarketingPage() {
       />
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
-          Ưu đãi, Flash Sale &amp; Bản tin
+          Ưu đãi &amp; Mã giảm giá
         </h1>
         <p className="mt-1.5 text-sm text-stone-600">
-          Nhận mã giảm giá theo thời gian thực, theo dõi chiến dịch tiếp thị đa kênh và quản lý tùy
-          chọn nhận bản tin KOMA STUDIO.
+          Săn mã giảm giá theo mùa, nhận ưu đãi thành viên và cập nhật bộ sưu tập mới từ KOMA
+          STUDIO.
         </p>
       </header>
 
@@ -56,13 +56,10 @@ export default function MarketingPage() {
       </Suspense>
 
       <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-        <h2 className="text-base font-semibold text-stone-900">
-          Đăng ký nhận bản tin khuyến mãi (Chuẩn bảo vệ dữ liệu cá nhân VN)
-        </h2>
+        <h2 className="text-base font-semibold text-stone-900">Đăng ký nhận bản tin ưu đãi</h2>
         <p className="mt-1 text-xs text-stone-500">
-          Nhận thông báo bộ sưu tập mới và ưu đãi sớm qua Email gắn nhãn <strong>[QC]</strong> (tối
-          đa 2 email/tuần, không quá 3 email/24 giờ). Hủy đăng ký 1 chạm bất cứ lúc nào theo Luật
-          Bảo vệ dữ liệu cá nhân 91/2025/QH15 &amp; NĐ 91/2020/NĐ-CP.
+          Nhận thông báo bộ sưu tập mới và mã ưu đãi sớm dành riêng cho thành viên (hủy đăng ký 1
+          chạm bất cứ lúc nào).
         </p>
         <div className="mt-4">
           <Suspense fallback={<p className="text-sm text-stone-500">Đang tải biểu mẫu…</p>}>
