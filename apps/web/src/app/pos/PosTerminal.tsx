@@ -68,6 +68,7 @@ interface PosOrderResult {
   items: {
     order_item_id?: string;
     variant_id: string;
+    sku?: string;
     product_name?: string;
     name?: string;
     qty: number;
@@ -75,23 +76,32 @@ interface PosOrderResult {
   }[];
 }
 
-interface ShiftSummary {
-  warehouse_code: string;
-  shift_date: string;
-  total_orders: number;
-  gross_revenue_vnd: number;
-  refunds_vnd: number;
-  net_revenue_vnd: number;
-  by_payment: { payment_method: string; orders: number; gross_vnd: number }[];
+interface ShiftPayment {
+  method: string;
+  amount_vnd: number;
 }
 
-type PaymentMethod = "CASH" | "QR" | "CARD" | "COD";
+interface ShiftSummary {
+  business_date: string;
+  warehouse_id?: string;
+  scope?: "SELF" | "BRANCH";
+  order_count: number;
+  gross_vnd: number;
+  discount_vnd: number;
+  sales_vnd: number;
+  payments: ShiftPayment[];
+  return_count: number;
+  exchange_count: number;
+  surcharge_vnd: number;
+  refund_vnd: number;
+  net_collected_vnd: number;
+}
+
+type PaymentMethod = "CASH" | "POS_QR";
 
 const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   CASH: "Tiền mặt",
-  QR: "Chuyển khoản QR",
-  CARD: "Thẻ",
-  COD: "Thu khi giao",
+  POS_QR: "Chuyển khoản QR",
 };
 
 const EAN13_PREFIX = "893";
@@ -437,7 +447,7 @@ export function PosTerminal() {
           idempotency_key: crypto.randomUUID(),
           warehouse_id: activeWarehouseId ?? undefined,
           items: lines.map((l) => ({ variant_id: l.variant_id, qty: l.qty })),
-          payment_method: paymentMethod === "QR" ? "POS_QR" : paymentMethod,
+          payment_method: paymentMethod,
           voucher_code: voucherCode.trim() || null,
           customer_phone: customerPhone.trim() || null,
         }),
@@ -561,9 +571,9 @@ export function PosTerminal() {
           ) : null}
           <ul className="mt-3 divide-y divide-emerald-200/70 text-sm">
             {order.items.map((item, idx) => (
-              <li key={idx} className="flex justify-between py-1.5">
+              <li key={item.order_item_id ?? idx} className="flex justify-between py-1.5">
                 <span>
-                  {item.name} × {item.qty}
+                  {item.product_name ?? item.name ?? item.sku ?? "Sản phẩm"} × {item.qty}
                 </span>
                 <span className="tabular-nums">{formatVnd(item.unit_price_vnd * item.qty)}</span>
               </li>
@@ -664,7 +674,7 @@ export function PosTerminal() {
           ) : null}
         </section>
 
-        {shift ? <ShiftSummaryCard shift={shift} /> : null}
+        {shift ? <ShiftSummaryCard shift={shift} warehouseCode={activeWarehouseCode} /> : null}
       </div>
     );
   }
@@ -1015,35 +1025,46 @@ export function PosTerminal() {
   );
 }
 
-function ShiftSummaryCard({ shift }: { shift: ShiftSummary }) {
+function ShiftSummaryCard({
+  shift,
+  warehouseCode,
+}: {
+  shift: ShiftSummary;
+  warehouseCode: string | null;
+}) {
+  const payments = Array.isArray(shift.payments) ? shift.payments : [];
+  const labelForMethod = (method: string) =>
+    method === "CASH" ? "Tiền mặt" : method === "POS_QR" ? "Chuyển khoản QR" : method;
+
   return (
     <section className="no-print rounded-xl border border-stone-200 bg-white p-4">
       <h2 className="text-sm font-semibold">
-        Ca bán hàng {shift.shift_date} · {shift.warehouse_code}
+        Ca bán hàng {shift.business_date}
+        {warehouseCode ? ` · ${warehouseCode}` : ""}
       </h2>
       <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div>
           <dt className="text-[11px] text-stone-500 uppercase">Số đơn</dt>
-          <dd className="font-semibold tabular-nums">{shift.total_orders}</dd>
+          <dd className="font-semibold tabular-nums">{shift.order_count ?? 0}</dd>
         </div>
         <div>
           <dt className="text-[11px] text-stone-500 uppercase">Doanh thu</dt>
-          <dd className="font-semibold tabular-nums">{formatVnd(shift.gross_revenue_vnd)}</dd>
+          <dd className="font-semibold tabular-nums">{formatVnd(shift.sales_vnd ?? 0)}</dd>
         </div>
         <div>
           <dt className="text-[11px] text-stone-500 uppercase">Hoàn tiền</dt>
-          <dd className="font-semibold tabular-nums">{formatVnd(shift.refunds_vnd)}</dd>
+          <dd className="font-semibold tabular-nums">{formatVnd(shift.refund_vnd ?? 0)}</dd>
         </div>
         <div>
           <dt className="text-[11px] text-stone-500 uppercase">Thực thu</dt>
-          <dd className="font-semibold tabular-nums">{formatVnd(shift.net_revenue_vnd)}</dd>
+          <dd className="font-semibold tabular-nums">{formatVnd(shift.net_collected_vnd ?? 0)}</dd>
         </div>
       </dl>
-      {shift.by_payment.length > 0 ? (
+      {payments.length > 0 ? (
         <ul className="mt-3 flex flex-wrap gap-2 text-[11px]">
-          {shift.by_payment.map((p) => (
-            <li key={p.payment_method} className="rounded-full bg-stone-100 px-2.5 py-1">
-              {p.payment_method}: {p.orders} đơn · {formatVnd(p.gross_vnd)}
+          {payments.map((p) => (
+            <li key={p.method} className="rounded-full bg-stone-100 px-2.5 py-1">
+              {labelForMethod(p.method)}: {formatVnd(p.amount_vnd)}
             </li>
           ))}
         </ul>
