@@ -70,6 +70,10 @@ export function CheckoutForm() {
   const [ward, setWard] = useState("");
   const [streetAddress, setStreetAddress] = useState("");
   const [note, setNote] = useState("");
+  const [requestVatInvoice, setRequestVatInvoice] = useState(false);
+  const [vatEntityName, setVatEntityName] = useState("");
+  const [vatTaxId, setVatTaxId] = useState("");
+  const [vatEmail, setVatEmail] = useState("");
   const [voucher, setVoucher] = useState<AppliedVoucher | null>(() => readStoredVoucher());
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
@@ -208,13 +212,36 @@ export function CheckoutForm() {
       return;
     }
 
+    const cleanTaxId = vatTaxId.replace(/\s+/g, "");
+    if (requestVatInvoice) {
+      if (!vatEntityName.trim()) {
+        setError("Vui lòng nhập tên đơn vị hoặc họ tên người mua trên hóa đơn GTGT.");
+        return;
+      }
+      if (!/^[0-9-]{10,14}$/.test(cleanTaxId)) {
+        setError("Mã số thuế doanh nghiệp hoặc số CCCD phải gồm 10–14 chữ số.");
+        return;
+      }
+      const targetVatEmail = (vatEmail.trim() || authUser?.email || "").trim();
+      if (!targetVatEmail || !targetVatEmail.includes("@")) {
+        setError("Vui lòng nhập email hợp lệ để nhận hóa đơn điện tử GTGT.");
+        return;
+      }
+    }
+
+    const vatTag = requestVatInvoice
+      ? `[HĐ GTGT: MST ${cleanTaxId} | ${vatEntityName.trim().slice(0, 60)} | ${(vatEmail.trim() || authUser?.email || "").trim().slice(0, 60)}]`
+      : "";
+
     const composedAddress =
       fulfillment === "DELIVERY"
-        ? [streetAddress.trim(), ward.trim(), province, `SĐT: ${cleanPhone}`, note.trim()]
+        ? [streetAddress.trim(), ward.trim(), province, `SĐT: ${cleanPhone}`, note.trim(), vatTag]
             .filter(Boolean)
             .join(", ")
             .slice(0, 300)
-        : null;
+        : vatTag
+          ? vatTag.slice(0, 300)
+          : null;
 
     setSubmitting(true);
     try {
@@ -795,6 +822,68 @@ export function CheckoutForm() {
               onClick={() => setPaymentMethod("PAYOS")}
             />
           </div>
+        </fieldset>
+
+        <fieldset className="rounded-xl border border-neutral-200 bg-white p-5">
+          <legend className="px-1 text-sm font-semibold">
+            Hóa đơn điện tử GTGT (Nghị định 254/2026/NĐ-CP)
+          </legend>
+          <label className="mt-2 flex cursor-pointer items-start gap-2.5 text-xs text-neutral-700">
+            <input
+              type="checkbox"
+              checked={requestVatInvoice}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setRequestVatInvoice(next);
+                if (next && !vatEmail && authUser?.email) {
+                  setVatEmail(authUser.email);
+                }
+              }}
+              className="mt-0.5 h-4 w-4 rounded border-neutral-300 accent-neutral-900"
+            />
+            <span>
+              <strong>Yêu cầu xuất hóa đơn GTGT</strong> cho doanh nghiệp hoặc cá nhân (hỗ trợ cung
+              cấp MST / số định danh CCCD theo Điều 10 NĐ 254/2026/NĐ-CP).
+            </span>
+          </label>
+          {requestVatInvoice ? (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-medium text-neutral-600 sm:col-span-2">
+                Tên đơn vị / Họ tên người mua
+                <input
+                  value={vatEntityName}
+                  onChange={(e) => setVatEntityName(e.target.value)}
+                  required={requestVatInvoice}
+                  maxLength={120}
+                  placeholder="VD: Công ty TNHH Thời Trang KOMA"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                />
+              </label>
+              <label className="text-xs font-medium text-neutral-600">
+                Mã số thuế / Số CCCD
+                <input
+                  value={vatTaxId}
+                  onChange={(e) => setVatTaxId(e.target.value)}
+                  required={requestVatInvoice}
+                  maxLength={14}
+                  placeholder="VD: 0312345678"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                />
+              </label>
+              <label className="text-xs font-medium text-neutral-600">
+                Email nhận hóa đơn
+                <input
+                  type="email"
+                  value={vatEmail}
+                  onChange={(e) => setVatEmail(e.target.value)}
+                  required={requestVatInvoice}
+                  maxLength={120}
+                  placeholder="ketoan@congty.vn"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-neutral-300 px-3 text-sm focus:border-neutral-900 focus:outline-none"
+                />
+              </label>
+            </div>
+          ) : null}
         </fieldset>
 
         <VoucherBox
