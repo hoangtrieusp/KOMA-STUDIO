@@ -5,7 +5,7 @@ import { ArrowRight, MapPin, QrCode, Search, Sparkles, Truck } from "lucide-reac
 import { RecommendationsCarousel } from "@/components/ai/RecommendationsCarousel";
 import { HeroShowcase, type FeaturedProduct } from "@/components/storefront/HeroShowcase";
 import { safeJsonLd } from "@/lib/json-ld";
-import { buildWebSiteJsonLd } from "@/lib/seo";
+import { buildOnlineStoreJsonLd, buildWebSiteJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: { absolute: "KOMA STUDIO — Thời trang tối giản & Phụ kiện đa kênh" },
@@ -63,12 +63,17 @@ const VALUE_PROPS = [
 
 export default function StorefrontHomePage() {
   const websiteSchema = buildWebSiteJsonLd();
+  const onlineStoreSchema = buildOnlineStoreJsonLd();
 
   return (
     <main>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(websiteSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(onlineStoreSchema) }}
       />
       <section className="border-b border-neutral-200 bg-white">
         <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-12 sm:py-16 md:grid-cols-[1.1fr_1fr] md:items-center">
