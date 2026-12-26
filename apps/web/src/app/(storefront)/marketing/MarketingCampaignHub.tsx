@@ -185,82 +185,46 @@ export function MarketingCampaignHub() {
     router.push("/products");
   }
 
+  const hasActiveCampaign = Boolean(
+    activeTouch?.utm_source || activeTouch?.utm_campaign || activeTouch?.ref_code,
+  );
+
   return (
     <div className="space-y-8">
-      {/* 1. UTM & Affiliate Attribution Banner */}
-      <section className="rounded-2xl border border-stone-200 bg-gradient-to-br from-stone-900 via-stone-900 to-teal-950 p-6 text-stone-50 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      {/* 1. Shopper-first Promotional Hero */}
+      <section className="rounded-2xl border border-stone-200 bg-gradient-to-br from-stone-900 via-stone-900 to-teal-950 p-6 text-stone-50 shadow-sm sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-6">
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/30 bg-teal-500/15 px-3 py-1 text-[11px] font-semibold tracking-wide text-teal-200 uppercase">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Trung tâm Chiến dịch UTM &amp; Flash Sale
+              Ưu đãi thành viên &amp; Flash Sale
             </span>
             <h2 className="mt-3 text-xl font-bold tracking-tight sm:text-2xl">
               {activeTouch?.utm_campaign
-                ? `Chào mừng bạn từ chiến dịch ${activeTouch.utm_campaign}`
-                : "Ưu đãi độc quyền & Theo dõi chiến dịch đa kênh"}
+                ? `Ưu đãi dành riêng từ chiến dịch ${activeTouch.utm_campaign}`
+                : "Ưu đãi độc quyền & Miễn phí giao hàng toàn quốc"}
             </h2>
-            <p className="mt-1.5 text-sm text-stone-300">
-              Hệ thống tự động ghi nhận nguồn truy cập UTM và mã đối tác Affiliate trong 30 ngày
-              (First-Touch &amp; Last Non-Direct Click) xuyên suốt phiên mua sắm đến khi hoàn tất đơn hàng.
+            <p className="mt-2 text-sm leading-relaxed text-stone-300">
+              Áp dụng mã giảm trực tiếp tại giỏ hàng — miễn phí vận chuyển đơn từ 500.000₫, nhận
+              hàng nhanh tại cửa hàng TP.HCM &amp; Hà Nội và đổi trả miễn phí trong 14 ngày.
             </p>
           </div>
-          <Link
-            href="/products"
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-stone-900 transition-colors hover:bg-stone-100"
-          >
-            <span>Khám phá bộ sưu tập</span>
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        </div>
-
-        {/* Live Attribution State Inspector */}
-        <div className="mt-5 grid grid-cols-1 gap-3 rounded-xl border border-white/10 bg-white/5 p-4 text-xs sm:grid-cols-3">
-          <div>
-            <p className="text-[11px] font-medium text-stone-400">Nguồn truy cập hiện tại (30 ngày)</p>
-            <p className="mt-1 font-semibold text-white">{activeSourceLabel}</p>
-            {activeTouch?.utm_medium ? (
-              <p className="mt-0.5 text-[11px] text-stone-300">Kênh: {activeTouch.utm_medium}</p>
-            ) : null}
-          </div>
-          <div>
-            <p className="text-[11px] font-medium text-stone-400">Chiến dịch / Nội dung</p>
-            <p className="mt-1 font-mono text-white">
-              {activeTouch?.utm_campaign || "Chưa gắn UTM"}
-            </p>
-            {activeTouch?.utm_content ? (
-              <p className="mt-0.5 font-mono text-[11px] text-stone-300">
-                {activeTouch.utm_content}
-              </p>
-            ) : null}
-          </div>
-          <div>
-            <p className="text-[11px] font-medium text-stone-400">Mã giới thiệu Affiliate</p>
-            <p className="mt-1 font-mono text-teal-300">
-              {activeTouch?.ref_code ? `?ref=${activeTouch.ref_code}` : "Không có"}
-            </p>
-            {snapshot.firstTouch?.utm_source &&
-            snapshot.firstTouch.utm_source !== activeTouch?.utm_source ? (
-              <p className="mt-0.5 text-[11px] text-stone-300">
-                First-Touch: {formatChannelName(snapshot.firstTouch.utm_source)}
-              </p>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Quick UTM Campaign Presets */}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-medium text-stone-400">Thử nhanh liên kết chiến dịch:</span>
-          {DEMO_CAMPAIGNS.map((item) => (
+          <div className="flex flex-wrap items-center gap-2.5">
             <Link
-              key={item.href}
-              href={item.href}
-              className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 text-[11px] font-medium text-stone-100 transition-colors hover:bg-white/20"
+              href="/products"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-stone-900 transition-colors hover:bg-stone-100"
             >
-              <Tag className="h-3 w-3 text-teal-300" aria-hidden="true" />
-              <span>{item.label}</span>
+              <span>Khám phá bộ sưu tập</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
-          ))}
+            <Link
+              href="/account/affiliate"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 text-xs font-medium text-stone-100 transition-colors hover:bg-white/20"
+            >
+              <Handshake className="h-3.5 w-3.5 text-teal-300" aria-hidden="true" />
+              <span>Đối tác KOC / Affiliate</span>
+            </Link>
+          </div>
         </div>
       </section>
 
@@ -273,22 +237,18 @@ export function MarketingCampaignHub() {
               Flash Sale &amp; Kho Mã Giảm Giá Đang Mở
             </h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Đồng bộ thời gian thực từ cơ sở dữ liệu (đếm ngược theo giờ máy chủ, trừ lượt nguyên tử khi thanh toán).
+              Chọn mã để áp dụng nhanh ở bước thanh toán — số lượng có hạn theo từng chương trình.
             </p>
           </div>
-          <Link
-            href="/account/affiliate"
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-stone-300 bg-stone-50 px-3 text-xs font-medium text-stone-800 hover:bg-stone-100"
-          >
-            <Handshake className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-            <span>Cổng đối tác Affiliate / KOC</span>
-          </Link>
         </div>
 
         {loadingVouchers ? (
-          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {[1, 2].map((i) => (
-              <div key={i} className="h-36 animate-pulse rounded-xl border border-stone-200 bg-stone-50" />
+          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="h-40 animate-pulse rounded-xl border border-stone-200 bg-stone-50"
+              />
             ))}
           </div>
         ) : vouchers.length === 0 ? (
@@ -302,7 +262,7 @@ export function MarketingCampaignHub() {
             </p>
           </div>
         ) : (
-          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {vouchers.map((v) => {
               const endTs = Date.parse(v.end_at);
               const remainingMs = Number.isNaN(endTs) ? 0 : Math.max(0, endTs - syncedNowMs);
@@ -322,24 +282,24 @@ export function MarketingCampaignHub() {
                         <span className="inline-flex rounded-md bg-stone-900 px-2.5 py-1 font-mono text-xs font-bold tracking-wider text-white">
                           {v.code}
                         </span>
-                        <p className="mt-2 text-base font-bold text-stone-900">
+                        <p className="mt-2.5 text-lg font-bold text-stone-900">
                           {formatDiscountHeadline(v)}
                         </p>
                       </div>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-rose-700">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-rose-700">
                         <Clock className="h-3 w-3" aria-hidden="true" />
                         {formatCountdown(remainingMs)}
                       </span>
                     </div>
 
-                    <p className="mt-1.5 text-xs text-stone-600">
+                    <p className="mt-1.5 text-xs font-medium text-stone-700">
                       {v.min_order_vnd > 0
                         ? `Đơn tối thiểu ${formatVnd(v.min_order_vnd)}`
                         : "Áp dụng cho mọi đơn hàng"}
                       {v.max_discount_vnd ? ` · Giảm tối đa ${formatVnd(v.max_discount_vnd)}` : ""}
                     </p>
                     <p className="mt-1 text-[11px] text-stone-500">
-                      Áp dụng 1 mã/đơn · Không cộng dồn mã khác · Tính trên tiền hàng sau giảm giá
+                      Áp dụng 1 mã/đơn · Không cộng dồn mã khác
                     </p>
 
                     {claimedPct !== null ? (
@@ -360,25 +320,25 @@ export function MarketingCampaignHub() {
                     ) : null}
                   </div>
 
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="mt-4 grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => void handleCopyVoucher(v.code)}
-                      className="inline-flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-800 hover:bg-stone-100"
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-medium text-stone-800 hover:bg-stone-100"
                     >
                       {isCopied ? (
                         <Check className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
                       ) : (
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                       )}
-                      <span>{isCopied ? "Đã sao chép" : "Sao chép mã"}</span>
+                      <span>{isCopied ? "Đã chép" : "Sao chép"}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSaveAndShop(v)}
-                      className="inline-flex min-h-[34px] flex-1 items-center justify-center gap-1 rounded-lg bg-stone-900 px-3 text-xs font-medium text-white hover:bg-stone-700"
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-stone-900 px-2.5 text-xs font-medium text-white hover:bg-stone-700"
                     >
-                      <span>Lưu &amp; Mua ngay</span>
+                      <span>Dùng ngay</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
@@ -388,6 +348,63 @@ export function MarketingCampaignHub() {
           </div>
         )}
       </section>
+
+      {/* 3. Collapsible UTM & Affiliate Attribution Inspector (for partner links & QA) */}
+      <details
+        open={hasActiveCampaign}
+        className="rounded-2xl border border-stone-200 bg-stone-50/70 px-5 py-3.5 text-xs text-stone-700"
+      >
+        <summary className="cursor-pointer select-none font-medium text-stone-600 hover:text-stone-900">
+          Thông tin nguồn truy cập &amp; kiểm thử liên kết chiến dịch (UTM / Affiliate)
+        </summary>
+        <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-stone-200 bg-white p-4 sm:grid-cols-3">
+          <div>
+            <p className="text-[11px] font-medium text-stone-500">
+              Nguồn truy cập hiện tại (30 ngày)
+            </p>
+            <p className="mt-1 font-semibold text-stone-900">{activeSourceLabel}</p>
+            {activeTouch?.utm_medium ? (
+              <p className="mt-0.5 text-[11px] text-stone-500">Kênh: {activeTouch.utm_medium}</p>
+            ) : null}
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-stone-500">Chiến dịch / Nội dung</p>
+            <p className="mt-1 font-mono text-stone-900">
+              {activeTouch?.utm_campaign || "Chưa gắn UTM"}
+            </p>
+            {activeTouch?.utm_content ? (
+              <p className="mt-0.5 font-mono text-[11px] text-stone-500">
+                {activeTouch.utm_content}
+              </p>
+            ) : null}
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-stone-500">Mã giới thiệu Affiliate</p>
+            <p className="mt-1 font-mono text-teal-700">
+              {activeTouch?.ref_code ? `?ref=${activeTouch.ref_code}` : "Không có"}
+            </p>
+            {snapshot.firstTouch?.utm_source &&
+            snapshot.firstTouch.utm_source !== activeTouch?.utm_source ? (
+              <p className="mt-0.5 text-[11px] text-stone-500">
+                First-Touch: {formatChannelName(snapshot.firstTouch.utm_source)}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-medium text-stone-500">Thử nhanh liên kết:</span>
+          {DEMO_CAMPAIGNS.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-stone-300 bg-white px-3 text-[11px] font-medium text-stone-700 transition-colors hover:border-stone-400 hover:bg-stone-100"
+            >
+              <Tag className="h-3 w-3 text-teal-700" aria-hidden="true" />
+              <span>{item.label}</span>
+            </Link>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }

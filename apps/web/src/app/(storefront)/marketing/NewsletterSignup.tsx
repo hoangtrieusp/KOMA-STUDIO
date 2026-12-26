@@ -141,30 +141,39 @@ export function NewsletterSignup() {
         </button>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="space-y-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-xs"
-      >
+      <form onSubmit={handleSubmit} noValidate className="space-y-4 pt-1">
         <div>
           <label htmlFor="newsletter-email" className="block text-xs font-medium text-neutral-700">
             Email của bạn
           </label>
-          <div className="relative mt-1">
-            <Mail
-              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-neutral-400"
-              aria-hidden="true"
-            />
-            <input
-              id="newsletter-email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="tenban@gmail.com"
-              className="min-h-[44px] w-full rounded-lg border border-neutral-300 pr-3 pl-9 text-sm focus:border-neutral-900 focus:outline-none"
-            />
+          <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row">
+            <div className="relative flex-1">
+              <Mail
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-neutral-400"
+                aria-hidden="true"
+              />
+              <input
+                id="newsletter-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="tenban@gmail.com"
+                className="min-h-[44px] w-full rounded-lg border border-neutral-300 pr-3 pl-9 text-sm focus:border-neutral-900 focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={state === "submitting"}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
+            >
+              {state === "submitting"
+                ? "Đang xử lý…"
+                : mode === "subscribe"
+                  ? "Đăng ký nhận bản tin"
+                  : "Xác nhận hủy đăng ký"}
+            </button>
           </div>
         </div>
 
@@ -233,18 +242,6 @@ export function NewsletterSignup() {
             hiệu lực ngay lập tức.
           </p>
         )}
-
-        <button
-          type="submit"
-          disabled={state === "submitting"}
-          className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
-        >
-          {state === "submitting"
-            ? "Đang xử lý…"
-            : mode === "subscribe"
-              ? "Đăng ký nhận bản tin"
-              : "Xác nhận hủy đăng ký"}
-        </button>
 
         {message ? (
           <div
