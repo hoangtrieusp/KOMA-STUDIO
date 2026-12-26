@@ -305,9 +305,9 @@ async def get_order_by_code(conn: asyncpg.Connection, order_code: str) -> asyncp
                w.code AS warehouse_code
         FROM public.orders o
         JOIN public.warehouses w ON w.id = o.warehouse_id
-        WHERE UPPER(o.order_code) = UPPER($1)
+        WHERE o.order_code = $1
         """,
-        order_code.strip(),
+        order_code.strip().upper(),
     )
 
 
