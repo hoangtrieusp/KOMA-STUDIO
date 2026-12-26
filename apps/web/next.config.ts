@@ -29,6 +29,9 @@ const connectSources = [
   "https://router.project-osrm.org",
   "https://www.google-analytics.com",
   "https://region1.google-analytics.com",
+  "https://*.google-analytics.com",
+  "https://*.analytics.google.com",
+  "https://www.googletagmanager.com",
 ]
   .filter(Boolean)
   .join(" ");
@@ -40,7 +43,7 @@ const csp = [
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${devScriptEval} https://cdn.payos.vn https://www.googletagmanager.com`,
   "style-src 'self' 'unsafe-inline'",
   `connect-src ${connectSources}`,
-  `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io https://server.arcgisonline.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://www.google-analytics.com`,
+  `img-src 'self' data: blob: ${supabaseOrigin} https://img.vietqr.io https://server.arcgisonline.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com`,
   "frame-src 'self' https://pay.payos.vn https://next.payos.vn",
   "form-action 'self'",
   "worker-src 'self' blob:",

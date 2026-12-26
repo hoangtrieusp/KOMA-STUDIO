@@ -528,7 +528,7 @@ function pushGa4Event(
   eventId: string,
 ): void {
   if (typeof window === "undefined") return;
-  const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+  const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() || "G-GKD82M2EHJ";
   if (!gaId) return;
 
   const hasItems = Array.isArray(input.items) && input.items.length > 0;

@@ -35,11 +35,17 @@ export const metadata: Metadata = {
     description:
       "Thời trang tối giản & phụ kiện KOMA STUDIO — freeship từ 500.000đ, đổi trả 14 ngày, nhận tại cửa hàng, thanh toán VietQR & COD.",
   },
+  verification: {
+    google:
+      process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim() ||
+      "uYNFUnEWCZv-jB-IZV60NX8TlubkyKEjnbdZgjvlnqU",
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const gaMeasurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim();
+  const gaMeasurementId =
+    process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() || "G-GKD82M2EHJ";
   const safeGaId = gaMeasurementId && /^G-[A-Z0-9]+$/i.test(gaMeasurementId) ? gaMeasurementId : null;
   return (
     <html lang="vi" className={beVietnam.className}>
