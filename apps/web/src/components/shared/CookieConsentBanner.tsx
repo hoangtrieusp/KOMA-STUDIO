@@ -2,26 +2,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-
-const STORAGE_KEY = "koma_cookie_consent_v1";
-const CONSENT_EVENT = "koma-cookie-consent-change";
-
-interface CookieConsentState {
-  essential: true;
-  analytics: boolean;
-  updatedAt: string;
-}
-
-function hasStoredConsent(): boolean {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as Partial<CookieConsentState>;
-    return typeof parsed.analytics === "boolean";
-  } catch {
-    return false;
-  }
-}
+import { applyConsent, CONSENT_EVENT, hasStoredConsent } from "@/lib/consent";
 
 function subscribeConsent(callback: () => void): () => void {
   window.addEventListener("storage", callback);
@@ -40,21 +21,12 @@ export function CookieConsentBanner() {
   );
   const [expanded, setExpanded] = useState(false);
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
+  const [marketingEnabled, setMarketingEnabled] = useState(false);
 
   if (alreadyConsented) return null;
 
-  const persist = (analytics: boolean) => {
-    const payload: CookieConsentState = {
-      essential: true,
-      analytics,
-      updatedAt: new Date().toISOString(),
-    };
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore storage quota / private-mode errors
-    }
-    window.dispatchEvent(new Event(CONSENT_EVENT));
+  const persist = (analytics: boolean, marketing: boolean) => {
+    applyConsent({ analytics, marketing });
   };
 
   return (
@@ -90,14 +62,14 @@ export function CookieConsentBanner() {
           </button>
           <button
             type="button"
-            onClick={() => persist(false)}
+            onClick={() => persist(false, false)}
             className="min-h-9 rounded-lg border border-stone-300 bg-stone-50 px-3 py-1.5 text-xs font-medium text-stone-800 transition hover:bg-stone-100"
           >
             Chỉ thiết yếu
           </button>
           <button
             type="button"
-            onClick={() => persist(true)}
+            onClick={() => persist(true, true)}
             className="min-h-9 rounded-lg bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-800"
           >
             Chấp nhận tất cả
@@ -121,7 +93,9 @@ export function CookieConsentBanner() {
 
           <label className="flex cursor-pointer items-start justify-between gap-4">
             <div>
-              <p className="font-medium text-stone-900">Cookie phân tích &amp; cải thiện trải nghiệm</p>
+              <p className="font-medium text-stone-900">
+                Cookie phân tích (analytics_storage)
+              </p>
               <p className="text-stone-600">
                 Đo lường tốc độ tải trang và hiệu quả tìm kiếm (mặc định tắt, không chia sẻ dữ liệu
                 nhạy cảm).
@@ -135,10 +109,28 @@ export function CookieConsentBanner() {
             />
           </label>
 
+          <label className="flex cursor-pointer items-start justify-between gap-4">
+            <div>
+              <p className="font-medium text-stone-900">
+                Cookie quảng cáo &amp; chuyển đổi SEM (ad_storage, ad_user_data, ad_personalization)
+              </p>
+              <p className="text-stone-600">
+                Cho phép ghi nhận nguồn quảng cáo Google Ads (gclid) và tối ưu hóa chiến dịch theo
+                Google Consent Mode v2.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={marketingEnabled}
+              onChange={(e) => setMarketingEnabled(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-stone-300 accent-stone-900"
+            />
+          </label>
+
           <div className="flex justify-end pt-1">
             <button
               type="button"
-              onClick={() => persist(analyticsEnabled)}
+              onClick={() => persist(analyticsEnabled, marketingEnabled)}
               className="min-h-9 rounded-lg bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-800"
             >
               Lưu lựa chọn

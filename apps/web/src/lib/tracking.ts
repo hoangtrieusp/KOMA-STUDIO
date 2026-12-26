@@ -25,6 +25,7 @@ export interface MarketingAttribution {
   utm_campaign?: string;
   utm_content?: string;
   utm_term?: string;
+  gclid?: string;
   ref_code?: string;
   captured_at?: string;
 }
@@ -187,6 +188,7 @@ function hasAttributionFields(attr: MarketingAttribution | null | undefined): bo
       attr.utm_campaign ||
       attr.utm_content ||
       attr.utm_term ||
+      attr.gclid ||
       attr.ref_code,
   );
 }
@@ -282,6 +284,12 @@ export function captureAttributionFromUrl(search: string): MarketingAttribution 
   for (const key of ["utm_campaign", "utm_content", "utm_term"] as const) {
     const val = params.get(key)?.trim();
     if (val) next[key] = val.slice(0, 120);
+  }
+  const gclid = params.get("gclid")?.trim();
+  if (gclid) {
+    next.gclid = gclid.slice(0, 128);
+    if (!next.utm_source) next.utm_source = "google";
+    if (!next.utm_medium) next.utm_medium = "cpc";
   }
   const ref = (params.get("ref") || params.get("ref_code"))?.trim();
   if (ref) {
@@ -428,6 +436,7 @@ function pushGa4Event(input: TrackEventInput, attribution: MarketingAttribution)
     ...(attribution.utm_campaign ? { utm_campaign: attribution.utm_campaign } : {}),
     ...(attribution.utm_content ? { utm_content: attribution.utm_content } : {}),
     ...(attribution.utm_term ? { utm_term: attribution.utm_term } : {}),
+    ...(attribution.gclid ? { gclid: attribution.gclid } : {}),
     ...(attribution.ref_code ? { ref_code: attribution.ref_code } : {}),
   };
 

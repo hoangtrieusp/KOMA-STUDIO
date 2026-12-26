@@ -47,6 +47,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {supabaseUrl ? <link rel="preconnect" href={supabaseUrl} crossOrigin="anonymous" /> : null}
       </head>
       <body>
+        <Script id="gtag-consent-default" strategy="beforeInteractive">
+          {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}window.gtag=gtag;gtag('consent','default',{ad_storage:'denied',analytics_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',wait_for_update:500});gtag('set','ads_data_redaction',true);try{var r=window.localStorage.getItem('koma_cookie_consent_v1');if(r){var p=JSON.parse(r);if(typeof p.analytics==='boolean'){var m=typeof p.marketing==='boolean'?p.marketing:p.analytics;gtag('consent','update',{ad_storage:m?'granted':'denied',analytics_storage:p.analytics?'granted':'denied',ad_user_data:m?'granted':'denied',ad_personalization:m?'granted':'denied'});}}}catch(e){}`}
+        </Script>
         {children}
         <BackendWarmupBanner />
         {safeGaId ? (
