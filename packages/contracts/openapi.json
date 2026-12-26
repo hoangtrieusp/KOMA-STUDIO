@@ -3954,6 +3954,29 @@
         "title": "CohortSeriesPoint",
         "type": "object"
       },
+      "ConsentChoiceIn": {
+        "properties": {
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "purpose": {
+            "enum": [
+              "ESSENTIAL",
+              "ANALYTICS_COOKIE",
+              "MARKETING_PIXEL"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose",
+          "granted"
+        ],
+        "title": "ConsentChoiceIn",
+        "type": "object"
+      },
       "CreateLinkRequest": {
         "description": "No amount field on purpose: the amount always comes from orders.total_vnd.",
         "properties": {
@@ -8638,6 +8661,51 @@
           "qty_received"
         ],
         "title": "ReceiveItemIn",
+        "type": "object"
+      },
+      "RecordConsentRequest": {
+        "properties": {
+          "anon_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anon Id"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/ConsentChoiceIn"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Choices",
+            "type": "array"
+          },
+          "policy_version": {
+            "default": "2026-12-v1",
+            "maxLength": 32,
+            "minLength": 3,
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "source_ui": {
+            "default": "cookie_banner",
+            "maxLength": 48,
+            "minLength": 2,
+            "title": "Source Ui",
+            "type": "string"
+          }
+        },
+        "required": [
+          "choices"
+        ],
+        "title": "RecordConsentRequest",
         "type": "object"
       },
       "RegisterRequest": {
@@ -15523,6 +15591,68 @@
           }
         },
         "summary": "Change Password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/consent": {
+      "post": {
+        "description": "Persist verifiable cookie/pixel consent for authenticated or anonymous visitors.",
+        "operationId": "auth_record_consent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordConsentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Record Consent",
         "tags": [
           "auth"
         ]

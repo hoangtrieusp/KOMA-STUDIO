@@ -772,6 +772,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Consent
+         * @description Persist verifiable cookie/pixel consent for authenticated or anonymous visitors.
+         */
+        post: operations["auth_record_consent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/forgot-password": {
         parameters: {
             query?: never;
@@ -3406,6 +3426,16 @@ export interface components {
             /** Customer Count */
             customer_count: number;
         };
+        /** ConsentChoiceIn */
+        ConsentChoiceIn: {
+            /** Granted */
+            granted: boolean;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "ESSENTIAL" | "ANALYTICS_COOKIE" | "MARKETING_PIXEL";
+        };
         /**
          * CreateLinkRequest
          * @description No amount field on purpose: the amount always comes from orders.total_vnd.
@@ -5281,6 +5311,23 @@ export interface components {
             slug: string;
             /** Thumbnail Url */
             thumbnail_url?: string | null;
+        };
+        /** RecordConsentRequest */
+        RecordConsentRequest: {
+            /** Anon Id */
+            anon_id?: string | null;
+            /** Choices */
+            choices: components["schemas"]["ConsentChoiceIn"][];
+            /**
+             * Policy Version
+             * @default 2026-12-v1
+             */
+            policy_version: string;
+            /**
+             * Source Ui
+             * @default cookie_banner
+             */
+            source_ui: string;
         };
         /** RecResponse */
         RecResponse: {
@@ -9159,6 +9206,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    auth_record_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -13169,6 +13267,7 @@ export const body_admin_marketplace_orders_importChannelValues: ReadonlyArray<Fl
 export const branchAvailabilityItemStock_statusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BranchAvailabilityItem"]["stock_status"]> = ["IN_STOCK", "LOW_STOCK", "OUT_OF_STOCK"];
 export const checkoutRequestFulfillmentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckoutRequest"]["fulfillment"]> = ["DELIVERY", "BOPIS"];
 export const checkoutRequestPayment_methodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckoutRequest"]["payment_method"]> = ["PAYOS", "COD"];
+export const consentChoiceInPurposeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ConsentChoiceIn"]["purpose"]> = ["ESSENTIAL", "ANALYTICS_COOKIE", "MARKETING_PIXEL"];
 export const createLinkResponseModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CreateLinkResponse"]["mode"]> = ["MOCK_GATEWAY", "PAYOS"];
 export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["BAD_REQUEST", "VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "FORBIDDEN_BRANCH_SCOPE", "NOT_FOUND", "CONFLICT", "INSUFFICIENT_STOCK", "RESERVATION_EXPIRED", "VIRTUAL_WAREHOUSE_FORBIDDEN", "VOUCHER_INVALID", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "PAYMENT_ALREADY_SUCCEEDED", "RATE_LIMITED", "MODEL_NOT_LOADED", "SERVICE_UNAVAILABLE", "UPSTREAM_UNAVAILABLE", "INTERNAL_ERROR"];
 export const fraudFeatureContributionDirectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FraudFeatureContribution"]["direction"]> = ["increase_risk", "decrease_risk"];

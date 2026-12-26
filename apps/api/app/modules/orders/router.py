@@ -42,6 +42,12 @@ _checkout_rate_limit = create_rate_limiter(
     key_prefix="orders_checkout", max_requests=10, window_seconds=60
 )
 _cart_rate_limit = create_rate_limiter(key_prefix="orders_cart", max_requests=60, window_seconds=60)
+_orders_read_rate_limit = create_rate_limiter(
+    key_prefix="orders_read", max_requests=60, window_seconds=60
+)
+_orders_action_rate_limit = create_rate_limiter(
+    key_prefix="orders_action", max_requests=20, window_seconds=60
+)
 
 
 @router.get(
@@ -152,7 +158,13 @@ async def public_verify_receipt(
     return await service.verify_receipt_public(pool, order_code)
 
 
-@router.get("/{order_id}", operation_id="orders_get", response_model=OrderDetail, responses=_ERR)
+@router.get(
+    "/{order_id}",
+    operation_id="orders_get",
+    response_model=OrderDetail,
+    dependencies=[Depends(_orders_read_rate_limit)],
+    responses=_ERR,
+)
 async def get_order(
     order_id: UUID,
     pool: Pool,
@@ -165,6 +177,7 @@ async def get_order(
     "/{order_id}/receipt-verify",
     operation_id="orders_receipt_verify",
     response_model=ReceiptVerifyResponse,
+    dependencies=[Depends(_orders_read_rate_limit)],
     responses=_ERR,
 )
 async def receipt_verify(
@@ -179,6 +192,7 @@ async def receipt_verify(
     "/{order_id}/receipt.pdf",
     operation_id="orders_receipt_pdf",
     response_class=Response,
+    dependencies=[Depends(_orders_read_rate_limit)],
     responses={200: {"content": {"application/pdf": {}}}, 403: {"model": ErrorEnvelope}, **_ERR},
 )
 async def receipt_pdf(
@@ -198,6 +212,7 @@ async def receipt_pdf(
     "/{order_id}/cancel",
     operation_id="orders_cancel",
     response_model=OrderDetail,
+    dependencies=[Depends(_orders_action_rate_limit)],
     responses=_ERR,
 )
 async def cancel_order(
@@ -214,6 +229,7 @@ async def cancel_order(
     operation_id="orders_request_return",
     response_model=ReturnOrderResponse,
     status_code=201,
+    dependencies=[Depends(_orders_action_rate_limit)],
     responses=_ERR,
 )
 async def request_return(

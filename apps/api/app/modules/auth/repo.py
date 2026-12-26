@@ -29,17 +29,30 @@ async def create_user(
 
 
 async def insert_consent(
-    conn: asyncpg.Connection, user_id: UUID, purpose: str, granted: bool, ip_hmac: str
+    conn: asyncpg.Connection,
+    user_id: UUID | None,
+    purpose: str,
+    granted: bool,
+    ip_hmac: str,
+    *,
+    anon_id: str | None = None,
+    policy_version: str = "2026-12-v1",
+    source_ui: str = "web",
 ) -> None:
     await conn.execute(
         """
-        INSERT INTO public.consent_logs (user_id, purpose, granted, ip_hmac)
-        VALUES ($1, $2, $3, $4)
+        INSERT INTO public.consent_logs (
+            user_id, anon_id, purpose, granted, ip_hmac, policy_version, source_ui
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
         """,
         user_id,
+        anon_id,
         purpose,
         granted,
         ip_hmac,
+        policy_version,
+        source_ui,
     )
 
 
