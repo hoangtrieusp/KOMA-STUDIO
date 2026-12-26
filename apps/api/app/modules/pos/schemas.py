@@ -24,6 +24,12 @@ class PosScanResponse(VariantLookup):
     available_qty: int
 
 
+class PosProductListResponse(BaseModel):
+    warehouse_id: UUID
+    warehouse_code: str
+    items: list[PosScanResponse]
+
+
 class PosOrderItemIn(BaseModel):
     variant_id: UUID
     qty: int = Field(ge=1, le=20)

@@ -276,3 +276,76 @@ async def shift_returns(
         start,
         end,
     )
+
+
+async def get_warehouse_info(
+    conn: asyncpg.Connection, warehouse_id: UUID
+) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        "SELECT id, code FROM public.warehouses WHERE id = $1",
+        warehouse_id,
+    )
+
+
+async def get_default_retail_warehouse(conn: asyncpg.Connection) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        """
+        SELECT id, code
+        FROM public.warehouses
+        WHERE is_hub = FALSE AND is_virtual = FALSE
+        ORDER BY CASE WHEN code = 'HCM-Q1' THEN 0 ELSE 1 END, code
+        LIMIT 1
+        """
+    )
+
+
+async def search_branch_products(
+    conn: asyncpg.Connection,
+    warehouse_id: UUID,
+    *,
+    q: str | None = None,
+    limit: int = 12,
+) -> list[asyncpg.Record]:
+    pattern = f"%{q.strip()}%" if q and q.strip() else None
+    return await conn.fetch(
+        """
+        SELECT pv.id,
+               pv.sku,
+               pv.ean13,
+               pv.color,
+               pv.size,
+               pv.list_price,
+               pv.sale_price,
+               p.id AS product_id,
+               p.slug AS product_slug,
+               p.name AS product_name,
+               (
+                   SELECT pi.image_key
+                   FROM public.product_images pi
+                   WHERE pi.product_id = p.id
+                   ORDER BY pi.is_primary DESC, pi.sort_order
+                   LIMIT 1
+               ) AS image_key,
+               (ib.on_hand - ib.reserved)::integer AS available_qty
+        FROM public.inventory_balances ib
+        JOIN public.product_variants pv ON pv.id = ib.variant_id
+        JOIN public.products p ON p.id = pv.product_id
+        WHERE ib.warehouse_id = $1
+          AND pv.is_active = TRUE
+          AND p.is_active = TRUE
+          AND (ib.on_hand - ib.reserved) > 0
+          AND (
+              $2::text IS NULL
+              OR p.name ILIKE $2
+              OR pv.sku ILIKE $2
+              OR COALESCE(pv.ean13, '') ILIKE $2
+              OR COALESCE(pv.color, '') ILIKE $2
+              OR COALESCE(pv.size, '') ILIKE $2
+          )
+        ORDER BY (ib.on_hand - ib.reserved) DESC, p.name ASC, pv.sku ASC
+        LIMIT $3
+        """,
+        warehouse_id,
+        pattern,
+        limit,
+    )

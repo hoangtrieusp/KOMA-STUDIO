@@ -3,10 +3,12 @@
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Barcode,
+  Plus,
   Printer,
   ReceiptText,
   RotateCcw,
   ScanLine,
+  Search,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
@@ -16,25 +18,31 @@ import { formatVnd } from "@/lib/format";
 
 /*
  * POS terminal for KOMA STUDIO.
- *
- * NOTE: the generated `@koma/contracts` on this branch does not yet expose the
- * `/api/v1/pos/*` endpoints, so the terminal talks to the same-origin BFF and
- * declares the response shapes it uses locally. When contracts are regenerated
- * from the backend these local types can be swapped for `components["schemas"]`.
+ * Supports barcode scanning (USB/Camera EAN-13) and instant branch-scoped quick product search.
  */
 
 interface ScanResult {
-  variant_id: string;
+  id?: string;
+  variant_id?: string;
   product_id: string;
   sku: string;
   ean13: string;
-  name: string;
+  product_name?: string;
+  name?: string;
   color: string;
   size: string;
   list_price_vnd: number;
   sale_price_vnd: number;
-  available_at_branch: number;
+  available_qty?: number;
+  available_at_branch?: number;
+  warehouse_id?: string;
+  warehouse_code?: string;
+}
+
+interface PosProductListPayload {
+  warehouse_id: string;
   warehouse_code: string;
+  items: ScanResult[];
 }
 
 interface PosLine {
@@ -112,6 +120,12 @@ export function PosTerminal() {
   const [lines, setLines] = useState<PosLine[]>([]);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [quickQuery, setQuickQuery] = useState("");
+  const [quickItems, setQuickItems] = useState<ScanResult[]>([]);
+  const [quickLoading, setQuickLoading] = useState(true);
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const [activeWarehouseId, setActiveWarehouseId] = useState<string | null>(null);
+  const [activeWarehouseCode, setActiveWarehouseCode] = useState<string | null>(null);
   const [voucherCode, setVoucherCode] = useState("");
   const [voucherMessage, setVoucherMessage] = useState<string | null>(null);
   const [discountVnd, setDiscountVnd] = useState(0);
@@ -145,16 +159,102 @@ export function PosTerminal() {
 
   useEffect(() => {
     if (!order) return;
-    fetch("/api/backend/api/v1/pos/shift-summary", { credentials: "include" })
+    const whParam = activeWarehouseId
+      ? `?warehouse_id=${encodeURIComponent(activeWarehouseId)}`
+      : "";
+    fetch(`/api/backend/api/v1/pos/shift-summary${whParam}`, { credentials: "include" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: ShiftSummary | null) => {
         if (data) setShift(data);
       })
       .catch(() => undefined);
-  }, [order]);
+  }, [order, activeWarehouseId]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setQuickLoading(true);
+      setQuickError(null);
+      try {
+        const qs = new URLSearchParams({ limit: "12" });
+        if (quickQuery.trim()) qs.set("q", quickQuery.trim());
+        const res = await fetch(`/api/backend/api/v1/pos/products?${qs.toString()}`, {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          setQuickError("Không thể tải danh sách sản phẩm tại chi nhánh.");
+          return;
+        }
+        const data = (await res.json()) as PosProductListPayload;
+        if (!controller.signal.aborted) {
+          setQuickItems(Array.isArray(data.items) ? data.items : []);
+          if (data.warehouse_id) setActiveWarehouseId(data.warehouse_id);
+          if (data.warehouse_code) setActiveWarehouseCode(data.warehouse_code);
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name !== "AbortError") {
+          setQuickError("Không thể kết nối máy chủ POS.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setQuickLoading(false);
+        }
+      }
+    }, quickQuery.trim() ? 250 : 0);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [hydrated, quickQuery, order]);
 
   const subtotal = lines.reduce((sum, l) => sum + l.unit_price_vnd * l.qty, 0);
   const total = Math.max(0, subtotal - discountVnd);
+
+  function addScanItemToCart(item: ScanResult) {
+    const resolvedVariantId = item.variant_id ?? item.id;
+    const resolvedName = item.product_name ?? item.name ?? item.sku;
+    const resolvedAvailable = item.available_qty ?? item.available_at_branch ?? 0;
+    if (!resolvedVariantId) {
+      setScanError("Dữ liệu sản phẩm thiếu mã biến thể.");
+      return;
+    }
+    if (resolvedAvailable <= 0) {
+      setScanError(`${resolvedName} (${item.size}/${item.color}) đã hết hàng tại quầy.`);
+      return;
+    }
+    if (item.warehouse_id && !activeWarehouseId) {
+      setActiveWarehouseId(item.warehouse_id);
+    }
+    setScanError(null);
+    setLines((prev) => {
+      const existing = prev.find((l) => l.variant_id === resolvedVariantId);
+      if (existing) {
+        if (existing.qty + 1 > resolvedAvailable) {
+          setScanError(`Chỉ còn ${resolvedAvailable} sản phẩm cho mã này.`);
+          return prev;
+        }
+        return prev.map((l) =>
+          l.variant_id === resolvedVariantId ? { ...l, qty: l.qty + 1 } : l,
+        );
+      }
+      return [
+        ...prev,
+        {
+          variant_id: resolvedVariantId,
+          sku: item.sku,
+          name: resolvedName,
+          variant_label: [item.size, item.color].filter(Boolean).join(" · "),
+          unit_price_vnd: item.sale_price_vnd,
+          available: resolvedAvailable,
+          qty: 1,
+        },
+      ];
+    });
+  }
 
   async function handleScan(rawValue: string, event?: FormEvent) {
     event?.preventDefault();
@@ -178,10 +278,16 @@ export function PosTerminal() {
     setScanning(true);
     setScanError(null);
     try {
-      const res = await fetch(`/api/backend/api/v1/pos/scan/${encodeURIComponent(code)}`, {
-        credentials: "include",
-        cache: "no-store",
-      });
+      const whParam = activeWarehouseId
+        ? `?warehouse_id=${encodeURIComponent(activeWarehouseId)}`
+        : "";
+      const res = await fetch(
+        `/api/backend/api/v1/pos/scan/${encodeURIComponent(code)}${whParam}`,
+        {
+          credentials: "include",
+          cache: "no-store",
+        },
+      );
       if (res.status === 404) {
         setScanError(`Không tìm thấy sản phẩm với mã ${code} tại chi nhánh này.`);
         return;
@@ -191,36 +297,8 @@ export function PosTerminal() {
         return;
       }
       const item = (await res.json()) as ScanResult;
-      if (item.available_at_branch <= 0) {
-        setScanError(`${item.name} (${item.size}/${item.color}) đã hết hàng tại quầy.`);
-        return;
-      }
-
       setBarcode("");
-      setLines((prev) => {
-        const existing = prev.find((l) => l.variant_id === item.variant_id);
-        if (existing) {
-          if (existing.qty + 1 > item.available_at_branch) {
-            setScanError(`Chỉ còn ${item.available_at_branch} sản phẩm cho mã này.`);
-            return prev;
-          }
-          return prev.map((l) =>
-            l.variant_id === item.variant_id ? { ...l, qty: l.qty + 1 } : l,
-          );
-        }
-        return [
-          ...prev,
-          {
-            variant_id: item.variant_id,
-            sku: item.sku,
-            name: item.name,
-            variant_label: [item.size, item.color].filter(Boolean).join(" · "),
-            unit_price_vnd: item.sale_price_vnd,
-            available: item.available_at_branch,
-            qty: 1,
-          },
-        ];
-      });
+      addScanItemToCart(item);
     } catch {
       setScanError("Không thể kết nối máy chủ POS.");
     } finally {
@@ -357,6 +435,7 @@ export function PosTerminal() {
         credentials: "include",
         body: JSON.stringify({
           idempotency_key: crypto.randomUUID(),
+          warehouse_id: activeWarehouseId ?? undefined,
           items: lines.map((l) => ({ variant_id: l.variant_id, qty: l.qty })),
           payment_method: paymentMethod === "QR" ? "POS_QR" : paymentMethod,
           voucher_code: voucherCode.trim() || null,
@@ -686,7 +765,7 @@ export function PosTerminal() {
           </h2>
           {lines.length === 0 ? (
             <p className="px-4 py-8 text-center text-sm text-stone-500">
-              Chưa có sản phẩm. Quét mã vạch để thêm.
+              Chưa có sản phẩm. Quét mã vạch hoặc chọn nhanh bên dưới.
             </p>
           ) : (
             <ul className="divide-y divide-stone-100">
@@ -730,6 +809,98 @@ export function PosTerminal() {
                   </div>
                 </li>
               ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-stone-200 bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-stone-900">
+                Tìm &amp; chọn nhanh sản phẩm tại quầy
+              </h2>
+              <p className="text-xs text-stone-500">
+                Hiển thị biến thể còn tồn kho tại chi nhánh · bấm để thêm ngay vào giỏ.
+              </p>
+            </div>
+            {activeWarehouseCode ? (
+              <span className="rounded-full bg-stone-100 px-2.5 py-1 font-mono text-[11px] font-medium text-stone-700">
+                Kho: {activeWarehouseCode}
+              </span>
+            ) : null}
+          </div>
+
+          <div className="relative mt-3">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-stone-400"
+              aria-hidden="true"
+            />
+            <input
+              id="pos-quick-search"
+              type="search"
+              value={quickQuery}
+              onChange={(e) => setQuickQuery(e.target.value)}
+              placeholder="Tìm theo tên sản phẩm, SKU, mã EAN-13, màu hoặc size…"
+              className="min-h-[40px] w-full rounded-lg border border-stone-300 pr-3 pl-9 text-sm focus:border-stone-900 focus:outline-none"
+            />
+          </div>
+
+          {quickError ? (
+            <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              {quickError}
+            </p>
+          ) : null}
+
+          {quickLoading && quickItems.length === 0 ? (
+            <p className="mt-4 py-6 text-center text-xs text-stone-500">
+              Đang tải sản phẩm có sẵn tại chi nhánh…
+            </p>
+          ) : quickItems.length === 0 ? (
+            <p className="mt-4 py-6 text-center text-xs text-stone-500">
+              Không tìm thấy sản phẩm còn hàng khớp từ khoá.
+            </p>
+          ) : (
+            <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
+              {quickItems.map((item) => {
+                const variantId = item.id ?? item.variant_id ?? item.sku;
+                const displayName = item.product_name ?? item.name ?? item.sku;
+                const avail = item.available_qty ?? item.available_at_branch ?? 0;
+                const inCart = lines.find((l) => l.variant_id === variantId)?.qty ?? 0;
+                const maxed = inCart >= avail;
+                return (
+                  <li
+                    key={variantId}
+                    className="flex items-start justify-between gap-2.5 rounded-lg border border-stone-200 p-3 transition hover:border-stone-400"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-stone-900">{displayName}</p>
+                      <p className="mt-0.5 text-xs text-stone-500">
+                        {item.color} / {item.size} · <span className="font-mono">{item.sku}</span>
+                      </p>
+                      <p className="mt-1 font-mono text-[11px] text-stone-500">
+                        EAN-13: {item.ean13}
+                      </p>
+                      <div className="mt-1.5 flex items-center gap-2 text-xs">
+                        <span className="font-semibold tabular-nums text-stone-900">
+                          {formatVnd(item.sale_price_vnd)}
+                        </span>
+                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 tabular-nums">
+                          Còn {avail}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={maxed || avail <= 0}
+                      onClick={() => addScanItemToCart(item)}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg bg-stone-900 px-2.5 text-xs font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:bg-stone-300"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      {inCart > 0 ? `Thêm (${inCart})` : "Thêm"}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
