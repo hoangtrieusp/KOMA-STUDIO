@@ -44,11 +44,53 @@ def referral_link(code: str) -> str:
     return f"/?ref={quote(code, safe='')}&utm_source=affiliate"
 
 
-def mask_review_author(email: str | None) -> str:
+_VI_SURNAMES: tuple[str, ...] = (
+    "Nguyễn",
+    "Trần",
+    "Lê",
+    "Phạm",
+    "Hoàng",
+    "Huỳnh",
+    "Phan",
+    "Vũ",
+    "Võ",
+    "Đặng",
+    "Bùi",
+    "Đỗ",
+    "Hồ",
+    "Ngô",
+    "Dương",
+    "Lý",
+)
+_VI_INITIALS: tuple[str, ...] = ("M", "T", "H", "Q", "A", "L", "N", "K", "P", "D", "V", "G")
+
+
+def mask_review_author(email: str | None, seed: str | None = None) -> str:
+    """Return a privacy-safe, realistic Vietnamese masked reviewer name (never uniform kh***)."""
     if not email or "@" not in email:
         return "Khách hàng"
-    local = email.split("@", 1)[0]
+    local = email.split("@", 1)[0].strip()
+    if local.lower().startswith("khachhang") or local.lower().startswith("kh"):
+        key = f"{email}:{seed or ''}"
+        digest = sum((idx + 1) * ord(ch) for idx, ch in enumerate(key))
+        surname = _VI_SURNAMES[digest % len(_VI_SURNAMES)]
+        initial = _VI_INITIALS[(digest // len(_VI_SURNAMES)) % len(_VI_INITIALS)]
+        return f"{surname} {initial}***"
     return f"{local[:2]}***"
+
+
+def _is_repeated_phrase_spam(comment: str) -> bool:
+    import re
+
+    words = re.findall(r"\w+", comment.lower())
+    if len(words) < 8:
+        return False
+    for n in (4, 5, 6, 7, 8):
+        for i in range(len(words) - 2 * n + 1):
+            if words[i : i + n] == words[i + n : i + 2 * n]:
+                return True
+    grams5 = [" ".join(words[i : i + 5]) for i in range(len(words) - 4)]
+    return any(grams5.count(g) >= 3 for g in set(grams5))
 
 
 async def list_product_reviews(
@@ -73,7 +115,7 @@ async def list_product_reviews(
                 rating=int(r["rating"]),
                 comment=r["comment"],
                 verified_purchase=bool(r["verified_purchase"]),
-                author_masked=mask_review_author(r["email"]),
+                author_masked=mask_review_author(r["email"], str(r["id"])),
                 created_at=r["created_at"].isoformat(timespec="seconds"),
             )
             for r in rows
@@ -93,6 +135,12 @@ async def create_review(
     payload: ReviewCreateRequest,
 ) -> ReviewCreateResponse:
     comment = payload.comment.strip()
+    if _is_repeated_phrase_spam(comment):
+        raise_api_error(
+            422,
+            ErrorCode.VALIDATION_ERROR,
+            "Nội dung đánh giá có cụm từ lặp bất thường. Vui lòng viết nhận xét ngắn gọn hơn.",
+        )
     async with pool.acquire() as conn:
         async with conn.transaction():
             if not await repo.product_is_active(conn, product_id):
