@@ -5,7 +5,9 @@ import {
   resolveWarehouseScopeForToken,
   verifyAdminSession,
 } from "@/lib/server/admin-session";
+import { validateBffCsrf } from "@/lib/server/bff-csrf";
 
+const UPSTREAM_TIMEOUT_MS = 45_000;
 const ALLOWED_PARAMS = new Set([
   "start_date",
   "end_date",
@@ -34,6 +36,11 @@ export async function proxyAnalyticsCsvExport(
     | "/export/po.xlsx"
     | "/export/transfers.xlsx",
 ): Promise<Response> {
+  const csrfBlocked = validateBffCsrf(req, { mode: "export" });
+  if (csrfBlocked) {
+    return csrfBlocked;
+  }
+
   const auth = verifyAdminSession(req);
   if (!auth.ok) {
     return Response.json(
@@ -103,6 +110,7 @@ export async function proxyAnalyticsCsvExport(
   const requestId = crypto.randomUUID();
   let upstream: Response;
   try {
+    const signal = AbortSignal.any([req.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
     upstream = await fetch(upstreamUrl.toString(), {
       method: "GET",
       headers: {
@@ -112,21 +120,24 @@ export async function proxyAnalyticsCsvExport(
         "X-Request-ID": requestId,
       },
       cache: "no-store",
-      signal: req.signal,
+      signal,
     });
-  } catch {
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === "TimeoutError";
     return Response.json(
       {
         type: "about:blank",
-        title: "Bad Gateway",
-        status: 502,
-        detail: "Analytics CSV export upstream is unavailable",
+        title: isTimeout ? "Gateway Timeout" : "Bad Gateway",
+        status: isTimeout ? 504 : 502,
+        detail: isTimeout
+          ? "Analytics CSV export upstream timed out"
+          : "Analytics CSV export upstream is unavailable",
         instance: req.nextUrl.pathname,
-        code: "UPSTREAM_UNAVAILABLE",
+        code: isTimeout ? "UPSTREAM_TIMEOUT" : "UPSTREAM_UNAVAILABLE",
         request_id: requestId,
       },
       {
-        status: 502,
+        status: isTimeout ? 504 : 502,
         headers: {
           "Content-Type": "application/problem+json",
           "Cache-Control": "no-store",

@@ -1,5 +1,7 @@
 """Business logic service for auth module."""
 
+from __future__ import annotations
+
 import asyncio
 import logging
 import time
@@ -42,6 +44,50 @@ logger = logging.getLogger(__name__)
 
 # Argon2id ~19 MiB/hash, giới hạn concurrency để vừa Render Free 512 MB.
 _HASH_SEMAPHORE = asyncio.Semaphore(2)
+
+# Multi-tab refresh grace window (seconds): prevents parallel tabs from triggering
+# false-positive token-theft revocation during a legitimate refresh rotation race.
+REFRESH_REUSE_GRACE_SECONDS = 8.0
+_RECENT_ROTATIONS_MAX = 2000
+_RECENT_ROTATIONS: dict[str, tuple[float, AuthSession]] = {}
+
+
+def _prune_recent_rotations(now_mono: float) -> None:
+    expired = [
+        k for k, (ts, _) in _RECENT_ROTATIONS.items() if now_mono - ts > REFRESH_REUSE_GRACE_SECONDS
+    ]
+    for k in expired:
+        _RECENT_ROTATIONS.pop(k, None)
+    if len(_RECENT_ROTATIONS) >= _RECENT_ROTATIONS_MAX:
+        _RECENT_ROTATIONS.clear()
+
+
+def _cache_rotation(token_hash: str, session: AuthSession) -> None:
+    now_mono = time.monotonic()
+    _prune_recent_rotations(now_mono)
+    _RECENT_ROTATIONS[token_hash] = (now_mono, session)
+
+
+def _get_recent_rotation(token_hash: str) -> AuthSession | None:
+    entry = _RECENT_ROTATIONS.get(token_hash)
+    if entry is None:
+        return None
+    ts, session = entry
+    if time.monotonic() - ts > REFRESH_REUSE_GRACE_SECONDS:
+        _RECENT_ROTATIONS.pop(token_hash, None)
+        return None
+    return session
+
+
+def _evict_user_rotations(user_id: UUID) -> None:
+    stale = [k for k, (_, sess) in _RECENT_ROTATIONS.items() if sess.user.user_id == user_id]
+    for k in stale:
+        _RECENT_ROTATIONS.pop(k, None)
+
+
+def clear_recent_rotations() -> None:
+    """Test helper to reset in-memory refresh rotation grace cache."""
+    _RECENT_ROTATIONS.clear()
 
 
 def _mask_email(email: str) -> str:
@@ -259,6 +305,8 @@ async def refresh_session(pool: asyncpg.Pool, raw_token: str | None) -> AuthSess
     token_hash = hash_refresh_token(raw_token)
     outcome = "ok"
     session: AuthSession | None = None
+    should_cache = False
+    now = datetime.now(UTC)
 
     async with pool.acquire() as conn:
         async with conn.transaction():
@@ -266,11 +314,44 @@ async def refresh_session(pool: asyncpg.Pool, raw_token: str | None) -> AuthSess
             if tok is None:
                 outcome = "unknown"
             elif tok["revoked_at"] is not None:
-                # Reuse token đã rotate: nghi bị đánh cắp -> revoke toàn bộ session.
-                outcome = "reused"
-                await repo.revoke_all_refresh_tokens(conn, tok["user_id"])
-                await repo.bump_token_version(conn, tok["user_id"])
-            elif tok["expires_at"] <= datetime.now(UTC):
+                revoked_at: datetime = tok["revoked_at"]
+                revoked_age = (now - revoked_at).total_seconds()
+                within_grace = (
+                    0.0 <= revoked_age <= REFRESH_REUSE_GRACE_SECONDS and tok["expires_at"] > now
+                )
+                cached = _get_recent_rotation(token_hash) if within_grace else None
+                if cached is not None:
+                    # Multi-tab concurrent refresh race within grace window: replay idempotently.
+                    logger.info(
+                        "REFRESH_GRACE_WINDOW_HIT user_id=%s age_sec=%.2f cached=true",
+                        str(tok["user_id"]),
+                        revoked_age,
+                    )
+                    session = cached
+                elif within_grace:
+                    user = await repo.get_user_by_id(conn, tok["user_id"])
+                    if user is None or user["is_anonymized"]:
+                        outcome = "inactive"
+                    else:
+                        logger.info(
+                            "REFRESH_GRACE_WINDOW_HIT user_id=%s age_sec=%.2f cached=false",
+                            str(tok["user_id"]),
+                            revoked_age,
+                        )
+                        session = await _issue_session(conn, user)
+                        should_cache = True
+                else:
+                    # Reuse token đã rotate ngoài grace window: nghi bị đánh cắp -> revoke all.
+                    outcome = "reused"
+                    logger.warning(
+                        "REFRESH_REUSE_DETECTED user_id=%s revoked_age_sec=%.2f",
+                        str(tok["user_id"]),
+                        revoked_age,
+                    )
+                    await repo.revoke_all_refresh_tokens(conn, tok["user_id"])
+                    await repo.bump_token_version(conn, tok["user_id"])
+                    _evict_user_rotations(tok["user_id"])
+            elif tok["expires_at"] <= now:
                 outcome = "expired"
             else:
                 user = await repo.get_user_by_id(conn, tok["user_id"])
@@ -279,18 +360,25 @@ async def refresh_session(pool: asyncpg.Pool, raw_token: str | None) -> AuthSess
                 else:
                     await repo.revoke_refresh_token(conn, tok["id"])
                     session = await _issue_session(conn, user)
+                    should_cache = True
 
     # Raise sau khi transaction commit, tránh rollback việc revoke ở trên.
     if outcome != "ok" or session is None:
         raise_api_error(401, ErrorCode.UNAUTHORIZED, "Invalid or expired refresh token")
+    if should_cache:
+        _cache_rotation(token_hash, session)
     return session
 
 
 async def logout(pool: asyncpg.Pool | None, raw_token: str | None) -> None:
-    if not raw_token or pool is None:
+    if not raw_token:
+        return
+    token_hash = hash_refresh_token(raw_token)
+    _RECENT_ROTATIONS.pop(token_hash, None)
+    if pool is None:
         return
     async with pool.acquire() as conn:
-        await repo.revoke_refresh_token_by_hash(conn, hash_refresh_token(raw_token))
+        await repo.revoke_refresh_token_by_hash(conn, token_hash)
 
 
 async def anonymize_account(
@@ -310,6 +398,7 @@ async def anonymize_account(
         await repo.anonymize_user(conn, user.user_id)
         await repo.revoke_all_refresh_tokens(conn, user.user_id)
         await repo.bump_token_version(conn, user.user_id)
+    _evict_user_rotations(user.user_id)
 
 
 async def update_profile(
@@ -350,7 +439,9 @@ async def change_password(
         updated_row = await repo.get_user_by_id(conn, user.user_id)
         if updated_row is None:
             raise_api_error(404, ErrorCode.NOT_FOUND, "Tài khoản không tồn tại.")
-        return await _issue_session(conn, updated_row)
+        session = await _issue_session(conn, updated_row)
+    _evict_user_rotations(user.user_id)
+    return session
 
 
 async def request_password_reset(
@@ -439,4 +530,5 @@ async def reset_password(pool: asyncpg.Pool, payload: ResetPasswordRequest) -> N
         await repo.update_user_password(conn, user_id, new_hash)
         await repo.revoke_all_refresh_tokens(conn, user_id)
         await repo.bump_token_version(conn, user_id)
+    _evict_user_rotations(user_id)
     logger.info("PASSWORD_RESET_COMPLETED user_id=%s", str(user_id))

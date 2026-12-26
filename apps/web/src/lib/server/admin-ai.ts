@@ -2,6 +2,7 @@ import "server-only";
 
 import { type NextRequest, NextResponse } from "next/server";
 import { type AdminSessionClaims, verifyAdminSession } from "@/lib/server/admin-session";
+import { validateBffCsrf } from "@/lib/server/bff-csrf";
 
 const UPSTREAM_TIMEOUT_MS = 15_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,6 +27,11 @@ export function isValidUuid(value: string): boolean {
 export function requireAdminAiSession(
   request: NextRequest,
 ): { ok: true; claims: AdminSessionClaims | null } | { ok: false; response: NextResponse } {
+  const csrfBlocked = validateBffCsrf(request, { mode: "mutation" });
+  if (csrfBlocked) {
+    return { ok: false, response: csrfBlocked };
+  }
+
   const auth = verifyAdminSession(request, { allowDevBypass: false });
   if (!auth.ok) {
     return {
@@ -83,12 +89,13 @@ export async function proxyAdminAiJson(
   };
 
   try {
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
     const upstream = await fetch(`${getInternalApiBase()}${upstreamPath}`, {
       method,
       headers,
       body: JSON.stringify(body),
       cache: "no-store",
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      signal,
     });
 
     const contentType = upstream.headers.get("content-type") || "";

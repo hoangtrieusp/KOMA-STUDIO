@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import secrets
+import time
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -31,8 +32,30 @@ OFFLINE_PROVIDERS = frozenset({"COD", "CASH", "POS_QR"})
 _DEV_MOCK_KEY = "koma-dev-mock-checksum-key-not-a-secret"
 _STAFF = (UserRole.POS_STAFF, UserRole.STORE_MANAGER, UserRole.SUPER_ADMIN)
 
+# Throttle live payOS GET /v2/payment-requests/{orderCode} reconciliation per order
+# so SSE 2.5s polling ticks never hammer payOS upstream.
+_RECONCILE_MIN_INTERVAL_SEC = 5.0
+_RECONCILE_CACHE_MAX = 2000
+_LAST_RECONCILE_TS: dict[UUID, float] = {}
+
 # (to_email, order_code, total_vnd) for the router to mail after commit
 EmailJob = tuple[str, str, int]
+
+
+def _should_reconcile(order_id: UUID, *, force: bool = False) -> bool:
+    now = time.monotonic()
+    if len(_LAST_RECONCILE_TS) >= _RECONCILE_CACHE_MAX:
+        _LAST_RECONCILE_TS.clear()
+    last = _LAST_RECONCILE_TS.get(order_id)
+    if not force and last is not None and now - last < _RECONCILE_MIN_INTERVAL_SEC:
+        return False
+    _LAST_RECONCILE_TS[order_id] = now
+    return True
+
+
+def clear_reconcile_throttle() -> None:
+    """Test helper to reset in-memory payOS reconciliation throttle."""
+    _LAST_RECONCILE_TS.clear()
 
 
 def get_ping_payload(module_name: str) -> ModulePingResponse:
@@ -252,7 +275,8 @@ async def _settle(
     )
     await repo.mark_attempt_succeeded(conn, attempt["id"])
 
-    payable = order["status"] == "PENDING_PAYMENT" and order["payment_status"] != "PAID"
+    prior_status = str(order["status"])
+    payable = prior_status == "PENDING_PAYMENT" and order["payment_status"] != "PAID"
     if payable:
         _, usable, ordered = await repo.reservation_coverage(conn, order_id)
         if ordered > 0 and usable == ordered:
@@ -266,17 +290,36 @@ async def _settle(
         for rid in await orders_repo.list_active_reservation_ids(conn, order_id):
             await orders_repo.release_reservation(conn, rid, "PAID_AFTER_EXPIRY")
         await orders_repo.mark_cancelled(
-            conn, order_id, status="CANCELLED", reason="Paid after reservation expired"
+            conn,
+            order_id,
+            status="CANCELLED",
+            reason="PAID_NEEDS_REFUND: Paid after reservation expired",
         )
+    else:
+        # Late payment race after order was already cancelled/closed: release any stray holds.
+        for rid in await orders_repo.list_active_reservation_ids(conn, order_id):
+            await orders_repo.release_reservation(conn, rid, "PAID_AFTER_CANCEL")
     if order["payment_status"] != "PAID":
         await repo.set_payment_status(conn, order_id, "PAID")
     await _audit(
         conn,
         "PAYMENT_NEEDS_REFUND",
         order_id,
-        {"amount_vnd": amount, "payos_order_code": int(attempt["payos_order_code"])},
+        {
+            "flag": "PAID_NEEDS_REFUND",
+            "prior_order_status": prior_status,
+            "amount_vnd": amount,
+            "payos_order_code": int(attempt["payos_order_code"]),
+        },
     )
-    return "NEEDS_REFUND", None
+    logger.warning(
+        "PAID_NEEDS_REFUND order_id=%s prior_status=%s payos_order_code=%s amount_vnd=%d",
+        str(order_id),
+        prior_status,
+        str(attempt["payos_order_code"]),
+        amount,
+    )
+    return "PAID_NEEDS_REFUND", None
 
 
 async def handle_webhook(
@@ -335,7 +378,90 @@ async def handle_webhook(
     return WebhookAck(result=result), job
 
 
-# ------------------------------------------------------------- status
+# ------------------------------------------------------------- reconcile & status
+async def reconcile_pending_payment(
+    pool: asyncpg.Pool, order_id: UUID, *, force: bool = False
+) -> str | None:
+    """Reconcile a PENDING_PAYMENT order directly with payOS when webhooks are delayed/missed.
+
+    Returns settle outcome ("PAID" / "PAID_NEEDS_REFUND" / "CANCELLED") if state changed, else None.
+    """
+    if get_settings().payment_mode != "PAYOS":
+        return None
+    client_id, api_key = _setting("payos_client_id"), _setting("payos_api_key")
+    if not (client_id and api_key):
+        return None
+    if not _should_reconcile(order_id, force=force):
+        return None
+
+    async with pool.acquire() as conn:
+        attempt = await repo.get_latest_payos_attempt(conn, order_id)
+        if attempt is None or attempt["status"] not in ("INITIATED", "PENDING"):
+            return None
+        payos_code = int(attempt["payos_order_code"])
+
+    # External HTTP call MUST happen outside DB transaction / row locks.
+    upstream = await payos.get_payment_link_info(
+        client_id=client_id,
+        api_key=api_key,
+        order_code=payos_code,
+    )
+    if upstream is None:
+        return None
+
+    upstream_status = str(upstream.get("status") or "").upper()
+    if upstream_status == "PAID":
+        try:
+            paid_vnd = int(upstream.get("amountPaid") or upstream.get("amount") or 0)
+        except (TypeError, ValueError):
+            return None
+        async with pool.acquire() as conn, conn.transaction():
+            order = await repo.lock_order(conn, order_id)
+            locked_attempt = await repo.get_attempt_by_code(conn, payos_code)
+            if order is None or locked_attempt is None:
+                return None
+            decision = classify_webhook(
+                success=True,
+                attempt_status=locked_attempt["status"],
+                paid_vnd=paid_vnd,
+                attempt_vnd=int(locked_attempt["amount_vnd"]),
+                order_vnd=int(order["total_vnd"]),
+                currency="VND",
+            )
+            if decision == "AMOUNT_MISMATCH":
+                await _audit(
+                    conn,
+                    "PAYOS_RECONCILE_AMOUNT_MISMATCH",
+                    order["id"],
+                    {"paid_vnd": paid_vnd, "expected_vnd": int(order["total_vnd"])},
+                )
+                return None
+            if decision != "SETTLE":
+                return None
+            result, _ = await _settle(conn, order, locked_attempt)
+            await _audit(
+                conn,
+                "PAYOS_PENDING_RECONCILED",
+                order["id"],
+                {"payos_order_code": payos_code, "result": result},
+            )
+            return result
+
+    if upstream_status in ("CANCELLED", "EXPIRED"):
+        async with pool.acquire() as conn, conn.transaction():
+            locked_attempt = await repo.get_attempt_by_code(conn, payos_code)
+            if locked_attempt is not None and locked_attempt["status"] in ("INITIATED", "PENDING"):
+                await repo.mark_attempt_cancelled(conn, locked_attempt["id"])
+                await _audit(
+                    conn,
+                    "PAYOS_RECONCILED_CANCELLED",
+                    order_id,
+                    {"payos_order_code": payos_code, "upstream_status": upstream_status},
+                )
+                return "CANCELLED"
+    return None
+
+
 async def get_status(
     pool: asyncpg.Pool, user: CurrentUser, order_id: UUID
 ) -> PaymentStatusResponse:
@@ -347,6 +473,19 @@ async def get_status(
             if user.role not in _STAFF:
                 raise_api_error(404, ErrorCode.NOT_FOUND, "Order not found")
             enforce_branch_scope(user, order["warehouse_id"])
+        needs_reconcile = (
+            order["status"] == "PENDING_PAYMENT" and order["payment_status"] != "PAID"
+        )
+
+    if needs_reconcile:
+        reconciled = await reconcile_pending_payment(pool, order_id)
+        if reconciled is not None:
+            async with pool.acquire() as conn:
+                refreshed = await repo.get_order(conn, order_id)
+                if refreshed is not None:
+                    order = refreshed
+
+    async with pool.acquire() as conn:
         attempt_status = await repo.latest_attempt_status(conn, order_id)
         _, refunded = await repo.ledger_totals(conn, order_id)
     return PaymentStatusResponse(
@@ -376,7 +515,11 @@ async def get_status_by_payos_code(
 async def cancel_payment_by_payos_code(
     pool: asyncpg.Pool, user: CurrentUser, payos_order_code: int
 ) -> PaymentStatusResponse:
-    """Cancel an unpaid payOS payment attempt when customer returns via cancelUrl."""
+    """Cancel an unpaid payOS payment attempt when customer returns via cancelUrl.
+
+    Reconciles with payOS first so a late-arriving payment is settled (or flagged
+    PAID_NEEDS_REFUND) rather than silently discarded by a race-condition cancel click.
+    """
     async with pool.acquire() as conn:
         attempt = await repo.get_attempt_by_code(conn, payos_order_code)
         if attempt is None:
@@ -397,6 +540,9 @@ async def cancel_payment_by_payos_code(
         )
 
     if should_cancel_upstream:
+        reconciled = await reconcile_pending_payment(pool, order_id, force=True)
+        if reconciled in ("PAID", "PAID_NEEDS_REFUND"):
+            return await get_status(pool, user, order_id)
         client_id, api_key = _setting("payos_client_id"), _setting("payos_api_key")
         if client_id and api_key:
             await payos.cancel_payment_link(
