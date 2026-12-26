@@ -132,7 +132,9 @@ export default function TermsOfServicePage() {
             <a href="mailto:cskh@komastudio.vn" className="font-medium text-stone-900 underline">
               cskh@komastudio.vn
             </a>{" "}
-            trong ngày phát sinh giao dịch theo Điều 10 Nghị định 254/2026/NĐ-CP.
+            trong ngày phát sinh giao dịch theo Điều 10 Nghị định 254/2026/NĐ-CP. Hệ thống cấu hình
+            thuế suất linh hoạt, sẵn sàng chuyển đổi từ mức ưu đãi <strong>8%</strong> sang mức{" "}
+            <strong>VAT 10%</strong> kể từ ngày <strong>01/01/2027</strong> theo quy định hiện hành.
           </p>
         </section>
 

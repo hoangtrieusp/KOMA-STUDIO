@@ -581,6 +581,11 @@ export function CatalogBrowser() {
           ) : null}
         </>
       )}
+
+      <p className="border-t border-neutral-100 pt-3 text-[11px] leading-relaxed text-neutral-500">
+        Tiêu chí xếp hạng (Luật TMĐT 122/2025/QH15): Danh sách sắp xếp trực tiếp theo lựa chọn của
+        bạn (mới nhất, bán chạy, đánh giá cao hoặc giá) và không ưu tiên vị trí trả phí.
+      </p>
     </section>
   );
 }
