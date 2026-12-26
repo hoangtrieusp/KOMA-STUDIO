@@ -275,6 +275,7 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
             "X-Signature",
             "X-Webhook-Signature",
         ],
+        expose_headers=["Retry-After"],
     )
 
     app.include_router(api_v1_router)
@@ -366,6 +367,38 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
     )
     async def healthz() -> HealthResponse:
         return HealthResponse(status="ok")
+
+    @app.get(
+        "/health/visual",
+        tags=["ops"],
+    )
+    async def health_visual() -> JSONResponse:
+        """Event-driven M1 visual search warm-up probe (cached 60s)."""
+        registry: ModelRegistry | None = getattr(app.state, "models", None)
+        ai_http_client = getattr(app.state, "ai_http_client", None)
+        hf_url = (settings.hf_space_m1_url or "").strip()
+        if not hf_url:
+            return JSONResponse(
+                status_code=200,
+                content={"status": "unconfigured", "retry_after_sec": 0},
+                headers={"Cache-Control": "no-store"},
+            )
+        state = (
+            await registry.probe_hf_space(ai_http_client, hf_url, cache_ttl_sec=60.0)
+            if registry is not None
+            else None
+        )
+        if state == "remote_hf_space":
+            return JSONResponse(
+                status_code=200,
+                content={"status": "ready", "retry_after_sec": 0},
+                headers={"Cache-Control": "no-store"},
+            )
+        return JSONResponse(
+            status_code=200,
+            content={"status": "warming_up", "retry_after_sec": 30},
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.get(
         "/readyz",
