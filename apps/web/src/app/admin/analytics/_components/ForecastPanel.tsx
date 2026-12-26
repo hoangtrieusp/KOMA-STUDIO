@@ -35,12 +35,13 @@ const STOCK_STATUS_META: Record<string, { label: string; badgeClass: string; pri
   WATCH: { label: "Theo dõi", badgeClass: "bg-amber-50 text-amber-800 border-amber-200", priority: 2 },
   HEALTHY: { label: "An toàn", badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200", priority: 3 },
   OK: { label: "An toàn", badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200", priority: 3 },
+  OVERSTOCK: { label: "Tồn cao", badgeClass: "bg-sky-50 text-sky-800 border-sky-200", priority: 4 },
 };
 
-type ForecastFilterKey = "actionable" | "urgent" | "watch" | "safe" | "all";
+type ForecastFilterKey = "actionable" | "urgent" | "watch" | "safe" | "overstock" | "all";
 
 function getStatusPriority(status: string): number {
-  return STOCK_STATUS_META[(status || "").toUpperCase()]?.priority ?? 4;
+  return STOCK_STATUS_META[(status || "").toUpperCase()]?.priority ?? 5;
 }
 
 function isUrgentStatus(status: string): boolean {
@@ -55,6 +56,10 @@ function isWatchStatus(status: string): boolean {
 function isSafeStatus(status: string): boolean {
   const s = (status || "").toUpperCase();
   return s === "HEALTHY" || s === "OK";
+}
+
+function isOverstockStatus(status: string): boolean {
+  return (status || "").toUpperCase() === "OVERSTOCK";
 }
 
 function toProblemDetails(err: unknown): ProblemDetails {
@@ -150,6 +155,7 @@ export function ForecastPanel({ filters, warehouseCode, enabled }: ForecastPanel
   const urgentCount = sortedForecasts.filter((item) => isUrgentStatus(item.stock_status)).length;
   const watchCount = sortedForecasts.filter((item) => isWatchStatus(item.stock_status)).length;
   const safeCount = sortedForecasts.filter((item) => isSafeStatus(item.stock_status)).length;
+  const overstockCount = sortedForecasts.filter((item) => isOverstockStatus(item.stock_status)).length;
   const actionableCount = urgentCount + watchCount;
 
   const visibleForecasts = sortedForecasts.filter((item) => {
@@ -157,6 +163,7 @@ export function ForecastPanel({ filters, warehouseCode, enabled }: ForecastPanel
     if (statusFilter === "urgent") return isUrgentStatus(item.stock_status);
     if (statusFilter === "watch") return isWatchStatus(item.stock_status);
     if (statusFilter === "safe") return isSafeStatus(item.stock_status);
+    if (statusFilter === "overstock") return isOverstockStatus(item.stock_status);
     return true;
   });
 
@@ -165,6 +172,9 @@ export function ForecastPanel({ filters, warehouseCode, enabled }: ForecastPanel
     { key: "urgent", label: "Nhập gấp", count: urgentCount, tone: "rose" },
     { key: "watch", label: "Theo dõi", count: watchCount, tone: "amber" },
     { key: "safe", label: "An toàn", count: safeCount, tone: "emerald" },
+    ...(overstockCount > 0
+      ? [{ key: "overstock" as const, label: "Tồn cao", count: overstockCount, tone: "sky" }]
+      : []),
     { key: "all", label: "Tất cả", count: sortedForecasts.length },
   ];
 

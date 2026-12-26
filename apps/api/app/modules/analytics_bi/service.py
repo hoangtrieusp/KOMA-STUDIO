@@ -381,16 +381,10 @@ def _validate_date_range(start_date: date | None, end_date: date | None) -> None
 
 
 def _compute_28d_quantiles(units_sold_7d: int) -> tuple[int, int, int]:
-    """Deterministic 28-day demand quantiles (q10 <= q50 <= q90) from 7d velocity."""
-    base_28d = max(0, int(units_sold_7d)) * 4
-    q10 = int(round(base_28d * 0.75))
-    q50 = base_28d
-    q90 = int(round(base_28d * 1.30))
-    if q50 < q10:
-        q50 = q10
-    if q90 < q50:
-        q90 = q50
-    return q10, q50, q90
+    """Deterministic 28-day demand quantiles (q10 <= q50 <= q90) aligned with M2 engine."""
+    from app.modules.ai_inference.engines import compute_28d_velocity_quantiles
+
+    return compute_28d_velocity_quantiles(units_sold_7d)
 
 
 async def _fetch_window_kpis(

@@ -112,12 +112,16 @@ _SENTIMENT_TO_CLASS_ID: dict[AspectSentiment, int] = {
 
 
 def compute_28d_velocity_quantiles(units_sold_7d: int) -> tuple[int, int, int]:
-    """Deterministic 28-day demand quantiles (0 <= q10 <= q50 <= q90) from 7d velocity."""
-    v_daily = max(0.0, float(units_sold_7d) / 7.0)
-    sigma = math.sqrt(max(v_daily, 0.25))
-    q50 = max(0, int(round(v_daily * 28.0)))
-    q10 = max(0, int(round(max(0.0, v_daily - 1.2816 * sigma) * 28.0)))
-    q90 = max(q50, int(round((v_daily + 1.2816 * sigma) * 28.0)))
+    """Deterministic 28-day demand quantiles (0 <= q10 <= q50 <= q90) from 7d velocity.
+
+    Uses overdispersed Poisson horizon scaling (phi = 1.25) so 28-day variance scales
+    with horizon H rather than H^2.
+    """
+    mu_28d = max(0.0, float(units_sold_7d)) * 4.0
+    sigma_28d = math.sqrt(1.25 * max(mu_28d, 1.0))
+    q50 = max(0, int(round(mu_28d)))
+    q10 = max(0, int(round(max(0.0, mu_28d - 1.2816 * sigma_28d))))
+    q90 = max(q50, int(round(mu_28d + 1.2816 * sigma_28d)))
     if q10 > q50:
         q10 = q50
     return q10, q50, q90

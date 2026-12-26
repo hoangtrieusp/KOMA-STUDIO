@@ -42,6 +42,9 @@ _MV_REFRESH_LOCK_KEY = 43098401
 _M1_EMBEDDINGS_PARQUET_PATH = (
     _REPO_ROOT / "local_artifacts" / "models" / "m1_retrieval" / "catalog_embeddings.parquet"
 )
+_M2_JSON_ARTIFACT_PATH = (
+    _API_ROOT / "app" / "modules" / "ai_inference" / "artifacts" / "m2_spu_forecast_28d.json"
+)
 _M2_PARQUET_PATH = (
     _REPO_ROOT
     / "local_artifacts"
@@ -52,7 +55,28 @@ _M2_PARQUET_PATH = (
 
 
 def _load_m2_parquet_spu_totals() -> dict[UUID, tuple[int, int, int, float]]:
-    """Aggregate 28-day hierarchical SPU quantiles from trained M2 forecast parquet."""
+    """Aggregate 28-day hierarchical SPU quantiles from tracked JSON artifact or local parquet."""
+    if _M2_JSON_ARTIFACT_PATH.exists():
+        try:
+            raw = json.loads(_M2_JSON_ARTIFACT_PATH.read_text(encoding="utf-8"))
+            spus = raw.get("spus") if isinstance(raw, dict) else None
+            if isinstance(spus, dict) and spus:
+                result: dict[UUID, tuple[int, int, int, float]] = {}
+                for raw_pid, vals in spus.items():
+                    try:
+                        pid = UUID(str(raw_pid))
+                    except ValueError:
+                        continue
+                    q10 = max(0, int(vals.get("q10", 0)))
+                    q50 = max(q10, int(vals.get("q50", 0)))
+                    q90 = max(q50, int(vals.get("q90", 0)))
+                    yhat = round(max(0.0, float(vals.get("y_hat_28d", q50))), 2)
+                    result[pid] = (q10, q50, q90, yhat)
+                if result:
+                    return result
+        except (OSError, ValueError, TypeError):
+            pass
+
     if not _M2_PARQUET_PATH.exists():
         return {}
     try:
@@ -139,8 +163,17 @@ async def run_m2_forecast_batch(
         pid = r["product_id"]
         units_7d = int(r["units_sold_7d"])
         if pid in parquet_totals:
-            q10, q50, q90, y_hat_28d = parquet_totals[pid]
+            pq10, pq50, pq90, y_hat_28d = parquet_totals[pid]
             parquet_hits += 1
+            method = "m2_hierarchical_lgbm_krr_28d_parquet"
+            q10, q50, q90 = pq10, pq50, pq90
+            if units_7d > 0:
+                vq10, vq50, vq90 = compute_28d_velocity_quantiles(units_7d)
+                if vq50 > pq50:
+                    q50 = max(0, int(round(0.6 * vq50 + 0.4 * pq50)))
+                    q10 = min(q50, max(0, int(round(0.6 * vq10 + 0.4 * pq10))))
+                    q90 = max(q50, int(round(0.6 * vq90 + 0.4 * pq90)))
+                    method = "m2_hierarchical_lgbm_krr_blended_live_7d"
             payload = json.dumps(
                 {
                     "q10": q10,
@@ -154,8 +187,12 @@ async def run_m2_forecast_batch(
             )
             explanation = json.dumps(
                 {
-                    "method": "m2_hierarchical_lgbm_krr_28d_parquet",
-                    "source_artifact": _M2_PARQUET_PATH.name,
+                    "method": method,
+                    "source_artifact": (
+                        _M2_JSON_ARTIFACT_PATH.name
+                        if _M2_JSON_ARTIFACT_PATH.exists()
+                        else _M2_PARQUET_PATH.name
+                    ),
                     "units_sold_7d": units_7d,
                 },
                 ensure_ascii=False,
