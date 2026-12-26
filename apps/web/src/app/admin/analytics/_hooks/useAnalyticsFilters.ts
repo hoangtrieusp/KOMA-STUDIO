@@ -13,7 +13,7 @@ import {
 } from "@/lib/analytics/contracts";
 import {
   type AnalyticsPresetDays,
-  DEFAULT_DATASET_ANCHOR_DATE,
+  defaultAnalyticsAnchorDate,
   isValidIsoDate,
   presetToDateWindow,
   validateDateWindow,
@@ -36,7 +36,7 @@ export function useAnalyticsFilters(
   const searchParams = useSearchParams();
 
   const filters = useMemo<AnalyticsQueryFilters>(() => {
-    const defaults = presetToDateWindow(90, DEFAULT_DATASET_ANCHOR_DATE);
+    const defaults = presetToDateWindow(90, defaultAnalyticsAnchorDate());
     const rawStart = searchParams.get("start_date");
     const rawEnd = searchParams.get("end_date");
     const rawChannel = searchParams.get("channel");
@@ -93,14 +93,14 @@ export function useAnalyticsFilters(
 
   const applyPreset = useCallback(
     (days: AnalyticsPresetDays) => {
-      const window = presetToDateWindow(days, DEFAULT_DATASET_ANCHOR_DATE);
+      const window = presetToDateWindow(days, defaultAnalyticsAnchorDate());
       pushFilters({ ...filters, ...window });
     },
     [filters, pushFilters],
   );
 
   const resetFilters = useCallback(() => {
-    const window = presetToDateWindow(90, DEFAULT_DATASET_ANCHOR_DATE);
+    const window = presetToDateWindow(90, defaultAnalyticsAnchorDate());
     pushFilters({
       start_date: window.start_date,
       end_date: window.end_date,
