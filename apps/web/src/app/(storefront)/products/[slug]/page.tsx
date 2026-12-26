@@ -148,11 +148,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params;
   const result = await fetchProductSeoInfo(slug);
   if (result.status === "not_found") {
-    return {
-      title: "Không tìm thấy sản phẩm",
-      description: "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh tại KOMA STUDIO.",
-      robots: { index: false, follow: false },
-    };
+    notFound();
   }
   const info = result.status === "found" ? result.info : null;
   const displayName = info?.name || slug.replace(/-/g, " ");
