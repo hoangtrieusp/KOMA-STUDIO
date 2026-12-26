@@ -76,9 +76,7 @@ def mask_review_author(email: str | None, seed: str | None = None) -> str:
         surname = _VI_SURNAMES[digest % len(_VI_SURNAMES)]
         initial = _VI_INITIALS[(digest // len(_VI_SURNAMES)) % len(_VI_INITIALS)]
         return f"{surname} {initial}***"
-    if len(local) <= 2:
-        return f"{local[0]}***"
-    return f"{local[0]}***{local[-1]}"
+    return f"{local[:2]}***"
 
 
 def _is_repeated_phrase_spam(comment: str) -> bool:

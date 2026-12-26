@@ -25,8 +25,8 @@ def test_mask_review_author_replaces_uniform_kh_placeholder() -> None:
 
 
 def test_mask_review_author_handles_regular_and_missing_emails() -> None:
-    assert mask_review_author("minhanh98@gmail.com") == "m***8"
-    assert mask_review_author("ab@gmail.com") == "a***"
+    assert mask_review_author("minhanh98@gmail.com") == "mi***"
+    assert mask_review_author("nguyenvana@example.com") == "ng***"
     assert mask_review_author(None) == "Khách hàng"
 
 
