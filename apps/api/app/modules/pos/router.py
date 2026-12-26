@@ -18,6 +18,7 @@ from app.modules.pos.schemas import (
     PosExchangeResponse,
     PosOrderRequest,
     PosOrderResponse,
+    PosProductListResponse,
     PosScanResponse,
     ShiftSummaryResponse,
 )
@@ -49,6 +50,25 @@ _write_limit = create_rate_limiter(key_prefix="pos_write", max_requests=120, win
 )
 async def ping() -> ModulePingResponse:
     return service.get_ping_payload("pos")
+
+
+@router.get(
+    "/products",
+    operation_id="pos_list_products",
+    response_model=PosProductListResponse,
+    dependencies=[Depends(_scan_limit)],
+    responses=_ERR,
+)
+async def list_products(
+    pool: Pool,
+    user: Staff,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    warehouse_id: Annotated[UUID | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 12,
+) -> PosProductListResponse:
+    if warehouse_id is not None:
+        enforce_branch_scope(user, warehouse_id)
+    return await service.list_products(pool, user, q=q, warehouse_id=warehouse_id, limit=limit)
 
 
 @router.get(

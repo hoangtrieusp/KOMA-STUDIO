@@ -23,6 +23,7 @@ from app.modules.pos.schemas import (
     PosOrderLine,
     PosOrderRequest,
     PosOrderResponse,
+    PosProductListResponse,
     PosScanResponse,
     ShiftPayment,
     ShiftSummaryResponse,
@@ -112,7 +113,53 @@ def _stock_json(items: dict[UUID, int], warehouse_id: UUID) -> str:
     )
 
 
-# ------------------------------------------------------------- scan
+# ------------------------------------------------------------- scan & quick catalog
+async def list_products(
+    pool: asyncpg.Pool,
+    user: CurrentUser,
+    *,
+    q: str | None = None,
+    warehouse_id: UUID | None = None,
+    limit: int = 12,
+) -> PosProductListResponse:
+    async with pool.acquire() as conn:
+        if user.role == UserRole.SUPER_ADMIN and warehouse_id is None and user.branch_id is None:
+            wh = await repo.get_default_retail_warehouse(conn)
+            if wh is None:
+                raise_api_error(404, ErrorCode.NOT_FOUND, "No retail warehouse found")
+            branch_id = wh["id"]
+            branch_code = str(wh["code"])
+        else:
+            branch_id = resolve_branch(user, warehouse_id)
+            wh = await repo.get_warehouse_info(conn, branch_id)
+            branch_code = str(wh["code"]) if wh is not None else "BRANCH"
+
+        rows = await repo.search_branch_products(conn, branch_id, q=q, limit=limit)
+
+    return PosProductListResponse(
+        warehouse_id=branch_id,
+        warehouse_code=branch_code,
+        items=[
+            PosScanResponse(
+                id=row["id"],
+                sku=row["sku"],
+                ean13=row["ean13"],
+                color=row["color"],
+                size=row["size"],
+                list_price_vnd=int(row["list_price"]),
+                sale_price_vnd=int(row["sale_price"]),
+                product_id=row["product_id"],
+                product_slug=row["product_slug"],
+                product_name=row["product_name"],
+                image_key=row["image_key"],
+                warehouse_id=branch_id,
+                available_qty=int(row["available_qty"]),
+            )
+            for row in rows
+        ],
+    )
+
+
 async def scan(
     pool: asyncpg.Pool, user: CurrentUser, barcode: str, warehouse_id: UUID | None
 ) -> PosScanResponse:
