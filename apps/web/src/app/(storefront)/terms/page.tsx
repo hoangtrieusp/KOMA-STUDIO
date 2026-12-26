@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Điều khoản sử dụng & Giao dịch",
   description:
-    "Điều kiện giao dịch chung, vận chuyển, đồng kiểm, đổi trả 14 ngày và giải quyết khiếu nại theo Luật TMĐT 122/2025/QH15, Luật BVQLNTD 19/2023/QH15, NĐ 52/2013, NĐ 85/2021, NĐ 444/2026 và NĐ 254/2026/NĐ-CP tại KOMA STUDIO.",
+    "Điều kiện giao dịch chung, vận chuyển, đồng kiểm, đổi trả 14 ngày và giải quyết khiếu nại theo Luật TMĐT 122/2025/QH15, NĐ 248/2026/NĐ-CP, Luật BVQLNTD 19/2023/QH15, NĐ 70/2025/NĐ-CP, NĐ 330/2026/NĐ-CP, NĐ 444/2026 và NĐ 254/2026/NĐ-CP tại KOMA STUDIO.",
   alternates: { canonical: "/terms" },
 };
 
@@ -13,7 +13,7 @@ export default function TermsOfServicePage() {
     <main className="mx-auto w-full max-w-3xl px-4 py-10">
       <header className="border-b border-stone-200 pb-6">
         <p className="text-xs font-semibold tracking-wide text-stone-500 uppercase">
-          Luật TMĐT 122/2025/QH15 · Luật 19/2023/QH15 · NĐ 52/2013 &amp; NĐ 444/2026/NĐ-CP
+          Luật TMĐT 122/2025/QH15 · NĐ 248/2026/NĐ-CP · Luật 19/2023/QH15 · NĐ 444/2026/NĐ-CP
         </p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
           Điều khoản sử dụng &amp; Giao dịch
@@ -27,7 +27,7 @@ export default function TermsOfServicePage() {
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-stone-700">
         <section id="operator">
           <h2 className="text-base font-semibold text-stone-900">
-            1. Thông tin đơn vị vận hành (Điều 29 NĐ 52/2013/NĐ-CP)
+            1. Thông tin đơn vị vận hành (Luật TMĐT 122/2025/QH15 &amp; NĐ 248/2026/NĐ-CP)
           </h2>
           <ul className="mt-2 list-disc space-y-1 pl-5">
             <li>
@@ -67,7 +67,7 @@ export default function TermsOfServicePage() {
 
         <section id="shipping">
           <h2 className="text-base font-semibold text-stone-900">
-            3. Chính sách vận chuyển, giao nhận &amp; đồng kiểm (Điều 33 NĐ 52/2013)
+            3. Chính sách vận chuyển, giao nhận &amp; đồng kiểm (NĐ 248/2026/NĐ-CP)
           </h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li>
@@ -92,7 +92,7 @@ export default function TermsOfServicePage() {
 
         <section id="returns">
           <h2 className="text-base font-semibold text-stone-900">
-            4. Chính sách đổi trả 14 ngày &amp; hoàn tiền (Điều 32 NĐ 52/2013)
+            4. Chính sách đổi trả 14 ngày &amp; hoàn tiền (Luật 19/2023/QH15 &amp; NĐ 248/2026/NĐ-CP)
           </h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li>
@@ -115,7 +115,7 @@ export default function TermsOfServicePage() {
 
         <section id="receipt">
           <h2 className="text-base font-semibold text-stone-900">
-            5. Chứng từ điện tử nội bộ &amp; Hóa đơn GTGT (Nghị định 254/2026/NĐ-CP)
+            5. Chứng từ điện tử nội bộ &amp; Hóa đơn GTGT (NĐ 70/2025/NĐ-CP &amp; NĐ 254/2026/NĐ-CP)
           </h2>
           <p className="mt-2">
             Sau khi thanh toán được xác thực, KOMA STUDIO phát hành biên lai điện tử PDF có chữ ký
@@ -124,7 +124,8 @@ export default function TermsOfServicePage() {
               /verify
             </Link>
             . Biên lai này là <strong>chứng từ giao dịch điện tử nội bộ</strong>, không thay thế hóa
-            đơn GTGT có mã của Cơ quan Thuế theo <strong>Nghị định 254/2026/NĐ-CP</strong>.
+            đơn GTGT có mã của Cơ quan Thuế theo <strong>Nghị định 70/2025/NĐ-CP</strong> và{" "}
+            <strong>Nghị định 254/2026/NĐ-CP</strong>.
           </p>
           <p className="mt-2">
             Trường hợp vận hành thương mại cần xuất hóa đơn điện tử hợp pháp, khách hàng vui lòng
@@ -140,7 +141,7 @@ export default function TermsOfServicePage() {
 
         <section id="complaints">
           <h2 className="text-base font-semibold text-stone-900">
-            6. Quy trình tiếp nhận &amp; giải quyết khiếu nại (Luật 19/2023/QH15 &amp; NĐ 444/2026/NĐ-CP)
+            6. Quy trình tiếp nhận &amp; giải quyết khiếu nại (Luật 19/2023/QH15, NĐ 330/2026 &amp; NĐ 444/2026/NĐ-CP)
           </h2>
           <p className="mt-2">
             Mọi phản ánh về chất lượng sản phẩm, giao nhận, thanh toán hoặc dịch vụ tại quầy được
@@ -149,9 +150,11 @@ export default function TermsOfServicePage() {
             <strong>24 giờ</strong> và phản hồi phương án giải quyết tối đa trong{" "}
             <strong>05 ngày làm việc</strong> theo{" "}
             <strong>Luật Bảo vệ quyền lợi người tiêu dùng 19/2023/QH15</strong>,{" "}
-            <strong>Luật Thương mại điện tử 122/2025/QH15</strong> (hiệu lực 01/07/2026) và{" "}
-            <strong>Nghị định 444/2026/NĐ-CP</strong> (hiệu lực 01/02/2027). Dữ liệu giao dịch điện
-            tử được lưu trữ tối thiểu 03 năm để phục vụ đối soát và giải quyết tranh chấp.
+            <strong>Luật Thương mại điện tử 122/2025/QH15</strong> (hiệu lực 01/07/2026),{" "}
+            <strong>Nghị định 248/2026/NĐ-CP</strong>,{" "}
+            <strong>Nghị định 330/2026/NĐ-CP</strong> (chế tài an ninh mạng &amp; dữ liệu cá nhân)
+            và <strong>Nghị định 444/2026/NĐ-CP</strong> (hiệu lực 01/02/2027). Dữ liệu giao dịch
+            điện tử được lưu trữ tối thiểu 03 năm để phục vụ đối soát và giải quyết tranh chấp.
           </p>
         </section>
 
