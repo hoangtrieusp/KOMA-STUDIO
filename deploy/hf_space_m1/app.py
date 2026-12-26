@@ -6,6 +6,7 @@ import asyncio
 import hmac
 import os
 import time
+import unicodedata
 from contextlib import asynccontextmanager
 from io import BytesIO
 from typing import Annotated, Any
@@ -190,8 +191,23 @@ def _preprocess_image(raw: bytes, image_size: tuple[int, int] = DEFAULT_IMAGE_SI
     with Image.open(BytesIO(raw)) as img:
         if img.format not in ("JPEG", "PNG", "WEBP"):
             raise HTTPException(status_code=415, detail="Unsupported image format")
-        rgb = ImageOps.exif_transpose(img).convert("RGB")
-        resized = ImageOps.fit(rgb, image_size, method=Image.Resampling.BICUBIC)
+        oriented = ImageOps.exif_transpose(img)
+        if oriented.mode in ("RGBA", "LA") or (
+            oriented.mode == "P" and "transparency" in oriented.info
+        ):
+            rgba = oriented.convert("RGBA")
+            canvas = Image.new("RGB", rgba.size, (255, 255, 255))
+            canvas.paste(rgba, mask=rgba.getchannel("A"))
+            rgb = canvas
+        else:
+            rgb = oriented.convert("RGB")
+        # Letterbox pad preserves full garment silhouette (sleeves, hems, collars).
+        resized = ImageOps.pad(
+            rgb,
+            image_size,
+            method=Image.Resampling.BICUBIC,
+            color=(255, 255, 255),
+        )
         arr = np.asarray(resized, dtype=np.float32) / 255.0
         chw = np.transpose(arr, (2, 0, 1))
         norm = (chw - SIGLIP_MEAN) / SIGLIP_STD
@@ -210,7 +226,8 @@ async def encode_text(payload: TextEncodeRequest) -> EmbeddingResponse:
         tok = _STATE["tokenizer"]
         sess = _STATE["text_sess"]
         seq_len = int(_STATE["text_seq_len"])
-        enc = tok.encode(payload.text.strip())
+        normalized_text = unicodedata.normalize("NFC", payload.text.strip())
+        enc = tok.encode(normalized_text)
         ids = enc.ids[:seq_len] + [0] * max(0, seq_len - len(enc.ids))
         input_ids = np.array([ids], dtype=np.int64)
         input_name = sess.get_inputs()[0].name

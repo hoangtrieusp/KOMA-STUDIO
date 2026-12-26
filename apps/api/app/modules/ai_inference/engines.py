@@ -11,7 +11,9 @@ import importlib
 import json
 import logging
 import math
-from datetime import UTC, datetime
+import re
+import unicodedata
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
@@ -31,6 +33,31 @@ from app.modules.ai_inference.schemas import (
 )
 
 logger = logging.getLogger(__name__)
+
+_VN_TZ = timezone(timedelta(hours=7))
+
+_VI_REVIEW_TEENCODE: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(ko|k|khong)\b", re.IGNORECASE), "không"),
+    (re.compile(r"\bsz\b", re.IGNORECASE), "size"),
+    (re.compile(r"\b(đc|dc)\b", re.IGNORECASE), "được"),
+    (re.compile(r"\bsp\b", re.IGNORECASE), "sản phẩm"),
+    (re.compile(r"\bnhìu\b", re.IGNORECASE), "nhiều"),
+    (re.compile(r"\bbt\b", re.IGNORECASE), "bình thường"),
+    (re.compile(r"\b(okla|oke|okie)\b", re.IGNORECASE), "ổn"),
+)
+
+_VI_NEGATION_RE = re.compile(
+    r"(?:^|[\s,.;:!?])(không|chưa|chẳng|chả|đâu có|không hề|chưa hề)\s*$",
+    re.IGNORECASE,
+)
+
+
+def normalize_vi_review_text(text: str) -> str:
+    """Normalize Vietnamese review text (Unicode NFC + fashion teencode expansion)."""
+    norm = unicodedata.normalize("NFC", text)
+    for pat, repl in _VI_REVIEW_TEENCODE:
+        norm = pat.sub(repl, norm)
+    return norm
 
 MONDRIAN_THRESHOLDS: dict[FraudChannel, float] = {
     "POS": 0.17043754672160247,
@@ -56,7 +83,7 @@ ABSA_DET_THRESHOLDS: dict[AspectKey, float] = {
 _ASPECT_KEYWORDS: dict[AspectKey, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "chat_lieu": (
         ("vải đẹp", "chất mịn", "mát", "dày dặn", "cotton", "mềm", "xịn"),
-        ("vải mỏng", "xù lông", "nóng", "thô", "rách", "chất xấu", "nhăn"),
+        ("vải mỏng", "mỏng", "xù lông", "nóng", "thô", "rách", "chất xấu", "nhăn"),
     ),
     "kieu_dang": (
         ("form đẹp", "đẹp", "chuẩn form", "tôn dáng", "sang", "y hình", "xinh"),
@@ -224,9 +251,18 @@ def score_fraud_fallback_rules(
 
 def predict_absa_fallback_lexicon(text: str) -> tuple[list[AspectPrediction], bool]:
     """Deterministic Vietnamese lexicon fallback for M5 5-aspect ABSA + XAI spans."""
-    lowered = text.lower()
+    normalized = normalize_vi_review_text(text)
+    lowered = normalized.lower()
     predictions: list[AspectPrediction] = []
     has_uncertainty = False
+
+    def _find_negation_start(match_idx: int) -> int | None:
+        window_start = max(0, match_idx - 22)
+        prefix = lowered[window_start:match_idx]
+        m = _VI_NEGATION_RE.search(prefix)
+        if not m:
+            return None
+        return window_start + m.start(1)
 
     for aspect in ABSA_ASPECTS:
         pos_words, neg_words = _ASPECT_KEYWORDS[aspect]
@@ -236,26 +272,48 @@ def predict_absa_fallback_lexicon(text: str) -> tuple[list[AspectPrediction], bo
         for kw in pos_words:
             idx = lowered.find(kw)
             if idx != -1:
-                pos_hits.append(
-                    RationaleSpan(
-                        text=text[idx : idx + len(kw)],
-                        char_start=idx,
-                        char_end=idx + len(kw),
-                        weight=0.85,
+                neg_start = _find_negation_start(idx)
+                if neg_start is not None:
+                    neg_hits.append(
+                        RationaleSpan(
+                            text=normalized[neg_start : idx + len(kw)],
+                            char_start=neg_start,
+                            char_end=idx + len(kw),
+                            weight=-0.85,
+                        )
                     )
-                )
+                else:
+                    pos_hits.append(
+                        RationaleSpan(
+                            text=normalized[idx : idx + len(kw)],
+                            char_start=idx,
+                            char_end=idx + len(kw),
+                            weight=0.85,
+                        )
+                    )
 
         for kw in neg_words:
             idx = lowered.find(kw)
             if idx != -1:
-                neg_hits.append(
-                    RationaleSpan(
-                        text=text[idx : idx + len(kw)],
-                        char_start=idx,
-                        char_end=idx + len(kw),
-                        weight=-0.85,
+                neg_start = _find_negation_start(idx)
+                if neg_start is not None:
+                    pos_hits.append(
+                        RationaleSpan(
+                            text=normalized[neg_start : idx + len(kw)],
+                            char_start=neg_start,
+                            char_end=idx + len(kw),
+                            weight=0.80,
+                        )
                     )
-                )
+                else:
+                    neg_hits.append(
+                        RationaleSpan(
+                            text=normalized[idx : idx + len(kw)],
+                            char_start=idx,
+                            char_end=idx + len(kw),
+                            weight=-0.85,
+                        )
+                    )
 
         pol_probs: dict[Literal["NEG", "NEU", "POS"], float]
         if pos_hits and neg_hits:
@@ -341,9 +399,10 @@ class M3RecsysEngine:
         stage3 = (
             json.loads(stage3_path.read_text(encoding="utf-8"))
             if stage3_path.exists()
-            else {"lambda_mmr": 0.95, "top_m": 40}
+            else {"lambda_mmr": 0.80, "top_m": 40}
         )
-        self.lambda_mmr = float(stage3.get("lambda_mmr", 0.95))
+        # Cap lambda_mmr at 0.80 so MMR meaningfully penalizes near-duplicate silhouettes.
+        self.lambda_mmr = min(float(stage3.get("lambda_mmr", 0.80)), 0.80)
         self.top_m = int(stage3.get("top_m", 40))
 
         with np.load(bundle_dir / "stage1_matrices.npz", allow_pickle=False) as s1:
@@ -539,7 +598,8 @@ class M4FraudOnnxEngine:
         discount_amount_vnd: int,
         rolling_features: dict[str, float],
     ) -> dict[str, float]:
-        now = datetime.now(UTC)
+        # Use Vietnam local time (UTC+7) so daytime/nighttime & weekend fraud features match VN ops.
+        now = datetime.now(_VN_TZ)
         discount_ratio = (discount_amount_vnd / subtotal_vnd) if subtotal_vnd > 0 else 0.0
         base: dict[str, float] = {
             k: float(v) for k, v in self.cohort_baselines.get(head, {}).items()
@@ -664,27 +724,45 @@ class M4FraudOnnxEngine:
             score = max(onnx_score, guard_score)
             is_anomaly = score >= threshold
 
-            contribs: list[FraudFeatureContribution] = []
+            # Compute per-feature standardized deviation vs cohort baseline for real XAI ranking.
+            baselines = self.cohort_baselines.get(head, {})
+            raw_deltas: list[tuple[str, float, float]] = []
             for name in feat_names:
+                if name not in rolling_features and name not in (
+                    "discount_ratio",
+                    "subtotal_vnd",
+                    "discount_amount",
+                ):
+                    continue
                 val = float(fmap.get(name, 0.0))
-                if name in rolling_features and val != 0.0:
-                    contribs.append(
-                        FraudFeatureContribution(
-                            feature=name,
-                            value=round(val, 4),
-                            contribution=round(min(0.99, abs(score * 0.5)), 4),
-                            direction="increase_risk" if is_anomaly else "decrease_risk",
-                        )
-                    )
-            if not contribs and fmap.get("discount_ratio", 0.0) > 0:
+                base_val = float(baselines.get(name, 0.0))
+                scale = max(abs(base_val), 1.0)
+                rel_dev = (val - base_val) / scale
+                if abs(rel_dev) > 1e-4 and val != 0.0:
+                    raw_deltas.append((name, val, rel_dev))
+
+            raw_deltas.sort(key=lambda item: abs(item[2]), reverse=True)
+            total_dev = sum(abs(d) for _, _, d in raw_deltas[:5]) or 1.0
+            contribs: list[FraudFeatureContribution] = []
+            for name, val, rel_dev in raw_deltas[:5]:
+                weight = round(min(0.99, max(0.01, (abs(rel_dev) / total_dev) * score)), 4)
                 contribs.append(
                     FraudFeatureContribution(
-                        feature="discount_ratio",
-                        value=round(fmap["discount_ratio"], 4),
-                        contribution=round(min(0.99, score * 0.4), 4),
-                        direction="increase_risk" if is_anomaly else "decrease_risk",
+                        feature=name,
+                        value=round(val, 4),
+                        contribution=weight,
+                        direction="increase_risk" if rel_dev > 0 else "decrease_risk",
                     )
                 )
+
+            # Domain-bound OOD check for extreme inputs outside training distribution.
+            is_ood = bool(
+                subtotal_vnd > 50_000_000
+                or fmap.get("discount_ratio", 0.0) > 0.85
+                or float(rolling_features.get("user_orders_10m", 0.0)) >= 10.0
+                or float(rolling_features.get("order_disc_peer_zscore", 0.0)) >= 8.0
+                or float(rolling_features.get("ip_prior_orders_30d", 0.0)) >= 50.0
+            )
 
             if head == "cod_refusal_ring":
                 reason_vi = (
@@ -711,7 +789,7 @@ class M4FraudOnnxEngine:
                     score=round(score, 4),
                     threshold_used=threshold,
                     is_anomaly=is_anomaly,
-                    is_ood=False,
+                    is_ood=is_ood,
                     severity=_severity_from_score(score, threshold),
                     reason_vi=reason_vi,
                     top_features=contribs[:5],
@@ -748,7 +826,8 @@ class M5AbsaOnnxEngine:
 
     def predict(self, text: str) -> tuple[list[AspectPrediction], bool]:
         np = importlib.import_module("numpy")
-        enc = self.tokenizer.encode(text)
+        normalized_text = normalize_vi_review_text(text)
+        enc = self.tokenizer.encode(normalized_text)
         ids = np.array([enc.ids], dtype=np.int64)
         mask = np.array([enc.attention_mask], dtype=np.int64)
         raw_out = self.session.run(None, {"input_ids": ids, "attention_mask": mask})
@@ -791,18 +870,37 @@ class M5AbsaOnnxEngine:
             rationales: list[RationaleSpan] = []
             if sentiment != "NONE":
                 t_scores = token_scores[0, i, :, class_id]
-                scored_spans: list[tuple[float, int, int, str]] = []
+                raw_tokens: list[tuple[int, int, float]] = []
                 for tok_idx, (c_start, c_end) in enumerate(enc.offsets):
                     if c_end <= c_start:
                         continue
-                    snippet = text[c_start:c_end].strip()
-                    if not snippet or len(snippet) < 2:
+                    snippet = normalized_text[c_start:c_end].strip()
+                    if not snippet:
                         continue
-                    w = float(t_scores[tok_idx])
-                    scored_spans.append((w, int(c_start), int(c_end), snippet))
-                scored_spans.sort(key=lambda item: abs(item[0]), reverse=True)
+                    raw_tokens.append((int(c_start), int(c_end), float(t_scores[tok_idx])))
+
+                # Merge contiguous subwords into full Vietnamese words/phrases.
+                merged_spans: list[tuple[float, int, int, str]] = []
+                for c_start, c_end, w in raw_tokens:
+                    if merged_spans and c_start <= merged_spans[-1][2]:
+                        prev_w, prev_s, prev_e, _ = merged_spans[-1]
+                        new_e = max(prev_e, c_end)
+                        new_w = prev_w if abs(prev_w) >= abs(w) else w
+                        merged_spans[-1] = (
+                            new_w,
+                            prev_s,
+                            new_e,
+                            normalized_text[prev_s:new_e].strip(),
+                        )
+                    else:
+                        merged_spans.append(
+                            (w, c_start, c_end, normalized_text[c_start:c_end].strip())
+                        )
+
+                merged_spans = [sp for sp in merged_spans if len(sp[3]) >= 2]
+                merged_spans.sort(key=lambda item: abs(item[0]), reverse=True)
                 seen_ranges: set[tuple[int, int]] = set()
-                for w, c_start, c_end, snippet in scored_spans:
+                for w, c_start, c_end, snippet in merged_spans:
                     if (c_start, c_end) in seen_ranges:
                         continue
                     seen_ranges.add((c_start, c_end))

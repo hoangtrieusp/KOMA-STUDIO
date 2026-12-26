@@ -133,7 +133,8 @@ async def get_product_store_availability(slug: str, pool: Pool) -> ProductStoreA
     response_model=list[CategoryOut],
     responses={503: {"model": ErrorEnvelope}},
 )
-async def list_categories(pool: Pool) -> list[CategoryOut]:
+async def list_categories(response: Response, pool: Pool) -> list[CategoryOut]:
+    response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=600"
     return await service.list_categories(pool)
 
 

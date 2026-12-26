@@ -2,6 +2,7 @@
 
 import math
 import re
+import time
 
 import asyncpg
 from koma_contracts import ErrorCode
@@ -61,6 +62,14 @@ _DEFAULT_RETURN_POLICY = (
 )
 _LOW_STOCK_THRESHOLD = 4
 _EARTH_RADIUS_KM = 6371.0088
+_CATALOG_LIST_TTL_SEC = 60.0
+_CATALOG_LIST_MAX_ENTRIES = 64
+_CATALOG_LIST_CACHE: dict[tuple[object, ...], tuple[float, ProductListResponse]] = {}
+
+
+def clear_catalog_cache() -> None:
+    """Clear in-process catalog list cache (used by tests or admin catalog writes)."""
+    _CATALOG_LIST_CACHE.clear()
 
 
 def get_ping_payload(module_name: str) -> ModulePingResponse:
@@ -192,6 +201,22 @@ async def list_products(
     colors = _split_csv_filter(color, lower=True)
     sizes = _split_csv_filter(size, lower=True)
 
+    cache_key: tuple[object, ...] = (
+        (q or "").strip().lower(),
+        tuple(categories) if categories else (),
+        tuple(colors) if colors else (),
+        tuple(sizes) if sizes else (),
+        min_price_vnd,
+        max_price_vnd,
+        sort,
+        page,
+        page_size,
+    )
+    now = time.monotonic()
+    cached = _CATALOG_LIST_CACHE.get(cache_key)
+    if cached is not None and cached[0] > now:
+        return cached[1]
+
     async with pool.acquire() as conn:
         rows = await repo.list_products(
             conn,
@@ -221,7 +246,11 @@ async def list_products(
         for r in rows
     ]
     total = int(rows[0]["total"]) if rows else 0
-    return ProductListResponse(items=items, total=total, page=page, page_size=page_size)
+    result = ProductListResponse(items=items, total=total, page=page, page_size=page_size)
+    if len(_CATALOG_LIST_CACHE) >= _CATALOG_LIST_MAX_ENTRIES:
+        _CATALOG_LIST_CACHE.clear()
+    _CATALOG_LIST_CACHE[cache_key] = (now + _CATALOG_LIST_TTL_SEC, result)
+    return result
 
 
 async def get_product(pool: asyncpg.Pool, slug: str) -> ProductDetail:
