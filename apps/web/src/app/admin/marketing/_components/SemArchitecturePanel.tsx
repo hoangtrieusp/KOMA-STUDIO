@@ -52,12 +52,14 @@ export function SemArchitecturePanel() {
   const [displayPath1, setDisplayPath1] = useState("ao-khoac-nam");
   const [displayPath2, setDisplayPath2] = useState("toi-gian");
 
-  // Layer 06: Interactive tracking & ROAS estimator
+  // Layer 06: Interactive tracking & ROAS estimator (Slide 20: CTR, CPC, CVR, CPA, ROAS)
+  const [impressions, setImpressions] = useState(25000);
   const [clicks, setClicks] = useState(1200);
   const [conversions, setConversions] = useState(32);
   const [adSpend, setAdSpend] = useState(7200000);
   const [revenue, setRevenue] = useState(27200000);
 
+  const ctr = impressions > 0 ? (clicks / impressions) * 100 : 0;
   const cvr = clicks > 0 ? (conversions / clicks) * 100 : 0;
   const cpc = clicks > 0 ? adSpend / clicks : 0;
   const cpa = conversions > 0 ? adSpend / conversions : 0;
@@ -65,11 +67,12 @@ export function SemArchitecturePanel() {
 
   // Layer 05: Message match check
   const keywordFocus = "áo khoác nam";
-  const landingPath = "/collections/ao-khoac-nam";
+  const landingPath = "/products?category=ao-khoac";
   const headlineMatchesKeyword = `${headline1} ${headline2} ${headline3}`
     .toLowerCase()
     .includes(keywordFocus);
-  const pathMatchesKeyword = landingPath.includes("ao-khoac-nam");
+  const pathMatchesKeyword =
+    landingPath.startsWith("/products") && landingPath.includes("ao-khoac");
 
   return (
     <section className="space-y-4">
@@ -331,7 +334,18 @@ export function SemArchitecturePanel() {
                   06 | Tracking &amp; Mô phỏng ROAS
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  <label className="block">
+                    <span className="text-stone-600">Lượt hiển thị (Impr.)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={500}
+                      value={impressions}
+                      onChange={(e) => setImpressions(Math.max(0, Number(e.target.value) || 0))}
+                      className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
+                    />
+                  </label>
                   <label className="block">
                     <span className="text-stone-600">Lượt nhấp (Clicks)</span>
                     <input
@@ -363,7 +377,7 @@ export function SemArchitecturePanel() {
                       className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
                     />
                   </label>
-                  <label className="block">
+                  <label className="block sm:col-span-2">
                     <span className="text-stone-600">Doanh thu ghi nhận (VND)</span>
                     <input
                       type="number"
@@ -376,7 +390,11 @@ export function SemArchitecturePanel() {
                   </label>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  <div className="rounded-lg border border-stone-200 bg-white p-2.5">
+                    <p className="text-[10px] text-stone-500">CTR</p>
+                    <p className="mt-0.5 text-sm font-semibold text-stone-900">{ctr.toFixed(2)}%</p>
+                  </div>
                   <div className="rounded-lg border border-stone-200 bg-white p-2.5">
                     <p className="text-[10px] text-stone-500">CVR</p>
                     <p className="mt-0.5 text-sm font-semibold text-stone-900">{cvr.toFixed(2)}%</p>

@@ -16,13 +16,13 @@ const TECHNICAL_SEO: SeoChecklistItem[] = [
   },
   {
     label: "Robots.ts tách quyền crawler AI Search 2026",
-    detail: "Dự kiến hoàn thiện trong Đợt 20 (cho phép OAI-SearchBot, PerplexityBot theo chính sách).",
-    status: "next",
+    detail: "Đã triển khai live tại /robots.txt (cho phép crawler công khai và chặn tuyến nội bộ /admin, /pos, /cart).",
+    status: "done",
   },
   {
     label: "Tệp /llms.txt hướng dẫn bot AI trích dẫn chính xác",
-    detail: "Tóm tắt danh mục, chính sách đổi trả 14 ngày, freeship 500.000đ và kênh liên hệ.",
-    status: "next",
+    detail: "Đã triển khai live tại /llms.txt: tóm tắt danh mục, chính sách đổi trả 14 ngày, freeship 500.000đ và kênh liên hệ.",
+    status: "done",
   },
 ];
 
@@ -39,8 +39,8 @@ const ON_PAGE_AND_SCHEMA: SeoChecklistItem[] = [
   },
   {
     label: "ProductGroup + hasVariant & OnlineStore schema",
-    detail: "Dự kiến Đợt 20: gắn biến thể màu/size, chính sách đổi trả và giao hàng trực tiếp vào JSON-LD.",
-    status: "next",
+    detail: "Đã triển khai live trên PDP & Storefront: gắn biến thể màu/size, BreadcrumbList, Article và chính sách đổi trả vào JSON-LD.",
+    status: "done",
   },
 ];
 
