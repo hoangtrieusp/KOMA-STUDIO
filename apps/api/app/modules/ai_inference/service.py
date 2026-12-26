@@ -62,6 +62,13 @@ _VI_SEARCH_TEENCODE: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bsm\b", re.IGNORECASE), "sơ mi"),
 )
 
+_MALE_QUERY_RE = re.compile(r"\b(nam|cho nam|men|man|male|boy|phái mạnh)\b", re.IGNORECASE)
+_FEMALE_QUERY_RE = re.compile(r"\b(nữ|cho nữ|women|woman|female|girl|phái đẹp)\b", re.IGNORECASE)
+_MALE_PROD_RE = re.compile(r"\bnam\b", re.IGNORECASE)
+_FEMALE_PROD_RE = re.compile(r"\b(nữ|đầm|chân váy)\b", re.IGNORECASE)
+_UNISEX_PROD_RE = re.compile(r"\bunisex\b", re.IGNORECASE)
+_M1_GENDER_EXACT_RRF_BOOST = 0.012
+
 
 def normalize_vi_search_query(raw: str) -> str:
     """Apply Unicode NFC and lightweight Vietnamese fashion teencode normalization."""
@@ -71,26 +78,67 @@ def normalize_vi_search_query(raw: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def extract_gender_intent(query: str) -> str | None:
+    """Detect explicit gendered fashion intent ('male' or 'female') from a query."""
+    has_male = bool(_MALE_QUERY_RE.search(query))
+    has_female = bool(_FEMALE_QUERY_RE.search(query))
+    if has_male and not has_female:
+        return "male"
+    if has_female and not has_male:
+        return "female"
+    return None
+
+
+def infer_product_gender(name: str, category_slug: str | None = None) -> str:
+    """Infer product gender ('male', 'female', or 'unisex') from canonical PIM name."""
+    if _UNISEX_PROD_RE.search(name):
+        return "unisex"
+    if _MALE_PROD_RE.search(name):
+        return "male"
+    if _FEMALE_PROD_RE.search(name):
+        return "female"
+    if category_slug and any(k in category_slug.lower() for k in ("dam", "vay")):
+        return "female"
+    return "unisex"
+
+
+def _is_gender_compatible(product_gender: str, target_gender: str | None) -> bool:
+    if target_gender is None:
+        return True
+    if target_gender == "male":
+        return product_gender != "female"
+    if target_gender == "female":
+        return product_gender != "male"
+    return True
+
+
 def _fuse_rrf_hits(
     vec_rows: list[asyncpg.Record],
     lex_rows: list[asyncpg.Record],
     *,
     limit: int,
     min_similarity: float = _M1_MIN_SEMANTIC_SIMILARITY,
+    target_gender: str | None = None,
 ) -> list[SearchProductHit]:
-    """Reciprocal Rank Fusion (RRF) of thresholded pgvector hits and lexical hits."""
+    """Reciprocal Rank Fusion (RRF) with hard gender filtering & soft exact-gender boost."""
     filtered_vec = [r for r in vec_rows if float(r["similarity"]) >= min_similarity]
     rrf_scores: dict[UUID, float] = {}
     best_row: dict[UUID, asyncpg.Record] = {}
     best_sim: dict[UUID, float] = {}
 
     for rank, r in enumerate(filtered_vec, start=1):
+        prod_gender = infer_product_gender(str(r["name"]), r["category_slug"])
+        if not _is_gender_compatible(prod_gender, target_gender):
+            continue
         pid = r["product_id"]
         rrf_scores[pid] = rrf_scores.get(pid, 0.0) + 1.0 / (_M1_RRF_K + rank)
         best_row[pid] = r
         best_sim[pid] = float(r["similarity"])
 
     for rank, r in enumerate(lex_rows, start=1):
+        prod_gender = infer_product_gender(str(r["name"]), r["category_slug"])
+        if not _is_gender_compatible(prod_gender, target_gender):
+            continue
         pid = r["product_id"]
         rrf_scores[pid] = rrf_scores.get(pid, 0.0) + 1.0 / (_M1_RRF_K + rank)
         if pid not in best_row:
@@ -99,6 +147,11 @@ def _fuse_rrf_hits(
         else:
             # Blend lexical exactness boost while keeping similarity in [0, 1].
             best_sim[pid] = min(1.0, max(best_sim[pid], best_sim[pid] + 0.08))
+
+    if target_gender is not None:
+        for pid, row in best_row.items():
+            if infer_product_gender(str(row["name"]), row["category_slug"]) == target_gender:
+                rrf_scores[pid] += _M1_GENDER_EXACT_RRF_BOOST
 
     ordered_ids = sorted(rrf_scores, key=lambda pid: (-rrf_scores[pid], -best_sim[pid]))[:limit]
     return [
@@ -149,21 +202,28 @@ async def run_semantic_search(
 ) -> SearchResponse:
     started = time.perf_counter()
     normalized_query = normalize_vi_search_query(payload.query)
+    target_gender = extract_gender_intent(normalized_query)
+    fetch_limit = max(payload.limit * 4, 48) if target_gender else max(payload.limit * 2, 24)
     try:
         vec = await hf_client.encode_text(normalized_query)
         async with pool.acquire() as conn:
             repo = AIInferenceRepo(conn)
             vec_rows = await repo.match_products_pgvector(
                 embedding=vec,
-                limit=max(payload.limit * 2, 24),
+                limit=fetch_limit,
                 category_slug=payload.category_slug,
             )
             lex_rows = await repo.search_products_lexical(
                 query=normalized_query,
-                limit=payload.limit,
+                limit=fetch_limit,
                 category_slug=payload.category_slug,
             )
-        hits = _fuse_rrf_hits(vec_rows, lex_rows, limit=payload.limit)
+        hits = _fuse_rrf_hits(
+            vec_rows,
+            lex_rows,
+            limit=payload.limit,
+            target_gender=target_gender,
+        )
         return SearchResponse(
             search_mode="vector_pgvector",
             degraded=False,
@@ -175,14 +235,29 @@ async def run_semantic_search(
             repo = AIInferenceRepo(conn)
             rows = await repo.search_products_lexical(
                 query=normalized_query,
-                limit=payload.limit,
+                limit=fetch_limit,
                 category_slug=payload.category_slug,
+            )
+        filtered_rows = [
+            r
+            for r in rows
+            if _is_gender_compatible(
+                infer_product_gender(str(r["name"]), r["category_slug"]),
+                target_gender,
+            )
+        ]
+        if target_gender is not None:
+            filtered_rows.sort(
+                key=lambda r: (
+                    infer_product_gender(str(r["name"]), r["category_slug"]) != target_gender,
+                    -float(r["similarity"]),
+                )
             )
         return SearchResponse(
             search_mode="lexical_fallback",
             degraded=True,
             fallback_reason=exc.reason,
-            items=_rows_to_hits(rows),
+            items=_rows_to_hits(filtered_rows[: payload.limit]),
             latency_ms=round((time.perf_counter() - started) * 1000.0, 2),
         )
 
