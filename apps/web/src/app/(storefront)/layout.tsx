@@ -46,10 +46,39 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
       <footer className="border-t border-neutral-200 bg-white">
         <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-8 text-sm sm:grid-cols-3">
           <div>
-            <p className="font-semibold">KOMA STUDIO</p>
-            <p className="mt-1 text-xs text-neutral-600">
-              Thời trang & phụ kiện đa kênh — TP. Hồ Chí Minh và Hà Nội.
+            <p className="font-semibold text-neutral-900">KOMA STUDIO</p>
+            <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+              Đơn vị vận hành: <strong>CÔNG TY TNHH THỜI TRANG KOMA STUDIO</strong> (Hệ thống mô
+              phỏng TMĐT đa kênh ECOM430984).
             </p>
+            <ul className="mt-2 space-y-1 text-xs text-neutral-600">
+              <li>Trụ sở: 245 Võ Văn Ngân, P. Linh Chiểu, TP. Thủ Đức, TP. Hồ Chí Minh</li>
+              <li>
+                Hotline CSKH &amp; Khiếu nại:{" "}
+                <a href="tel:1900636899" className="font-medium text-neutral-900 hover:underline">
+                  1900 636 899
+                </a>{" "}
+                (08:30 – 21:30)
+              </li>
+              <li>
+                Email CSKH:{" "}
+                <a
+                  href="mailto:cskh@komastudio.vn"
+                  className="font-medium text-neutral-900 hover:underline"
+                >
+                  cskh@komastudio.vn
+                </a>
+              </li>
+              <li>
+                Bảo vệ dữ liệu cá nhân:{" "}
+                <a
+                  href="mailto:privacy@komastudio.vn"
+                  className="font-medium text-neutral-900 hover:underline"
+                >
+                  privacy@komastudio.vn
+                </a>
+              </li>
+            </ul>
           </div>
           <div>
             <p className="text-xs font-semibold tracking-wide text-neutral-600 uppercase">
@@ -68,7 +97,7 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
               </li>
               <li>
                 <Link href="/stores" className="hover:text-neutral-900 hover:underline">
-                  Hệ thống cửa hàng
+                  Hệ thống cửa hàng (TP.HCM &amp; Hà Nội)
                 </Link>
               </li>
               <li>
@@ -90,12 +119,27 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
           </div>
           <div>
             <p className="text-xs font-semibold tracking-wide text-neutral-600 uppercase">
-              Pháp lý &amp; Quyền riêng tư
+              Chính sách &amp; Pháp lý (NĐ 52/85 · Luật 91/2025)
             </p>
             <p className="mt-2 text-xs text-neutral-600">
-              Dữ liệu cá nhân được xử lý theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15.
+              Dữ liệu cá nhân được bảo vệ theo Luật 91/2025/QH15 &amp; NĐ 356/2025/NĐ-CP.
             </p>
-            <ul className="mt-2 space-y-1 text-xs text-neutral-600">
+            <ul className="mt-2 space-y-1.5 text-xs text-neutral-600">
+              <li>
+                <Link href="/terms#shipping" className="hover:text-neutral-900 hover:underline">
+                  Chính sách giao nhận &amp; đồng kiểm
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms#returns" className="hover:text-neutral-900 hover:underline">
+                  Chính sách đổi trả 14 ngày &amp; hoàn tiền
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms#complaints" className="hover:text-neutral-900 hover:underline">
+                  Quy trình giải quyết khiếu nại
+                </Link>
+              </li>
               <li>
                 <Link href="/privacy" className="hover:text-neutral-900 hover:underline">
                   Chính sách Bảo vệ dữ liệu cá nhân

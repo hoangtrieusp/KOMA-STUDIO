@@ -1,7 +1,7 @@
 from typing import Annotated
 
 import asyncpg
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from koma_contracts import ErrorEnvelope
 
 from app.core.deps import get_db_pool
@@ -57,6 +57,7 @@ async def ping() -> ModulePingResponse:
     },
 )
 async def list_products(
+    response: Response,
     pool: Pool,
     q: Annotated[str | None, Query(max_length=100, description="Tên, mô tả hoặc mã SPU")] = None,
     category: Annotated[
@@ -80,6 +81,7 @@ async def list_products(
     page: Annotated[int, Query(ge=1, le=10_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=60)] = 24,
 ) -> ProductListResponse:
+    response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
     return await service.list_products(
         pool,
         q=q,
@@ -105,7 +107,8 @@ async def list_products(
         503: {"model": ErrorEnvelope},
     },
 )
-async def get_product(slug: str, pool: Pool) -> ProductDetail:
+async def get_product(slug: str, response: Response, pool: Pool) -> ProductDetail:
+    response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
     return await service.get_product(pool, slug)
 
 
@@ -120,9 +123,7 @@ async def get_product(slug: str, pool: Pool) -> ProductDetail:
         503: {"model": ErrorEnvelope},
     },
 )
-async def get_product_store_availability(
-    slug: str, pool: Pool
-) -> ProductStoreAvailabilityResponse:
+async def get_product_store_availability(slug: str, pool: Pool) -> ProductStoreAvailabilityResponse:
     return await service.get_product_store_availability(pool, slug)
 
 
@@ -160,6 +161,7 @@ async def lookup_variant(ean13: str, pool: Pool) -> VariantLookup:
     responses={429: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
 )
 async def list_stores(
+    response: Response,
     pool: Pool,
     lat: Annotated[float | None, Query(ge=-90.0, le=90.0)] = None,
     lng: Annotated[float | None, Query(ge=-180.0, le=180.0)] = None,
@@ -170,6 +172,7 @@ async def list_stores(
     city: Annotated[str | None, Query(max_length=60)] = None,
     supports_bopis: Annotated[bool | None, Query()] = None,
 ) -> StoreListResponse:
+    response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=600"
     return await service.list_stores(
         pool,
         lat,

@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Chính sách Bảo vệ Dữ liệu Cá nhân",
   description:
-    "Công khai minh bạch hoạt động thu thập, xử lý, lưu trữ và bảo vệ dữ liệu cá nhân tại KOMA STUDIO theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và NĐ 356/2025/NĐ-CP.",
+    "Công khai minh bạch hoạt động thu thập, xử lý, lưu trữ, chuyển dữ liệu xuyên biên giới và bảo vệ dữ liệu cá nhân tại KOMA STUDIO theo Luật 91/2025/QH15 và NĐ 356/2025/NĐ-CP.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -27,17 +27,20 @@ export default function PrivacyPolicyPage() {
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-stone-700">
         <section>
           <h2 className="text-base font-semibold text-stone-900">
-            1. Bên kiểm soát dữ liệu cá nhân
+            1. Bên kiểm soát dữ liệu cá nhân &amp; đầu mối liên hệ
           </h2>
           <p className="mt-2">
-            Đơn vị vận hành: <strong>KOMA STUDIO</strong> (Hệ thống thời trang đa kênh tại TP. Hồ
-            Chí Minh và Hà Nội). Mọi yêu cầu về quyền chủ thể dữ liệu có thể thực hiện tự động tại
-            mục{" "}
+            Đơn vị vận hành: <strong>CÔNG TY TNHH THỜI TRANG KOMA STUDIO</strong> (Trụ sở: 245 Võ
+            Văn Ngân, P. Linh Chiểu, TP. Thủ Đức, TP. Hồ Chí Minh; Hotline: 1900 636 899). Mọi yêu
+            cầu về quyền chủ thể dữ liệu có thể thực hiện tự động tại mục{" "}
             <Link href="/account" className="font-medium text-stone-900 underline">
               Tài khoản
             </Link>{" "}
-            hoặc liên hệ bộ phận bảo vệ dữ liệu qua email{" "}
-            <span className="font-mono text-xs">privacy@komastudio.vn</span>.
+            hoặc gửi đến đầu mối bảo vệ dữ liệu qua email{" "}
+            <a href="mailto:privacy@komastudio.vn" className="font-mono text-xs underline">
+              privacy@komastudio.vn
+            </a>
+            .
           </p>
         </section>
 
@@ -66,43 +69,68 @@ export default function PrivacyPolicyPage() {
 
         <section>
           <h2 className="text-base font-semibold text-stone-900">
-            3. Bên xử lý dữ liệu &amp; hạ tầng công nghệ
+            3. Xử lý dữ liệu tự động &amp; AI gợi ý cá nhân hóa (Điều 10 NĐ 356/2025/NĐ-CP)
           </h2>
           <p className="mt-2">
-            Để vận hành đơn hàng, thanh toán và gửi email giao dịch, KOMA STUDIO sử dụng các đối tác
-            hạ tầng theo nguyên tắc tối thiểu hóa dữ liệu: Supabase (cơ sở dữ liệu mã hóa TLS),
-            PayOS / NAPAS 247 (khởi tạo mã thanh toán VietQR), Brevo (gửi email xác nhận đơn &amp;
-            đặt lại mật khẩu), Vercel &amp; Render (máy chủ ứng dụng). Chúng tôi không bán hoặc chia
-            sẻ dữ liệu cá nhân cho bên thứ ba vì mục đích thương mại ngoài phạm vi đồng ý của bạn.
+            KOMA STUDIO sử dụng thuật toán gợi ý sản phẩm dựa trên danh mục đang xem và lịch sử tương
+            tác phi nhạy cảm nhằm nâng cao trải nghiệm mua sắm; hệ thống{" "}
+            <strong>không</strong> đưa ra quyết định tự động gây hệ quả pháp lý đối với khách hàng.
+            Bạn có quyền từ chối (opt-out) nhận nội dung tiếp thị cá nhân hóa bất cứ lúc nào tại{" "}
+            <Link href="/marketing" className="font-medium text-stone-900 underline">
+              Ưu đãi &amp; Bản tin
+            </Link>{" "}
+            hoặc gửi yêu cầu tới{" "}
+            <span className="font-mono text-xs">privacy@komastudio.vn</span>.
           </p>
         </section>
 
         <section>
           <h2 className="text-base font-semibold text-stone-900">
-            4. Quyền của chủ thể dữ liệu
+            4. Bên xử lý dữ liệu &amp; chuyển dữ liệu ra nước ngoài
+          </h2>
+          <p className="mt-2">
+            Để vận hành đơn hàng, thanh toán và gửi email giao dịch, KOMA STUDIO sử dụng các đối tác
+            hạ tầng theo nguyên tắc tối thiểu hóa dữ liệu: Supabase (cơ sở dữ liệu mã hóa TLS),
+            PayOS / NAPAS 247 (khởi tạo mã thanh toán VietQR), Brevo (gửi email xác nhận đơn &amp;
+            đặt lại mật khẩu), Vercel &amp; Render (máy chủ ứng dụng). Một số hạ tầng đám mây có máy
+            chủ đặt ngoài lãnh thổ Việt Nam; việc chuyển dữ liệu xuyên biên giới được kiểm soát bằng
+            mã hóa truyền tải và lập Hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài
+            theo Luật 91/2025/QH15. Chúng tôi không bán dữ liệu cá nhân dưới mọi hình thức.
+          </p>
+        </section>
+
+        <section>
+          <h2 className="text-base font-semibold text-stone-900">
+            5. Quyền của chủ thể dữ liệu, thời hạn phản hồi &amp; thông báo sự cố
           </h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li>
-              <strong>Quyền xem và chỉnh sửa</strong>: cập nhật họ tên và đổi mật khẩu bất cứ lúc
-              nào trong trang{" "}
+              <strong>Thời hạn phản hồi yêu cầu (NĐ 356/2025/NĐ-CP):</strong> KOMA STUDIO phản hồi
+              và bắt đầu thực thi yêu cầu hợp lệ về quyền chủ thể dữ liệu trong vòng{" "}
+              <strong>02 ngày làm việc</strong> kể từ khi tiếp nhận.
+            </li>
+            <li>
+              <strong>Thông báo vi phạm dữ liệu cá nhân (Luật 91/2025/QH15):</strong> Trong trường
+              hợp phát sinh sự cố an toàn dữ liệu, KOMA STUDIO thông báo cho cơ quan chuyên trách
+              bảo vệ dữ liệu cá nhân và chủ thể dữ liệu bị ảnh hưởng trong vòng{" "}
+              <strong>72 giờ</strong> kể từ khi phát hiện.
+            </li>
+            <li>
+              <strong>Quyền xem, chỉnh sửa &amp; rút lại đồng ý:</strong> Cập nhật hồ sơ tại{" "}
               <Link href="/account" className="font-medium text-stone-900 underline">
                 Tài khoản
+              </Link>{" "}
+              hoặc hủy đăng ký email quảng cáo 1 chạm tại{" "}
+              <Link href="/marketing" className="font-medium text-stone-900 underline">
+                Ưu đãi &amp; Bản tin
               </Link>
               .
             </li>
             <li>
-              <strong>Quyền rút lại đồng ý tiếp thị</strong>: hủy đăng ký email quảng cáo 1 chạm
-              tại trang{" "}
-              <Link href="/marketing" className="font-medium text-stone-900 underline">
-                Ưu đãi &amp; Bản tin
-              </Link>{" "}
-              hoặc cuối mỗi email [QC].
-            </li>
-            <li>
-              <strong>Quyền yêu cầu xóa / ẩn danh hóa dữ liệu</strong>: thực hiện trực tiếp chức
+              <strong>Quyền yêu cầu xóa / ẩn danh hóa dữ liệu:</strong> Thực hiện trực tiếp chức
               năng <em>Ẩn danh hóa tài khoản</em> trong mục Tài khoản (thu hồi toàn bộ phiên đăng
-              nhập và ẩn danh PII trong khi vẫn bảo toàn số liệu kế toán phi định danh theo luật
-              định).
+              nhập và ẩn danh PII, đồng thời bảo toàn số liệu kế toán phi định danh theo luật thuế
+              và kế toán).
             </li>
           </ul>
         </section>

@@ -17,17 +17,18 @@ interface PageProps {
 }
 
 interface ProductImageSeo {
-  image_key?: string;
-  is_primary?: boolean;
+  image_key: string;
+  is_primary: boolean;
 }
 
 interface ProductVariantSeo {
-  sku?: string;
-  color?: string | null;
-  size?: string | null;
-  sale_price_vnd?: number;
+  id: string;
+  sku: string;
+  color: string;
+  size: string;
+  sale_price_vnd: number;
   list_price_vnd?: number;
-  available?: number;
+  available: number;
 }
 
 interface ProductSeoInfo {
@@ -154,7 +155,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const displayName = info?.name || slug.replace(/-/g, " ");
   const description =
     info?.description?.trim() ||
-    `Chi tiết sản phẩm ${displayName} tại KOMA STUDIO — thời trang đa kênh chính hãng, đổi trả 7 ngày.`;
+    `Chi tiết sản phẩm ${displayName} tại KOMA STUDIO — thời trang tối giản chính hãng, đổi trả miễn phí 14 ngày.`;
   const imageUrls = info ? resolveProductImageUrls(info.images) : [];
   const ogImages =
     imageUrls.length > 0
@@ -169,10 +170,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title: `${displayName} | KOMA STUDIO`,
       description,
       url: `/products/${slug}`,
-      type: "website",
       locale: "vi_VN",
       siteName: "KOMA STUDIO",
       ...(ogImages ? { images: ogImages } : {}),
+    },
+    other: {
+      "og:type": "product",
     },
     twitter: {
       card: "summary_large_image",
@@ -215,7 +218,7 @@ async function ProductRoute({ params }: PageProps) {
       slug: info.slug,
       description:
         info.description?.trim() ||
-        `Sản phẩm ${info.name} chính hãng tại KOMA STUDIO — giao toàn quốc, đổi trả 7 ngày.`,
+        `Sản phẩm ${info.name} chính hãng tại KOMA STUDIO — giao toàn quốc, đổi trả miễn phí 14 ngày.`,
       priceVnd: minPrice,
       imageUrls,
       sku: primarySku,
@@ -249,7 +252,7 @@ async function ProductRoute({ params }: PageProps) {
           dangerouslySetInnerHTML={{ __html: safeJsonLd(productJsonLd) }}
         />
       ) : null}
-      <ProductDetail slug={slug} />
+      <ProductDetail slug={slug} initialProduct={info} />
     </>
   );
 }
