@@ -15,6 +15,7 @@ export const metadata: Metadata = {
     type: "website",
     locale: "vi_VN",
     siteName: "KOMA STUDIO",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "KOMA STUDIO" }],
   },
 };
 
@@ -32,7 +33,13 @@ export default function VerifyReceiptPage() {
         <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950">
           <strong>Lưu ý pháp lý (Nghị định 254/2026/NĐ-CP):</strong> Công cụ này xác thực{" "}
           <em>biên lai giao dịch điện tử nội bộ</em> có chữ ký số HMAC-SHA256 do KOMA STUDIO phát
-          hành, không thay thế hóa đơn GTGT có mã của Cơ quan Thuế.
+          hành, không thay thế hóa đơn GTGT có mã của Cơ quan Thuế. Trường hợp cần xuất hóa đơn điện
+          tử hợp pháp, vui lòng gửi mã đơn hàng kèm mã số thuế doanh nghiệp hoặc số định danh cá
+          nhân (CCCD) về{" "}
+          <a href="mailto:cskh@komastudio.vn" className="font-semibold underline">
+            cskh@komastudio.vn
+          </a>{" "}
+          trong ngày giao dịch.
         </div>
       </header>
       <Suspense fallback={<p className="text-sm text-stone-500">Đang tải công cụ xác thực…</p>}>

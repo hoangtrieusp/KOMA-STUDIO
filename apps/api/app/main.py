@@ -178,9 +178,10 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
             response.headers["Pragma"] = "no-cache"
         existing_vary = response.headers.get("Vary", "")
         vary_tokens = {t.strip().lower() for t in existing_vary.split(",") if t.strip()}
-        for needed in ("Sec-Fetch-Site", "Origin"):
-            if needed.lower() not in vary_tokens:
-                existing_vary = f"{existing_vary}, {needed}" if existing_vary else needed
+        if "sec-fetch-site" not in vary_tokens:
+            existing_vary = (
+                f"{existing_vary}, Sec-Fetch-Site" if existing_vary else "Sec-Fetch-Site"
+            )
         response.headers["Vary"] = existing_vary
         if is_prod:
             response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
@@ -271,7 +272,6 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
             "Content-Type",
             "X-Request-ID",
             "X-Idempotency-Key",
-            "X-Admin-Secret",
             "X-Signature",
             "X-Webhook-Signature",
         ],
@@ -358,9 +358,14 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         )
         return JSONResponse(status_code=500, content=env.model_dump())
 
-    @app.get("/healthz", response_model=HealthResponse, tags=["ops"])
+    @app.get(
+        "/healthz",
+        response_model=HealthResponse,
+        response_model_exclude_none=True,
+        tags=["ops"],
+    )
     async def healthz() -> HealthResponse:
-        return HealthResponse(status="ok", **read_memory_mb())
+        return HealthResponse(status="ok")
 
     @app.get(
         "/readyz",

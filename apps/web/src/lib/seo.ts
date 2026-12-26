@@ -44,8 +44,11 @@ function buildMerchantReturnPolicy(): Record<string, unknown> {
     "@type": "MerchantReturnPolicy",
     applicableCountry: "VN",
     returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
-    merchantReturnDays: 7,
-    returnMethod: "https://schema.org/ReturnByMail",
+    merchantReturnDays: 14,
+    returnMethod: [
+      "https://schema.org/ReturnByMail",
+      "https://schema.org/ReturnInStore",
+    ],
     returnFees: "https://schema.org/FreeReturn",
   };
 }
@@ -111,10 +114,12 @@ export function buildOrganizationJsonLd(): Record<string, unknown> {
     url: SITE_URL,
     logo: `${SITE_URL}/opengraph-image`,
     description:
-      "Thương hiệu thời trang & phụ kiện đa kênh KOMA STUDIO — đồng bộ Web, cửa hàng POS tại TP. Hồ Chí Minh & Hà Nội, Shopee và TikTok Shop.",
+      "Thương hiệu thời trang tối giản và phụ kiện KOMA STUDIO — miễn phí giao hàng từ 500.000đ, đổi trả 14 ngày tại cửa hàng TP. Hồ Chí Minh & Hà Nội hoặc trực tuyến.",
     contactPoint: {
       "@type": "ContactPoint",
       contactType: "customer service",
+      telephone: "+84-1900-636-899",
+      email: "cskh@komastudio.vn",
       areaServed: "VN",
       availableLanguage: ["vi", "en"],
     },

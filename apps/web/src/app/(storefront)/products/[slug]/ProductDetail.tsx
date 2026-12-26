@@ -74,6 +74,7 @@ interface BranchAvailability {
 
 export interface ProductDetailProps {
   slug: string;
+  initialProduct?: ProductView | null;
 }
 
 const SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "FREE"];
@@ -167,15 +168,44 @@ function findImageKeyForVariant(
   return matched?.image_key ?? null;
 }
 
-export function ProductDetail({ slug }: ProductDetailProps) {
+function resolveInitialSelection(data: ProductView | null): {
+  defaultVariant: VariantView | null;
+  syncedImage: string;
+} {
+  if (!data) return { defaultVariant: null, syncedImage: "" };
+  const primaryImgObj = data.images?.find((img) => img.is_primary) ?? data.images?.[0];
+  const primaryImgKey = primaryImgObj?.image_key ?? data.image_key ?? "";
+  const primarySlot = primaryImgKey ? extractImageKeySlot(primaryImgKey) : null;
+
+  const defaultVariant =
+    (primarySlot
+      ? data.variants.find(
+          (v) => extractSkuImageSlot(v.sku) === primarySlot && v.available > 0,
+        ) ?? data.variants.find((v) => extractSkuImageSlot(v.sku) === primarySlot)
+      : undefined) ??
+    data.variants.find((v) => v.available > 0) ??
+    data.variants[0] ??
+    null;
+
+  const syncedImage = findImageKeyForVariant(data.images, defaultVariant) ?? primaryImgKey;
+  return { defaultVariant, syncedImage };
+}
+
+export function ProductDetail({ slug, initialProduct = null }: ProductDetailProps) {
   const router = useRouter();
-  const [product, setProduct] = useState<ProductView | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialSelection = useMemo(
+    () => resolveInitialSelection(initialProduct),
+    [initialProduct],
+  );
+  const [product, setProduct] = useState<ProductView | null>(initialProduct);
+  const [loading, setLoading] = useState(!initialProduct);
   const [unavailable, setUnavailable] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadSeq, setReloadSeq] = useState(0);
-  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
-  const [activeImageKey, setActiveImageKey] = useState<string>("");
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
+    initialSelection.defaultVariant?.id ?? null,
+  );
+  const [activeImageKey, setActiveImageKey] = useState<string>(initialSelection.syncedImage);
   const [qty, setQty] = useState(1);
   const [addedBanner, setAddedBanner] = useState<string | null>(null);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
@@ -214,6 +244,30 @@ export function ProductDetail({ slug }: ProductDetailProps) {
   }, [slug, reloadSeq]);
 
   useEffect(() => {
+    if (initialProduct && initialProduct.slug === slug && reloadSeq === 0) {
+      const { defaultVariant } = resolveInitialSelection(initialProduct);
+      void trackMarketingEvent({
+        event_type: "product_view",
+        variant_id: defaultVariant?.id,
+        value_vnd: defaultVariant?.sale_price_vnd,
+        items: defaultVariant
+          ? [
+              {
+                item_id: defaultVariant.sku || defaultVariant.id,
+                item_name: initialProduct.name,
+                item_variant:
+                  [defaultVariant.color, defaultVariant.size].filter(Boolean).join(" / ") ||
+                  undefined,
+                item_category: initialProduct.category_name ?? undefined,
+                price: defaultVariant.sale_price_vnd,
+                quantity: 1,
+              },
+            ]
+          : undefined,
+      });
+      return;
+    }
+
     const controller = new AbortController();
 
     Promise.resolve()
@@ -294,7 +348,7 @@ export function ProductDetail({ slug }: ProductDetailProps) {
       });
 
     return () => controller.abort();
-  }, [slug, reloadSeq]);
+  }, [slug, reloadSeq, initialProduct]);
 
   const colors = useMemo(() => {
     if (!product) return [];

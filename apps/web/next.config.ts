@@ -53,6 +53,10 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   cacheComponents: true,
   partialPrefetching: true,
+  // Extend Next.js default HTML-limited bots list to include Googlebot so crawlers receive
+  // blocking <head> metadata, SSR <h1>, and true HTTP 404 without streaming Soft-404s.
+  htmlLimitedBots:
+    /[\w-]+-Google|Googlebot|GoogleOther|Storebot|Mediapartners-Google|AdsBot-Google|APIs-Google|bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot|TelegramBot|WhatsApp|Discordbot|Applebot/i,
   images: {
     formats: ["image/avif", "image/webp"],
     loader: "custom",

@@ -17,7 +17,7 @@ const API_BASE = SERVER_API_BASE;
 
 const CATALOG_PAGE_SIZE = 60; // Backend /api/v1/catalog/products enforces page_size <= 60
 const MAX_SITEMAP_PAGES = 10;
-const STATIC_RELEASE_DATE = new Date("2026-12-25T00:00:00.000Z");
+const STATIC_RELEASE_DATE = new Date("2026-12-26T00:00:00.000Z");
 
 async function fetchCatalogPage(page: number): Promise<CatalogSitemapPage | null> {
   try {
@@ -66,10 +66,10 @@ async function fetchProductSitemapEntries(): Promise<MetadataRoute.Sitemap> {
     seen.add(slug);
     const parsedDate = item.updated_at ? new Date(item.updated_at) : null;
     const validLastMod =
-      parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : undefined;
+      parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : STATIC_RELEASE_DATE;
     entries.push({
       url: `${SITE_URL}/products/${encodeURIComponent(slug)}`,
-      ...(validLastMod ? { lastModified: validLastMod } : {}),
+      lastModified: validLastMod,
     });
   }
 
@@ -82,6 +82,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/products`, lastModified: STATIC_RELEASE_DATE },
     { url: `${SITE_URL}/stores`, lastModified: STATIC_RELEASE_DATE },
     { url: `${SITE_URL}/marketing`, lastModified: STATIC_RELEASE_DATE },
+    { url: `${SITE_URL}/verify`, lastModified: STATIC_RELEASE_DATE },
+    { url: `${SITE_URL}/privacy`, lastModified: STATIC_RELEASE_DATE },
+    { url: `${SITE_URL}/terms`, lastModified: STATIC_RELEASE_DATE },
   ];
 
   const productEntries = await fetchProductSitemapEntries();

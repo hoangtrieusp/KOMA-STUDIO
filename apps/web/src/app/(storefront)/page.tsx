@@ -6,9 +6,9 @@ import { RecommendationsCarousel } from "@/components/ai/RecommendationsCarousel
 import { HeroShowcase, type FeaturedProduct } from "@/components/storefront/HeroShowcase";
 
 export const metadata: Metadata = {
-  title: "KOMA STUDIO — Thời trang và Phụ kiện đa kênh",
+  title: { absolute: "KOMA STUDIO — Thời trang tối giản & Phụ kiện đa kênh" },
   description:
-    "Bộ sưu tập thời trang KOMA STUDIO, gợi ý sản phẩm theo phong cách, nhận hàng tại cửa hàng và thanh toán QR/COD an toàn.",
+    "Bộ sưu tập thời trang tối giản KOMA STUDIO — miễn phí vận chuyển từ 500.000đ, đổi trả miễn phí 14 ngày, nhận tại cửa hàng và thanh toán VietQR/COD an toàn.",
   alternates: { canonical: "/" },
 };
 
@@ -69,7 +69,7 @@ export default function StorefrontHomePage() {
               Bộ sưu tập mới · 2026
             </p>
             <h1 className="mt-3 text-3xl leading-tight font-bold tracking-tight sm:text-4xl md:text-5xl">
-              Thời trang tối giản,
+              Thời trang tối giản,{" "}
               <br />
               chuẩn phong cách riêng.
             </h1>

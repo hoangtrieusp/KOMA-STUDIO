@@ -15,15 +15,15 @@ const beVietnam = Be_Vietnam_Pro({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "KOMA STUDIO — Thời trang & Phụ kiện Omnichannel AI",
+    default: "KOMA STUDIO — Thời trang tối giản & Phụ kiện đa kênh",
     template: "%s | KOMA STUDIO",
   },
   description:
-    "Hệ thống thương mại điện tử đa kênh KOMA STUDIO — đồng bộ Web, POS tại quầy, Shopee & TikTok Shop tích hợp AI.",
+    "Thời trang tối giản và phụ kiện KOMA STUDIO — miễn phí vận chuyển đơn từ 500.000đ, đổi trả miễn phí 14 ngày, nhận hàng nhanh tại cửa hàng và thanh toán VietQR/COD.",
   openGraph: {
-    title: "KOMA STUDIO — Thời trang & Phụ kiện Omnichannel AI",
+    title: "KOMA STUDIO — Thời trang tối giản & Phụ kiện đa kênh",
     description:
-      "Hệ thống thương mại điện tử đa kênh KOMA STUDIO — đồng bộ Web, POS tại quầy, Shopee & TikTok Shop tích hợp AI.",
+      "Khám phá bộ sưu tập thời trang tối giản KOMA STUDIO: freeship từ 500.000đ, đổi trả 14 ngày, nhận tại cửa hàng TP.HCM & Hà Nội, thanh toán VietQR & COD.",
     url: SITE_URL,
     type: "website",
     locale: "vi_VN",
@@ -31,9 +31,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "KOMA STUDIO — Thời trang & Phụ kiện Omnichannel AI",
+    title: "KOMA STUDIO — Thời trang tối giản & Phụ kiện đa kênh",
     description:
-      "Thương hiệu thời trang & phụ kiện đa kênh KOMA STUDIO — đặt online, nhận tại cửa hàng, thanh toán VietQR & COD.",
+      "Thời trang tối giản & phụ kiện KOMA STUDIO — freeship từ 500.000đ, đổi trả 14 ngày, nhận tại cửa hàng, thanh toán VietQR & COD.",
   },
 };
 

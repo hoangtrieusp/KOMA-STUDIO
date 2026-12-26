@@ -60,11 +60,32 @@ def test_production_settings_reject_dummy_secrets() -> None:
 def test_request_id_security_headers_and_error_envelope() -> None:
     app = create_app(enable_lifespan=False)
     with TestClient(app) as client:
-        res = client.get("/healthz", headers={"X-Request-ID": "req-hardening-001"})
+        res = client.get(
+            "/healthz",
+            headers={"X-Request-ID": "req-hardening-001", "Origin": "http://localhost:3000"},
+        )
         assert res.status_code == 200
+        assert res.json() == {"status": "ok"}
+        assert "rss_mb" not in res.json()
+        assert "cgroup_mb" not in res.json()
         assert res.headers["x-request-id"] == "req-hardening-001"
         assert res.headers["x-content-type-options"] == "nosniff"
         assert res.headers["x-frame-options"] == "DENY"
+        vary_tokens = [
+            t.strip().lower() for t in res.headers.get("vary", "").split(",") if t.strip()
+        ]
+        assert vary_tokens.count("origin") <= 1
+
+        preflight = client.options(
+            "/healthz",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert preflight.status_code == 200
+        allow_headers = preflight.headers.get("access-control-allow-headers", "").lower()
+        assert "x-admin-secret" not in allow_headers
 
         res_422 = client.get("/readyz?strict=not-a-bool")
         assert res_422.status_code == 422
