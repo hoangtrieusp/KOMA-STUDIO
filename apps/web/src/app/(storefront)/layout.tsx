@@ -99,6 +99,11 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
                 </Link>
               </li>
               <li>
+                <Link href="/cam-nang" className="hover:text-neutral-900 hover:underline">
+                  Cẩm nang phối đồ &amp; chất liệu
+                </Link>
+              </li>
+              <li>
                 <Link href="/stores" className="hover:text-neutral-900 hover:underline">
                   Hệ thống cửa hàng (TP.HCM &amp; Hà Nội)
                 </Link>

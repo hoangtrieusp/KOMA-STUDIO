@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { EDITORIAL_GUIDES } from "@/lib/guides";
 import { SITE_URL } from "@/lib/seo";
 
 interface CatalogSitemapItem {
@@ -86,6 +87,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/terms`, lastModified: STATIC_RELEASE_DATE },
   ];
 
+  const guideEntries: MetadataRoute.Sitemap = [
+    { url: `${SITE_URL}/cam-nang`, lastModified: STATIC_RELEASE_DATE },
+    ...EDITORIAL_GUIDES.map((g) => ({
+      url: `${SITE_URL}/cam-nang/${g.slug}`,
+      lastModified: new Date(`${g.updatedAt}T00:00:00.000Z`),
+    })),
+  ];
+
   const productEntries = await fetchProductSitemapEntries();
-  return [...staticEntries, ...productEntries];
+  return [...staticEntries, ...guideEntries, ...productEntries];
 }

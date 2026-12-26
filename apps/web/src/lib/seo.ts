@@ -39,6 +39,83 @@ import { SITE_URL } from "@/lib/site-config";
 
 export { SITE_URL };
 
+function getVerifiedSameAs(): string[] {
+  const candidates = [
+    process.env.NEXT_PUBLIC_SOCIAL_FACEBOOK_URL,
+    process.env.NEXT_PUBLIC_SOCIAL_INSTAGRAM_URL,
+    process.env.NEXT_PUBLIC_SOCIAL_TIKTOK_URL,
+    process.env.NEXT_PUBLIC_SOCIAL_YOUTUBE_URL,
+  ];
+  return candidates
+    .map((u) => u?.trim() ?? "")
+    .filter((u) => u.startsWith("https://"));
+}
+
+export interface ClothingStoreSeoInput {
+  code: string;
+  name: string;
+  address?: string | null;
+  city?: string | null;
+  phone?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  openingHours?: string | null;
+}
+
+export function buildClothingStoreJsonLd(
+  store: ClothingStoreSeoInput,
+): Record<string, unknown> {
+  const sameAs = getVerifiedSameAs();
+  const hoursMatch = store.openingHours?.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+  return {
+    "@context": "https://schema.org",
+    "@type": "ClothingStore",
+    name: "KOMA STUDIO",
+    alternateName: store.name,
+    branchCode: store.code,
+    url: `${SITE_URL}/stores`,
+    image: `${SITE_URL}/opengraph-image`,
+    ...(store.phone ? { telephone: store.phone } : {}),
+    address: {
+      "@type": "PostalAddress",
+      ...(store.address ? { streetAddress: store.address } : {}),
+      ...(store.city ? { addressLocality: store.city } : {}),
+      addressCountry: "VN",
+    },
+    ...(typeof store.latitude === "number" && typeof store.longitude === "number"
+      ? {
+          geo: {
+            "@type": "GeoCoordinates",
+            latitude: store.latitude,
+            longitude: store.longitude,
+          },
+        }
+      : {}),
+    ...(hoursMatch
+      ? {
+          openingHoursSpecification: [
+            {
+              "@type": "OpeningHoursSpecification",
+              dayOfWeek: [
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday",
+              ],
+              opens: hoursMatch[1],
+              closes: hoursMatch[2],
+            },
+          ],
+        }
+      : {}),
+    ...(sameAs.length > 0 ? { sameAs } : {}),
+    hasMerchantReturnPolicy: buildMerchantReturnPolicy(),
+  };
+}
+
 function buildMerchantReturnPolicy(): Record<string, unknown> {
   return {
     "@type": "MerchantReturnPolicy",
@@ -144,6 +221,7 @@ function buildShippingService(): Record<string, unknown> {
 }
 
 export function buildOnlineStoreJsonLd(): Record<string, unknown> {
+  const sameAs = getVerifiedSameAs();
   return {
     "@context": "https://schema.org",
     "@type": "OnlineStore",
@@ -157,10 +235,12 @@ export function buildOnlineStoreJsonLd(): Record<string, unknown> {
     email: "cskh@komastudio.vn",
     address: {
       "@type": "PostalAddress",
+      streetAddress: "216 Võ Văn Ngân",
       addressLocality: "Thủ Đức",
       addressRegion: "TP. Hồ Chí Minh",
       addressCountry: "VN",
     },
+    ...(sameAs.length > 0 ? { sameAs } : {}),
     hasMerchantReturnPolicy: buildMerchantReturnPolicy(),
     hasShippingService: buildShippingService(),
   };
@@ -191,6 +271,7 @@ export function buildItemListJsonLd(
 }
 
 export function buildOrganizationJsonLd(): Record<string, unknown> {
+  const sameAs = getVerifiedSameAs();
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
@@ -199,6 +280,7 @@ export function buildOrganizationJsonLd(): Record<string, unknown> {
     logo: `${SITE_URL}/opengraph-image`,
     description:
       "Thương hiệu thời trang tối giản và phụ kiện KOMA STUDIO — miễn phí giao hàng từ 500.000đ, đổi trả 14 ngày tại cửa hàng TP. Hồ Chí Minh & Hà Nội hoặc trực tuyến.",
+    ...(sameAs.length > 0 ? { sameAs } : {}),
     contactPoint: {
       "@type": "ContactPoint",
       contactType: "customer service",

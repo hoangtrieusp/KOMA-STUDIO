@@ -1,7 +1,15 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/seo";
 
-const PUBLIC_ALLOW = ["/", "/products", "/stores", "/marketing", "/llms.txt", "/feeds/"];
+const PUBLIC_ALLOW = [
+  "/",
+  "/products",
+  "/cam-nang",
+  "/stores",
+  "/marketing",
+  "/llms.txt",
+  "/feeds/",
+];
 const PRIVATE_DISALLOW = [
   "/admin",
   "/pos",

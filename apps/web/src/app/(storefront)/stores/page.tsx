@@ -1,8 +1,50 @@
 import { safeJsonLd } from "@/lib/json-ld";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { buildBreadcrumbJsonLd } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildClothingStoreJsonLd } from "@/lib/seo";
+import { SERVER_API_BASE } from "@/lib/server-api-config";
 import { StoreLocatorClient } from "./StoreLocatorClient";
+
+interface StoreLocationResponse {
+  items?: Array<{
+    code?: string;
+    name?: string;
+    address?: string | null;
+    city?: string | null;
+    phone?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    opening_hours?: string | null;
+    is_hub?: boolean;
+  }>;
+}
+
+async function fetchStoreSchemas(): Promise<Array<Record<string, unknown>>> {
+  try {
+    const res = await fetch(`${SERVER_API_BASE}/api/v1/catalog/stores`, {
+      next: { revalidate: 3600 },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as StoreLocationResponse;
+    return (data.items ?? [])
+      .filter((s) => Boolean(s.code && s.name && !s.is_hub))
+      .map((s) =>
+        buildClothingStoreJsonLd({
+          code: s.code!,
+          name: s.name!,
+          address: s.address,
+          city: s.city,
+          phone: s.phone,
+          latitude: s.latitude,
+          longitude: s.longitude,
+          openingHours: s.opening_hours,
+        }),
+      );
+  } catch {
+    return [];
+  }
+}
 
 export const metadata: Metadata = {
   title: "Hệ thống cửa hàng",
@@ -28,11 +70,12 @@ export const metadata: Metadata = {
   },
 };
 
-export default function StoresPage() {
+export default async function StoresPage() {
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: "Trang chủ", path: "/" },
     { name: "Hệ thống cửa hàng", path: "/stores" },
   ]);
+  const storeSchemas = await fetchStoreSchemas();
 
   return (
     <main>
@@ -40,6 +83,13 @@ export default function StoresPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumb) }}
       />
+      {storeSchemas.map((schema, idx) => (
+        <script
+          key={String(schema.branchCode ?? idx)}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(schema) }}
+        />
+      ))}
       <Suspense
         fallback={
           <div className="mx-auto max-w-4xl px-4 py-8 text-sm text-neutral-500">
