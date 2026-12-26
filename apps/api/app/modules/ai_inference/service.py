@@ -425,6 +425,25 @@ async def get_product_forecast(
     )
 
 
+def _apply_category_diversity_cap(
+    rows: list[tuple[asyncpg.Record, float, str]],
+    *,
+    max_per_category: int = _S1_S4_MAX_PER_CATEGORY,
+) -> list[tuple[asyncpg.Record, float, str]]:
+    """Keep at most max_per_category items per category first, appending overflow at the tail."""
+    cat_counts: dict[str, int] = {}
+    diverse: list[tuple[asyncpg.Record, float, str]] = []
+    overflow: list[tuple[asyncpg.Record, float, str]] = []
+    for tup in rows:
+        cat = str(tup[0]["category_slug"] or "")
+        if cat_counts.get(cat, 0) < max_per_category:
+            diverse.append(tup)
+            cat_counts[cat] = cat_counts.get(cat, 0) + 1
+        else:
+            overflow.append(tup)
+    return diverse + overflow
+
+
 async def get_recommendations(
     pool: asyncpg.Pool,
     *,
@@ -491,7 +510,7 @@ async def get_recommendations(
                 pool_rows = in_stock_rows if in_stock_rows else ordered_rows
 
                 if surface == "S3" and anchor_cats:
-                    # Prefer complementary categories not already in the cart.
+                    # Prefer complementary categories not already in the cart, with max 2/category.
                     comp_rows = [
                         tup
                         for tup in pool_rows
@@ -503,20 +522,10 @@ async def get_recommendations(
                         not in anchor_cats
                     ]
                     same_cat_rows = [tup for tup in pool_rows if tup not in comp_rows]
-                    top_rows = (comp_rows + same_cat_rows)[:limit]
+                    top_rows = _apply_category_diversity_cap(comp_rows + same_cat_rows)[:limit]
                 elif m3_surface in ("S1", "S4"):
                     # Enforce category diversity cap (max 2 per category) on home/trending.
-                    cat_counts: dict[str, int] = {}
-                    diverse: list[tuple[asyncpg.Record, float, str]] = []
-                    overflow: list[tuple[asyncpg.Record, float, str]] = []
-                    for tup in pool_rows:
-                        cat = str(tup[0]["category_slug"] or "")
-                        if cat_counts.get(cat, 0) < _S1_S4_MAX_PER_CATEGORY:
-                            diverse.append(tup)
-                            cat_counts[cat] = cat_counts.get(cat, 0) + 1
-                        else:
-                            overflow.append(tup)
-                    top_rows = (diverse + overflow)[:limit]
+                    top_rows = _apply_category_diversity_cap(pool_rows)[:limit]
                 else:
                     top_rows = pool_rows[:limit]
                 items = [
