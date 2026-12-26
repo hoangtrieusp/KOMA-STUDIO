@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-import { SERVER_API_BASE } from "@/lib/site-config";
+import { SERVER_API_BASE } from "@/lib/server-api-config";
 
 const API_BASE = SERVER_API_BASE;
 

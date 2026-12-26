@@ -1,8 +1,5 @@
 /**
- * Centralized URL & host configuration (zero hardcoded production domains).
- *
- * Set `NEXT_PUBLIC_SITE_URL` and `INTERNAL_API_BASE_URL` in Vercel / local env
- * when moving KOMA STUDIO to a new domain or competition venue.
+ * Client-safe public site URL & host configuration (zero server-only env vars).
  */
 
 function normalizeOrigin(raw: string | undefined, fallback: string): string {
@@ -28,8 +25,3 @@ export const SITE_HOST = (() => {
     return "localhost:3000";
   }
 })();
-
-export const SERVER_API_BASE = normalizeOrigin(
-  process.env.INTERNAL_API_BASE_URL || process.env.NEXT_PUBLIC_API_URL,
-  "http://127.0.0.1:8000",
-);

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { SERVER_API_BASE } from "@/lib/site-config";
+import { SERVER_API_BASE } from "@/lib/server-api-config";
 
 export const maxDuration = 60;
 
