@@ -586,7 +586,12 @@ async def update_admin_order_status(
 
         new_payment_status = str(order["payment_status"])
         set_paid_at = False
-        if payload.mark_paid and new_payment_status in ("UNPAID", "UNPAID_COD", "PARTIALLY_PAID"):
+        if payload.mark_paid and new_payment_status in ("UNPAID", "UNPAID_COD"):
+            from app.modules.payments.service import record_offline_payment
+
+            await record_offline_payment(conn, order_id, "COD")
+            new_payment_status = "PAID"
+        elif payload.mark_paid and new_payment_status == "PARTIALLY_PAID":
             new_payment_status = "PAID"
             set_paid_at = True
 

@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.deps import get_db_pool
 from app.core.security import hash_password
 from app.main import app
+from app.modules.payments import service as payments_service
 from fastapi.testclient import TestClient
 
 from tests.contracts.fakes import FakePool
@@ -172,6 +173,59 @@ def test_triage_appends_hash_chained_audit_event(client: TestClient) -> None:
         insert_args = [a for q, a in pool.conn.queries if "INSERT INTO public.audit_events" in q]
         assert insert_args[0][5] == PREV_HASH
         assert insert_args[0][6] == body["audit_event_hash"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_admin_mark_paid_cod_commits_offline_settlement(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    order_id = uuid4()
+    settlement_calls: list[tuple[Any, str]] = []
+
+    async def fake_record_offline_payment(conn: Any, target_order_id: Any, provider: str) -> None:
+        settlement_calls.append((target_order_id, provider))
+
+    monkeypatch.setattr(
+        payments_service,
+        "record_offline_payment",
+        fake_record_offline_payment,
+    )
+
+    def handler(query: str, args: tuple[Any, ...]) -> Any:
+        if "FROM public.orders" in query and "FOR UPDATE" in query:
+            return {
+                "id": order_id,
+                "order_code": "KOMA-COD-001",
+                "warehouse_id": None,
+                "status": "PENDING_PAYMENT",
+                "payment_status": "UNPAID_COD",
+                "total_vnd": 15000,
+                "paid_at": None,
+            }
+        if "UPDATE public.orders" in query:
+            return {
+                "id": order_id,
+                "order_code": "KOMA-COD-001",
+                "status": "PENDING_PAYMENT",
+                "payment_status": "PAID",
+            }
+        if "SELECT event_hash FROM public.audit_events" in query:
+            return {"event_hash": PREV_HASH}
+        return None
+
+    pool = FakePool(handler)
+    token = _login(client, pool)
+    try:
+        res = client.patch(
+            f"/api/v1/admin/orders/{order_id}/status",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"status": "PENDING_PAYMENT", "mark_paid": True},
+        )
+        assert res.status_code == 200, res.text
+        assert settlement_calls == [(order_id, "COD")]
+        assert res.json()["payment_status"] == "PAID"
     finally:
         app.dependency_overrides.clear()
 
